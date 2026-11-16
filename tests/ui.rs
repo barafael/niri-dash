@@ -500,6 +500,12 @@ fn volume_keys() {
     h.key("j");
     assert!(near(audio(&h).0, 0.55), "Tab then j: {:?}", audio(&h));
     assert!(near(audio(&h).1, 0.45), "Tab then j: {:?}", audio(&h));
+    // Digits set the level: 0 is silence, not full blast.
+    h.special(slint::platform::Key::Backtab);
+    h.key("7");
+    assert!(near(audio(&h).0, 0.7), "7: {:?}", audio(&h));
+    h.key("0");
+    assert!(near(audio(&h).0, 0.0), "0: {:?}", audio(&h));
 }
 
 /// What the quick tips say the entered widget's keys do, as "key does" each.
@@ -525,7 +531,7 @@ fn volume_tips() {
         "j k h l quieter, louder",
         "Enter mute",
         "m mute",
-        "0-9 10 to 100 %",
+        "0-9 0 to 90 %",
     ] {
         assert!(tips.iter().any(|t| t == want), "no {want:?} in {tips:?}");
     }

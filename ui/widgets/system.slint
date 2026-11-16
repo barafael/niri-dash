@@ -551,7 +551,7 @@ export component VolumeWidget inherits Rectangle {
         binds: [
             { key: "Tab", does: "next slider", on: self.count > 1 && self.on-slider },
             { key: "m", does: "mute", on: true },
-            { key: "0-9", does: "10 to 100 %", on: self.on-slider },
+            { key: "0-9", does: "0 to 90 %", on: self.on-slider },
         ];
         filter(t) => {
             let down = t == "j" || t == Key.DownArrow;
@@ -586,7 +586,8 @@ export component VolumeWidget inherits Rectangle {
                 return true;
             }
             if (t.is-float() && t.character-count == 1 && (root.round || i >= root.k-out)) {
-                root.set-level(i, t == "0" ? 1 : t.to-float() / 10, 0);
+                // 0 is silence, as in vim and most players: the start, not the end of the row.
+                root.set-level(i, t.to-float() / 10, 0);
                 return true;
             }
             false
@@ -638,7 +639,7 @@ export component BrightnessWidget inherits Rectangle {
         adjust-does: "darker, brighter";
         enter-does: root.round ? "dim, full" : "";
         binds: [
-            { key: "0-9", does: "10 to 100 %", on: true },
+            { key: "0-9", does: "lowest to 90 %", on: true },
         ];
         activate => {
             if (root.round) {
@@ -651,7 +652,8 @@ export component BrightnessWidget inherits Rectangle {
         }
         letter(t) => {
             if (t.is-float() && t.character-count == 1) {
-                root.set-level(t == "0" ? 1 : t.to-float() / 10);
+                // 0 is the lowest the backlight goes (it never goes dark).
+                root.set-level(t == "0" ? 0.01 : t.to-float() / 10);
                 return true;
             }
             false
