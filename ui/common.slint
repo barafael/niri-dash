@@ -979,9 +979,13 @@ export component NavScope inherits FocusScope {
     ];
     function tell() {
         if (self.on) {
-            Nav.publish(self.head, self.has-focus ? self.binds : [], self.tail);
+            Nav.publish(self.head, self.has-focus ? self.binds : [], self.armed, self.tail);
         }
     }
+    // The bind whose key was pressed once and waits to be pressed again (`confirm`), -1 for none.
+    // Any other key, or a few seconds, let it go.
+    property <int> armed: -1;
+    changed armed => { self.tell(); }
     changed head => { self.tell(); }
     changed tail => { self.tell(); }
     changed binds => { self.tell(); }
@@ -1015,7 +1019,21 @@ export component NavScope inherits FocusScope {
         if (self.on) {
             self.go(self.cursor, 1);
         }
+        self.armed = -1;
         self.tell();
+    }
+    disarm := Timer {
+        interval: 3s;
+        running: root.armed >= 0;
+        triggered => { root.armed = -1; }
+    }
+    // A bind's key: the widget acts on it, unless the bind waits for a second press first.
+    function press(b: int, t: string, armed: int) {
+        if (self.binds[b].confirm && armed != b) {
+            self.armed = b;
+            return;
+        }
+        self.letter(t, self.cursor);
     }
     // The list changed under the cursor and put a stop it can't rest on there (a window moved to
     // another workspace, and its heading is here now): on to the next one, or the one before.
@@ -1058,6 +1076,13 @@ export component NavScope inherits FocusScope {
     key-pressed(e) => {
         if (!self.on) {
             return reject;
+        }
+        // A key other than Shift and the like lets an armed bind go; its own key is looked at
+        // below, with what was armed.
+        let armed = self.armed;
+        if (e.text != Key.Shift && e.text != Key.ShiftR && e.text != Key.Control && e.text != Key.ControlR
+            && e.text != Key.Alt && e.text != Key.AltGr && e.text != Key.Meta && e.text != Key.MetaR) {
+            self.armed = -1;
         }
         if (e.text == Key.Escape) {
             if (!self.has-focus) {
@@ -1140,7 +1165,7 @@ export component NavScope inherits FocusScope {
         }
         // Only what the tips say. Space is the widget's own if it lists it, else Enter's.
         if (e.text == " " && Nav.find-bind(self.binds, e.text) >= 0) {
-            self.letter(e.text, self.cursor);
+            self.press(Nav.find-bind(self.binds, e.text), e.text, armed);
             return accept;
         }
         if (e.text == Key.Return || e.text == " ") {
@@ -1163,7 +1188,7 @@ export component NavScope inherits FocusScope {
             return self.copy(self.cursor) ? accept : reject;
         }
         if (Nav.find-bind(self.binds, e.text) >= 0) {
-            self.letter(e.text, self.cursor);
+            self.press(Nav.find-bind(self.binds, e.text), e.text, armed);
             return accept;
         }
         reject

@@ -358,8 +358,8 @@ export component NotificationsWidget inherits Rectangle {
         hl-does: !root.round && self.on-item ? "dismiss button" : "";
         back-does: root.choosing ? "close the choices" : "";
         binds: [
-            { key: "d", does: "dismiss", on: self.on-item },
-            { key: "D", does: "clear all", on: Notifications.items.length > 0 },
+            { key: "d", key2: "x", does: "dismiss", on: self.on-item },
+            { key: "D", key2: "X", does: "clear all", on: Notifications.items.length > 0, confirm: true },
             { key: "z", does: root.choosing ? "close the choices" : "do not disturb",
               on: !root.round && (Notifications.server || Notifications.can-pause) },
         ];
@@ -385,11 +385,11 @@ export component NotificationsWidget inherits Rectangle {
         }
         letter(t, i) => {
             let k = i - root.choices;
-            if (t == "d" && k >= 0 && k < Notifications.items.length) {
+            if ((t == "d" || t == "x") && k >= 0 && k < Notifications.items.length) {
                 Notifications.dismiss(Notifications.items[k].id);
                 return true;
             }
-            if (t == "D" && Notifications.items.length > 0) {
+            if ((t == "D" || t == "X") && Notifications.items.length > 0) {
                 root.clear-all();
                 return true;
             }

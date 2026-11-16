@@ -34,6 +34,7 @@ fn binds(m: &ModelRc<KeyBind>) -> Vec<nav::Bind> {
             key2: b.key2.into(),
             does: b.does.into(),
             on: b.on,
+            confirm: b.confirm,
         })
         .collect()
 }
@@ -101,7 +102,7 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
         nav::neighbor(&rects, from, dir).map_or(0, |i| tiles[i].id)
     });
     let weak = ui.as_weak();
-    n.on_publish(move |head, own, tail| {
+    n.on_publish(move |head, own, armed, tail| {
         let own = binds(&own);
         debug_assert!(
             !own.iter()
@@ -110,7 +111,8 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
             "a widget lists a key the dashboard keeps: {own:?}"
         );
         if let Some(ui) = weak.upgrade() {
-            let shown = nav::shown(&tips(&head), &own, &tips(&tail));
+            let armed = usize::try_from(armed).ok();
+            let shown = nav::shown(&tips(&head), &own, armed, &tips(&tail));
             // A scope says its keys again whenever anything they depend on is looked at anew;
             // mostly they are what they were, and then nothing that shows them has to redo it.
             let n = ui.global::<Nav>();

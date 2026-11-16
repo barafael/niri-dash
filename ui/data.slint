@@ -104,6 +104,9 @@ export struct KeyBind {
     key2: string,
     does: string,
     on: bool,
+    // It does something wholesale (clear all, eject all, reset): the first press only arms it,
+    // and it is done when the key comes again.
+    confirm: bool,
 }
 
 // One line of quick tips.
@@ -149,7 +152,8 @@ export global Nav {
     in-out property <int> scroll-dir;
     // A scope's keys: the general ones before its own, its own (the ones that are on), the
     // general ones after. Entries that do nothing (no `does`) are left out.
-    callback publish([KeyHint], [KeyBind], [KeyHint]);
+    // The int is the bind that is armed (waits for its key again), -1 for none.
+    callback publish([KeyHint], [KeyBind], int, [KeyHint]);
     // Which of the binds a key is (the event's text), -1 if none that is on.
     pure callback find-bind([KeyBind], string) -> int;
     // Tips broken into lines that fit a width.

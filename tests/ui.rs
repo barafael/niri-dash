@@ -296,6 +296,37 @@ fn escape_and_q() {
     );
 }
 
+/// Clearing every notification takes D twice: the first press arms it, and the tips say so;
+/// any other key lets it go. X is D's other key.
+fn clear_all_asks_twice() {
+    let mut h =
+        testing::Harness::new("layout {\n    notifications col=0 row=0 width=8 height=7\n}\n");
+    h.send(niri_dash_system::notifications::Event::State(
+        Demo::new().notifications,
+    ));
+    enter(&mut h, "Notifications");
+    let cleared = |h: &mut Harness| {
+        h.settle(400);
+        let mut any = false;
+        while let Ok(c) = h.inbox.take::<niri_dash_system::notifications::Command>() {
+            any |= matches!(c, niri_dash_system::notifications::Command::Clear);
+        }
+        any
+    };
+    h.press("D");
+    assert!(!cleared(&mut h), "one D cleared them");
+    assert!(
+        widget_tips(&h).iter().any(|t| t == "D X again: clear all"),
+        "{:?}",
+        widget_tips(&h)
+    );
+    h.press("j");
+    h.press("D");
+    assert!(!cleared(&mut h), "j let it go, and D armed it anew");
+    h.press("X");
+    assert!(cleared(&mut h), "D, then X");
+}
+
 /// A network is connected to through its row, and the row says how it stands.
 fn a11y_wifi_rows() {
     let mut h = dashboard();
@@ -564,11 +595,11 @@ fn tips_follow_the_cursor() {
     let has = |h: &Harness, want: &str| widget_tips(h).iter().any(|t| t == want);
     assert!(has(&h, "Enter open"), "{:?}", widget_tips(&h));
     assert!(has(&h, "u unmount"), "{:?}", widget_tips(&h));
-    assert!(has(&h, "x eject"), "{:?}", widget_tips(&h));
+    assert!(has(&h, "d x eject"), "{:?}", widget_tips(&h));
     h.key("j");
     assert!(has(&h, "Enter mount"), "{:?}", widget_tips(&h));
     assert!(!has(&h, "u unmount"), "{:?}", widget_tips(&h));
-    assert!(has(&h, "x eject"), "{:?}", widget_tips(&h));
+    assert!(has(&h, "d x eject"), "{:?}", widget_tips(&h));
 }
 
 /// A part of a widget that takes the keys over says so: the notifications' do-not-disturb
@@ -686,6 +717,9 @@ fn pomodoro_keys() {
     assert_eq!(pm(&h).get_done(), 0);
     h.key(" ");
     assert!(pm(&h).get_running());
+    // A running part is reset with r twice: the first only asks.
+    h.key("r");
+    assert!(pm(&h).get_running(), "one r reset a running part");
     h.key("r");
     assert!(!pm(&h).get_running() && !pm(&h).get_paused());
     assert_eq!(pm(&h).get_text(), "25:00");
@@ -1484,6 +1518,7 @@ fn main() {
         ("tips: follow what is open", tips_follow_what_is_open),
         ("tips: a text field's own", tips_in_a_text_field),
         ("keys: Escape and q", escape_and_q),
+        ("keys: clearing all asks twice", clear_all_asks_twice),
         (
             "clipboard history: off by default",
             clipboard_history_off_by_default,

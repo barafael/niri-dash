@@ -434,7 +434,7 @@ export component WifiWidget inherits Rectangle {
         binds: [
             { key: "r", does: "rescan", on: !root.round && root.page == 0 },
             { key: "t", does: "on, off", on: !root.round && root.page == 0 },
-            { key: "d", does: "disconnect", on: !root.round && (Wifi.detail.active || (root.page == 0 && Wifi.ssid != "")) },
+            { key: "d", key2: "x", does: "disconnect", on: !root.round && (Wifi.detail.active || (root.page == 0 && Wifi.ssid != "")) },
             { key: "i", does: "type", on: self.on-field },
         ];
         subs: root.page == 0 && self.cursor >= root.k-net && self.cursor < root.k-hidden
@@ -463,7 +463,7 @@ export component WifiWidget inherits Rectangle {
                 Wifi.toggle();
                 return true;
             }
-            if (t == "d" && (Wifi.detail.active || (root.page == 0 && Wifi.ssid != ""))) {
+            if ((t == "d" || t == "x") && (Wifi.detail.active || (root.page == 0 && Wifi.ssid != ""))) {
                 Wifi.disconnect();
                 return true;
             }

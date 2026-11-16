@@ -234,6 +234,8 @@ pub struct Bind {
     pub key2: String,
     pub does: String,
     pub on: bool,
+    /// The first press only arms it; the second does it (see `KeyBind` in ui/data.slint).
+    pub confirm: bool,
 }
 
 /// The keys the dashboard keeps for itself while a widget is entered (ui/app.slint): a widget
@@ -259,19 +261,25 @@ pub fn find_bind(binds: &[Bind], text: &str) -> Option<usize> {
 }
 
 /// What the quick tips show for a widget: the general keys before, its own that are on, the
-/// general keys after; the ones that do nothing just now (no `does`) are left out.
-pub fn shown(head: &[Tip], binds: &[Bind], tail: &[Tip]) -> Vec<Tip> {
+/// general keys after; the ones that do nothing just now (no `does`) are left out. The `armed`
+/// bind waits for its key again, and says so.
+pub fn shown(head: &[Tip], binds: &[Bind], armed: Option<usize>, tail: &[Tip]) -> Vec<Tip> {
     let general = |t: &&Tip| !t.does.is_empty();
     let own = binds
         .iter()
-        .filter(|b| b.on && !b.does.is_empty())
-        .map(|b| Tip {
+        .enumerate()
+        .filter(|(_, b)| b.on && !b.does.is_empty())
+        .map(|(i, b)| Tip {
             key: if b.key2.is_empty() {
                 b.key.clone()
             } else {
                 format!("{} {}", b.key, b.key2)
             },
-            does: b.does.clone(),
+            does: if armed == Some(i) {
+                format!("again: {}", b.does)
+            } else {
+                b.does.clone()
+            },
         });
     let all = head
         .iter()
@@ -346,6 +354,7 @@ mod tests {
             key2: key2.into(),
             does: does.into(),
             on,
+            confirm: false,
         }
     }
 
@@ -367,12 +376,29 @@ mod tests {
         let l = shown(
             &[tip("j k", "move"), tip("Enter", "")],
             &binds,
+            None,
             &[tip("Esc", "back")],
         );
         let keys: Vec<&str> = l.iter().map(|t| t.key.as_str()).collect();
         assert_eq!(keys, ["j k", "d x", "Space", "0-9", "Esc"]);
-        let l = shown(&[tip("j k", "louder"), tip("h l", "louder")], &[], &[]);
+        let l = shown(
+            &[tip("j k", "louder"), tip("h l", "louder")],
+            &[],
+            None,
+            &[],
+        );
         assert_eq!(l, [tip("j k h l", "louder")]);
+    }
+
+    #[test]
+    fn an_armed_bind_asks_for_its_key_again() {
+        let binds = [
+            bind("d", "x", "dismiss", true),
+            bind("D", "X", "clear all", true),
+        ];
+        let l = shown(&[], &binds, Some(1), &[]);
+        assert_eq!(l, [tip("d x", "dismiss"), tip("D X", "again: clear all")]);
+        assert_eq!(shown(&[], &binds, None, &[])[1], tip("D X", "clear all"));
     }
 
     #[test]

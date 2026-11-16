@@ -318,8 +318,8 @@ export component RemovableDrivesWidget inherits Rectangle {
             : !root.list && root.single ? (Drives.drives[0].volumes[0].mounted ? "open" : "mount") : "";
         binds: [
             { key: "u", does: "unmount", on: self.on-volume && Drives.volumes[self.cursor].mounted },
-            { key: "x", does: "eject", on: root.count > 0 },
-            { key: "X", does: "eject all", on: root.count > 1 },
+            { key: "d", key2: "x", does: "eject", on: root.count > 0 },
+            { key: "D", key2: "X", does: "eject all", on: root.count > 1, confirm: true },
         ];
         skip(i) => { return root.list && i < Drives.volumes.length && Drives.volumes[i].locked; }
         activate(i) => {
@@ -338,7 +338,7 @@ export component RemovableDrivesWidget inherits Rectangle {
                 Drives.unmount(Drives.volumes[i].path);
                 return true;
             }
-            if (t == "x") {
+            if (t == "d" || t == "x") {
                 if (root.list && i < Drives.volumes.length) {
                     Drives.eject(Drives.volumes[i].drive);
                 } else {
@@ -346,7 +346,7 @@ export component RemovableDrivesWidget inherits Rectangle {
                 }
                 return true;
             }
-            if (t == "X" && root.count > 0) {
+            if ((t == "D" || t == "X") && root.count > 0) {
                 Drives.eject-all();
                 return true;
             }

@@ -199,7 +199,7 @@ export component PomodoroWidget inherits Rectangle {
         binds: [
             { key: "Space", does: "start, pause", on: true },
             { key: "n", does: "skip", on: true },
-            { key: "r", does: "reset", on: true },
+            { key: "r", does: "reset", on: true, confirm: Pomodoro.running || Pomodoro.paused },
         ];
         activate(i) => {
             if (root.round || i == 0) {
