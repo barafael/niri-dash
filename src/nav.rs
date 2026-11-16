@@ -159,6 +159,18 @@ pub fn neighbor(tiles: &[Rect], from: usize, dir: Dir) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
+/// Where the keys go in from the bare dashboard: the widget entered `last`, if it is still
+/// there, or else the top-left one.
+pub fn start(tiles: &[(u32, Rect)], last: u32) -> Option<u32> {
+    if tiles.iter().any(|&(id, _)| id == last) {
+        return Some(last);
+    }
+    tiles
+        .iter()
+        .min_by_key(|(_, r)| (r.row, r.col))
+        .map(|&(id, _)| id)
+}
+
 impl Dir {
     /// One cell that way, as (columns, rows).
     pub fn step(self) -> (i32, i32) {
@@ -615,6 +627,19 @@ mod tests {
         assert_eq!(neighbor(&t, 2, Dir::Down), Some(4));
         // Nothing level with E to the right: the nearest tile that way.
         assert_eq!(neighbor(&t, 4, Dir::Right), Some(3));
+    }
+
+    #[test]
+    fn the_start_is_the_last_one_or_the_top_left() {
+        let t = [
+            (4, rect(3, 0, 2, 2)),
+            (7, rect(0, 1, 2, 2)),
+            (9, rect(1, 0, 1, 1)),
+        ];
+        assert_eq!(start(&t, 7), Some(7));
+        assert_eq!(start(&t, 0), Some(9), "row 0 first, then the column");
+        assert_eq!(start(&t, 5), Some(9), "a widget that went");
+        assert_eq!(start(&[], 7), None);
     }
 
     #[test]

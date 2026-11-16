@@ -830,6 +830,7 @@ export component Dash inherits Window {
             { key: "Esc q", does: Nav.expanded-id != 0 ? "shrink" : "leave" },
         ]
         : !root.editing && Nav.mode != NavMode.hints ? [
+            { key: "h j k l", does: "into a widget" },
             { key: "f", does: "pick a widget" },
             { key: "Ctrl+E", does: "edit mode" },
             { key: "Esc q", does: "close" },
@@ -1003,6 +1004,7 @@ export component Dash inherits Window {
         Nav.can-scroll = false;
         Nav.view = 0;
         Nav.active-id = id;
+        Nav.last-id = id;
         Nav.mode = NavMode.widget;
         Nav.tick += 1;
     }
@@ -1437,6 +1439,17 @@ export component Dash inherits Window {
                 Nav.typed = "";
                 Nav.expanded-id = 0;
                 Nav.mode = NavMode.hints;
+                return accept;
+            }
+            // On the bare dashboard the keys that move go into a widget: the last one entered, or
+            // the top-left one.
+            if (Nav.mode == NavMode.off && !root.editing && !root.solo && !root.dragging && root.adjust-id == 0
+                && !e.modifiers.alt && !e.modifiers.meta
+                && (root.key-dir(e) >= 0 || e.text == Key.Tab || e.text == Key.Backtab)) {
+                let id = Nav.start-id(Nav.last-id);
+                if (id > 0) {
+                    root.nav-enter(id);
+                }
                 return accept;
             }
             if (root.editing && !root.solo && !root.dragging) {

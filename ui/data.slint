@@ -126,6 +126,8 @@ export global Nav {
     in-out property <NavOp> op;
     // The widget entered (0 = none).
     in-out property <int> active-id;
+    // The widget entered last; the keys that move go back into it from the bare dashboard.
+    in-out property <int> last-id;
     // The widget blown up in the middle of the dashboard with `e` (0 = none); only while entered.
     in-out property <int> expanded-id;
     // Each widget's label (in the order of the dashboard's widgets), letter by letter.
@@ -141,6 +143,9 @@ export global Nav {
     pure callback drop-last(string) -> string;
     // The widget next to one, in a direction (0..3 = h, j, k, l); 0 if there is none.
     callback neighbor(int, int) -> int;
+    // The widget to go into from the bare dashboard: the one given (the last entered) if it is
+    // still there, or else the top-left one; 0 with none at all.
+    callback start-id(int) -> int;
     // What the keys do in the widget entered, just now: every key it takes. Its NavScope says so
     // with `publish` whenever that changes; entering or leaving a widget empties it first.
     in-out property <[KeyHint]> widget-tips;

@@ -370,6 +370,32 @@ fn half_a_page() {
     assert_eq!(at(&mut h), start, "Ctrl+U came back");
 }
 
+/// On the bare dashboard the keys that move go into a widget: the top-left one at first, then
+/// the one entered last.
+fn moving_keys_go_into_a_widget() {
+    let mut h = dashboard();
+    let nav = |h: &Harness| {
+        let n = h.ui().global::<niri_dash::Nav>();
+        (n.get_mode(), n.get_active_id())
+    };
+    let id = |h: &Harness, title: &str| {
+        h.ui()
+            .get_widgets()
+            .iter()
+            .find(|w| w.title == title)
+            .map(|w| w.id)
+            .unwrap()
+    };
+    h.press("j");
+    assert_eq!(nav(&h), (niri_dash::NavMode::Widget, id(&h, "Wi-Fi")));
+    h.press("esc");
+    enter(&mut h, "Bluetooth");
+    h.press("esc");
+    assert_eq!(nav(&h).0, niri_dash::NavMode::Off);
+    h.press("tab");
+    assert_eq!(nav(&h), (niri_dash::NavMode::Widget, id(&h, "Bluetooth")));
+}
+
 /// A network is connected to through its row, and the row says how it stands.
 fn a11y_wifi_rows() {
     let mut h = dashboard();
@@ -1563,6 +1589,10 @@ fn main() {
         ("keys: Escape and q", escape_and_q),
         ("keys: clearing all asks twice", clear_all_asks_twice),
         ("keys: Ctrl+D and Ctrl+U, half a page", half_a_page),
+        (
+            "keys: h j k l go into a widget",
+            moving_keys_go_into_a_widget,
+        ),
         (
             "clipboard history: off by default",
             clipboard_history_off_by_default,

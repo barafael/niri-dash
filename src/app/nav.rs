@@ -102,6 +102,12 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
         let rects: Vec<Rect> = tiles.iter().map(rect).collect();
         nav::neighbor(&rects, from, dir).map_or(0, |i| tiles[i].id)
     });
+    let a = Rc::downgrade(app);
+    n.on_start_id(move |last| {
+        let Some(a) = a.upgrade() else { return 0 };
+        let tiles: Vec<(u32, Rect)> = a.widgets.iter().map(|w| (w.id as u32, rect(&w))).collect();
+        nav::start(&tiles, last as u32).map_or(0, |id| id as i32)
+    });
     let weak = ui.as_weak();
     n.on_publish(move |head, own, armed, tail| {
         let own = binds(&own);
