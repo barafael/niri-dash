@@ -237,8 +237,8 @@ pub struct Bind {
 }
 
 /// The keys the dashboard keeps for itself while a widget is entered (ui/app.slint): a widget
-/// that listed one would show a key that never reaches it.
-pub const DASHBOARD_KEYS: [&str; 7] = ["e", "s", "f", "H", "J", "K", "L"];
+/// that listed one would show a key that never reaches it. (`q` is Escape's other key.)
+pub const DASHBOARD_KEYS: [&str; 8] = ["e", "s", "f", "q", "H", "J", "K", "L"];
 
 /// Whether a bind's key is the one pressed (`text` is the key event's text). "Space" is the
 /// space bar and "0-9" any digit.

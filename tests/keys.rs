@@ -10,7 +10,7 @@ use slint::{ComponentHandle, Model};
 
 /// The dashboard's own keys while a widget is entered: these do something, and its line of the
 /// tips says what.
-const DASHBOARD: &str = "esfHJKL";
+const DASHBOARD: &str = "esfqHJKL";
 
 /// Keys to try that a widget might take.
 const TRIED: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-=_/[]<>.,;' ";

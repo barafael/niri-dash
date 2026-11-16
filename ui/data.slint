@@ -134,6 +134,8 @@ export global Nav {
     // The widget whose label is the text: its id, 0 while it is still the start of a label, -1
     // when it matches none.
     callback pick(string) -> int;
+    // The text without its last letter (Backspace while typing a label).
+    pure callback drop-last(string) -> string;
     // The widget next to one, in a direction (0..3 = h, j, k, l); 0 if there is none.
     callback neighbor(int, int) -> int;
     // What the keys do in the widget entered, just now: every key it takes. Its NavScope says so

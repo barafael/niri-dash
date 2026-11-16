@@ -526,6 +526,11 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
 /// Press and release `spec` ("f", "ctrl+l", "esc", …) as the platform layer would.
 pub(super) fn press_key(window: &slint::Window, spec: &str) {
     use slint::platform::Key;
+    // "held:esc": the key held down, so that it repeats once before it is let go.
+    let (held, spec) = match spec.strip_prefix("held:") {
+        Some(s) => (true, s),
+        None => (false, spec),
+    };
     let mut rest = spec;
     let mut mods = Vec::new();
     loop {
@@ -559,6 +564,9 @@ pub(super) fn press_key(window: &slint::Window, spec: &str) {
         ev(WindowEvent::KeyPressed { text: (*m).into() });
     }
     ev(WindowEvent::KeyPressed { text: text.clone() });
+    if held {
+        ev(WindowEvent::KeyPressRepeated { text: text.clone() });
+    }
     ev(WindowEvent::KeyReleased { text });
     for m in mods.iter().rev() {
         ev(WindowEvent::KeyReleased { text: (*m).into() });

@@ -249,6 +249,53 @@ fn walk_to(h: &mut Harness, name: &str) {
     panic!("never got to {name:?}");
 }
 
+/// Escape's ladder, with q on it too: Backspace takes back one letter of a label, q leaves a
+/// widget, and a held Escape stops short of putting the dashboard away.
+fn escape_and_q() {
+    let mut h = testing::Harness::new(
+        "layout {\n    clock col=0 row=0 width=2 height=2\n    calendar col=2 row=0 width=3 height=3\n    clipboard col=5 row=0 width=3 height=3\n}\n",
+    );
+    let typed = |h: &Harness| h.ui().global::<niri_dash::Nav>().get_typed().to_string();
+    let mode = |h: &Harness| h.ui().global::<niri_dash::Nav>().get_mode();
+    h.press("f");
+    h.press("c");
+    h.press("l");
+    h.press("backspace");
+    assert_eq!(typed(&h), "c", "Backspace takes back one letter");
+    assert_eq!(mode(&h), niri_dash::NavMode::Hints);
+    h.press("backspace");
+    assert_eq!(
+        mode(&h),
+        niri_dash::NavMode::Hints,
+        "one letter, not the hints"
+    );
+    h.press("backspace");
+    assert_eq!(
+        mode(&h),
+        niri_dash::NavMode::Off,
+        "Backspace with nothing typed"
+    );
+    enter(&mut h, "Clipboard history");
+    assert_eq!(mode(&h), niri_dash::NavMode::Widget);
+    h.press("q");
+    assert_eq!(mode(&h), niri_dash::NavMode::Off, "q leaves the widget");
+    assert!(h.controls().is_empty(), "and only that");
+    enter(&mut h, "Clipboard history");
+    h.press("held:esc");
+    assert_eq!(
+        mode(&h),
+        niri_dash::NavMode::Off,
+        "Escape leaves the widget"
+    );
+    assert!(h.controls().is_empty(), "held, it doesn't go on to close");
+    h.press("q");
+    assert_eq!(
+        h.controls(),
+        [Control::Hide],
+        "q on the dashboard puts it away"
+    );
+}
+
 /// A network is connected to through its row, and the row says how it stands.
 fn a11y_wifi_rows() {
     let mut h = dashboard();
@@ -530,9 +577,17 @@ fn tips_follow_what_is_open() {
     assert!(has(&h, "z do not disturb"), "{:?}", widget_tips(&h));
     h.key("z");
     assert!(has(&h, "Enter choose"), "{:?}", widget_tips(&h));
-    assert!(has(&h, "z Esc close the choices"), "{:?}", widget_tips(&h));
+    assert!(
+        has(&h, "z Esc q close the choices"),
+        "{:?}",
+        widget_tips(&h)
+    );
     h.press("esc");
-    assert!(!has(&h, "z Esc close the choices"), "{:?}", widget_tips(&h));
+    assert!(
+        !has(&h, "z Esc q close the choices"),
+        "{:?}",
+        widget_tips(&h)
+    );
     assert!(
         has(&h, "z do not disturb"),
         "still in the widget: {:?}",
@@ -1171,6 +1226,8 @@ fn battery_without_a_current_profile() {
 fn edit_mode_cursor_is_read_out() {
     let mut h = dashboard();
     h.press("ctrl+e");
+    // The drawer slides in first; until it is in, its rows are out of view.
+    h.settle(400);
     h.press("j");
     let now = said(&mut h);
     assert!(!now.is_empty(), "nothing to say in the sidebar");
@@ -1250,9 +1307,8 @@ fn calendar_cursor_survives_other_keys() {
         "i",
         "m",
         "o",
-        "q",
         "r",
-        // (`s` opens the widget's settings, from inside any widget.)
+        // (`s` opens the widget's settings and `q` leaves it, from inside any widget.)
         "u",
         "v",
         "w",
@@ -1421,6 +1477,7 @@ fn main() {
         ("tips: follow the cursor", tips_follow_the_cursor),
         ("tips: follow what is open", tips_follow_what_is_open),
         ("tips: a text field's own", tips_in_a_text_field),
+        ("keys: Escape and q", escape_and_q),
         (
             "clipboard history: off by default",
             clipboard_history_off_by_default,

@@ -82,6 +82,11 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
             Err(()) => -1,
         }
     });
+    n.on_drop_last(|typed| {
+        let mut t = typed.to_string();
+        t.pop();
+        t.into()
+    });
     let a = Rc::downgrade(app);
     n.on_neighbor(move |id, dir| {
         let Some(a) = a.upgrade() else { return 0 };

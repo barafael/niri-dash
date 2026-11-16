@@ -975,7 +975,7 @@ export component NavScope inherits FocusScope {
     property <[KeyHint]> tail: !self.has-focus ? [] : [
         { key: "Ctrl+D Ctrl+U", does: self.scroll-tip },
         { key: "y", does: self.copy-does },
-        { key: "Esc", does: self.back-does },
+        { key: "Esc q", does: self.back-does },
     ];
     function tell() {
         if (self.on) {
@@ -1154,6 +1154,10 @@ export component NavScope inherits FocusScope {
         }
         if (e.text == "e") {
             return reject;
+        }
+        // q is Escape's other key, unless the widget has a use for it.
+        if (e.text == "q" && Nav.find-bind(self.binds, e.text) < 0) {
+            return self.back() ? accept : reject;
         }
         if (e.text == "y" && self.copy-does != "") {
             return self.copy(self.cursor) ? accept : reject;

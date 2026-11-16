@@ -787,13 +787,13 @@ export component Dash inherits Window {
     property <[KeyHint]> menu-tips: [
         { key: "j k", does: "entry" },
         { key: "Enter", does: "choose" },
-        { key: "q Esc", does: "close the menu" },
+        { key: "Esc q", does: "close the menu" },
     ];
     out property <[KeyHint]> tips:
         Tray.menu-open ? root.menu-tips :
         root.drag-mode == DragMode.carry ? [
             { key: "Click Enter", does: "place it" },
-            { key: "Esc", does: "cancel" },
+            { key: "Esc q", does: "cancel" },
         ]
         : Nav.op == NavOp.none && root.adjust-id != 0 ? [
             { key: "Drag", does: "move" },
@@ -804,20 +804,20 @@ export component Dash inherits Window {
             { key: "p", does: "pin" },
             { key: "s", does: "settings" },
             { key: "x", does: "remove" },
-            { key: "Esc", does: "done" },
+            { key: "Esc q", does: "done" },
         ]
         : Nav.op == NavOp.move ? [
             { key: "", does: "MOVE " + root.size-note },
             { key: "h j k l", does: "one cell (arrows too)" },
             { key: "Ctrl+R", does: "resize instead" },
-            { key: "Esc", does: "done" },
+            { key: "Esc q", does: "done" },
         ]
         : Nav.op == NavOp.resize ? [
             { key: "", does: "RESIZE " + root.size-note },
             { key: "h j k l", does: "pull that side out" },
             { key: "Shift + h j k l", does: "pull it in" },
             { key: "Ctrl+M", does: "move instead" },
-            { key: "Esc", does: "done" },
+            { key: "Esc q", does: "done" },
         ]
         : Nav.mode == NavMode.widget && !root.editing ? [
             { key: "Ctrl+M", does: "move" },
@@ -827,12 +827,12 @@ export component Dash inherits Window {
             { key: "s", does: "settings" },
             { key: "f", does: "pick another" },
             { key: "Ctrl+E", does: "edit mode" },
-            { key: "Esc", does: Nav.expanded-id != 0 ? "shrink" : "leave" },
+            { key: "Esc q", does: Nav.expanded-id != 0 ? "shrink" : "leave" },
         ]
         : !root.editing && Nav.mode != NavMode.hints ? [
             { key: "f", does: "pick a widget" },
             { key: "Ctrl+E", does: "edit mode" },
-            { key: "Esc", does: "close" },
+            { key: "Esc q", does: "close" },
         ]
         : Nav.mode == NavMode.hints ? [
             { key: "Type a label", does: "pick that widget" },
@@ -851,7 +851,7 @@ export component Dash inherits Window {
             { key: "Backspace", does: "reset" },
             { key: "Tab", does: "next row" },
             { key: "w a s d", does: "back to the widgets" },
-            { key: "Esc", does: "close" },
+            { key: "Esc q", does: "close" },
         ]
         : root.side-keys ? [
             { key: "Tab", does: "next tab" },
@@ -861,7 +861,7 @@ export component Dash inherits Window {
             { key: "Backspace", does: "reset" },
             { key: "f", does: "pick a widget" },
             { key: "w a s d", does: "to the widgets" },
-            { key: "Esc", does: "done" },
+            { key: "Esc q", does: "done" },
         ]
         : root.settings-id != 0 && root.settings-pinned ? [
             { key: "", does: root.settings-title + " is pinned" },
@@ -869,7 +869,7 @@ export component Dash inherits Window {
             { key: "w a s d", does: "pick another" },
             { key: "Tab", does: "settings" },
             { key: "x", does: "remove" },
-            { key: "Esc", does: "let go" },
+            { key: "Esc q", does: "let go" },
         ]
         : root.settings-id != 0 ? [
             { key: "", does: root.size-note != "" ? root.size-note : root.settings-title },
@@ -880,7 +880,7 @@ export component Dash inherits Window {
             { key: "p", does: "pin" },
             { key: "x", does: "remove" },
             { key: "Tab", does: "settings" },
-            { key: "Esc", does: "let go" },
+            { key: "Esc q", does: "let go" },
         ]
         : [
             { key: "f", does: "pick a widget" },
@@ -889,7 +889,7 @@ export component Dash inherits Window {
             { key: "Drag", does: "move" },
             { key: "Edge", does: "resize" },
             { key: "Click", does: "settings" },
-            { key: "Esc", does: "done" },
+            { key: "Esc q", does: "done" },
         ];
     // The upper line of the tips is the entered widget's (not while it is being moved or resized:
     // then the keys aren't its own).
@@ -1303,7 +1303,9 @@ export component Dash inherits Window {
                     return accept;
                 }
             }
-            if (e.text == Key.Escape) {
+            // q is Escape's other key (a text field keeps it, and never passes it up here).
+            let quit = e.text == "q" && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta;
+            if (e.text == Key.Escape || quit) {
                 if (root.editing && !keys.has-focus) {
                     // Out of a sidebar text field, back to the keys of edit mode.
                     keys.focus();
@@ -1326,7 +1328,9 @@ export component Dash inherits Window {
                     root.settings-id = 0;
                 } else if (root.editing) {
                     root.set-editing(false);
-                } else {
+                } else if (!e.repeat) {
+                    // Held down, it stops at the bare dashboard: putting that away takes a press
+                    // of its own.
                     root.close-requested();
                 }
                 return accept;
@@ -1394,7 +1398,7 @@ export component Dash inherits Window {
             if (Nav.mode == NavMode.hints) {
                 // f hides the hints before anything is typed; Backspace takes back what was.
                 if (e.text == Key.Backspace && Nav.typed != "") {
-                    Nav.typed = "";
+                    Nav.typed = Nav.drop-last(Nav.typed);
                     return accept;
                 }
                 if ((e.text == "f" && Nav.typed == "") || e.text == Key.Backspace) {
@@ -2327,7 +2331,7 @@ export component Dash inherits Window {
                 y: parent.height - self.room;
                 width: parent.width;
                 own: !Tray.menu-open;
-                more: Tray.menu-open ? root.menu-tips : [{ key: "Esc", does: "close" }];
+                more: Tray.menu-open ? root.menu-tips : [{ key: "Esc q", does: "close" }];
             }
         }
 
