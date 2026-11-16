@@ -130,7 +130,12 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     });
     n.on_find_bind(|own, text| nav::find_bind(&binds(&own), &text).map_or(-1, |i| i as i32));
     n.on_pack(|all, width| {
-        let rows: Vec<TipRow> = nav::pack(&tips(&all), width)
+        // A key that does nothing just now (no words) isn't shown.
+        let all: Vec<nav::Tip> = tips(&all)
+            .into_iter()
+            .filter(|t| t.key.is_empty() || !t.does.is_empty())
+            .collect();
+        let rows: Vec<TipRow> = nav::pack(&all, width)
             .iter()
             .map(|row| TipRow { chips: hints(row) })
             .collect();

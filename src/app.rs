@@ -50,6 +50,7 @@ pub mod stress;
 #[doc(hidden)]
 pub mod testing;
 mod timer;
+mod undo;
 #[cfg(not(target_arch = "wasm32"))]
 mod wayland;
 #[cfg(target_arch = "wasm32")]
@@ -268,6 +269,8 @@ struct App {
     hold: hold::Hold,
     /// The hint labels last handed to `Nav.hint-chars`, to set it only when they change.
     hints: RefCell<Vec<String>>,
+    /// The layout as it was before each change, for `u`.
+    history: undo::History,
     /// The window of each Claude session, by pid (niri only).
     claude_windows: RefCell<HashMap<i32, u64>>,
     /// config.kdl as we wrote it, oldest first: our own writes when watching the file. Writes
@@ -569,6 +572,7 @@ fn wire(app: &Rc<App>, ui: &Dash) {
     });
     edit::wire(app, ui);
     arrange::wire(app, ui);
+    undo::wire(app, ui);
     nav::wire(app, ui);
     look::wire(app, ui);
     clock::wire(app, ui);
@@ -657,6 +661,7 @@ fn build(
         preview: Default::default(),
         hold: Default::default(),
         hints: Default::default(),
+        history: Default::default(),
         claude_windows: Default::default(),
         written: RefCell::new([text].into()),
         config_broken: Cell::new(broken),

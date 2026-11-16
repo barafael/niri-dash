@@ -536,7 +536,8 @@ export component Dash inherits Window {
     // whether there is a layout to go back to.
     in property <[SettingRow]> arrange-rows;
     in property <string> arrange-result;
-    in property <bool> arrange-can-undo;
+    // `u` has a change to take back.
+    in property <bool> can-undo;
     // How often each of them refused a step (there was no room left for some widget).
     in-out property <int> grid-refusals-cols;
     in-out property <int> grid-refusals-rows;
@@ -765,7 +766,8 @@ export component Dash inherits Window {
     // replaced; step (+1/-1) or reset one of the settings; copy them as a line of config.kdl.
     callback arrange-now();
     callback arrange-shuffle();
-    callback arrange-undo();
+    // Take back the last change to the layout.
+    callback undo();
     callback arrange-step(int, int);
     callback arrange-reset(int);
     callback arrange-copy();
@@ -804,6 +806,7 @@ export component Dash inherits Window {
             { key: "p", does: "pin" },
             { key: "s", does: "settings" },
             { key: "x", does: "remove" },
+            { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "done" },
         ]
         : Nav.op == NavOp.move ? [
@@ -832,6 +835,7 @@ export component Dash inherits Window {
         : !root.editing && Nav.mode != NavMode.hints ? [
             { key: "h j k l", does: "into a widget" },
             { key: "f", does: "pick a widget" },
+            { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Ctrl+E", does: "edit mode" },
             { key: "Esc q", does: "close" },
         ]
@@ -852,6 +856,7 @@ export component Dash inherits Window {
             { key: "Backspace", does: "reset" },
             { key: "Tab", does: "next row" },
             { key: "w a s d", does: "back to the widgets" },
+            { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "close" },
         ]
         : root.side-keys ? [
@@ -862,6 +867,7 @@ export component Dash inherits Window {
             { key: "Backspace", does: "reset" },
             { key: "f", does: "pick a widget" },
             { key: "w a s d", does: "to the widgets" },
+            { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "done" },
         ]
         : root.settings-id != 0 && root.settings-pinned ? [
@@ -870,6 +876,7 @@ export component Dash inherits Window {
             { key: "w a s d", does: "pick another" },
             { key: "Tab", does: "settings" },
             { key: "x", does: "remove" },
+            { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "let go" },
         ]
         : root.settings-id != 0 ? [
@@ -881,6 +888,7 @@ export component Dash inherits Window {
             { key: "p", does: "pin" },
             { key: "x", does: "remove" },
             { key: "Tab", does: "settings" },
+            { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "let go" },
         ]
         : [
@@ -890,6 +898,7 @@ export component Dash inherits Window {
             { key: "Drag", does: "move" },
             { key: "Edge", does: "resize" },
             { key: "Click", does: "settings" },
+            { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "done" },
         ];
     // The upper line of the tips is the entered widget's (not while it is being moved or resized:
@@ -1118,7 +1127,7 @@ export component Dash inherits Window {
             } else if (i - 2 == root.arrange-rows.length) {
                 root.arrange-copy();
             } else {
-                root.arrange-undo();
+                root.undo();
             }
         } else if (root.drawer-tab == DrawerTab.colors) {
             if (i < root.colorschemes.length) {
@@ -1191,6 +1200,10 @@ export component Dash inherits Window {
         }
         if (!plain) {
             return false;
+        }
+        if (e.text == "u") {
+            root.undo();
+            return true;
         }
         if (target != 0 && e.text == "o") {
             root.toggle-shape(target);
@@ -1396,6 +1409,9 @@ export component Dash inherits Window {
                 } else if (e.text == "s") {
                     root.adjust-id = 0;
                     root.open-settings(id);
+                } else if (e.text == "u") {
+                    root.adjust-id = 0;
+                    root.undo();
                 }
                 return accept;
             }
@@ -1439,6 +1455,13 @@ export component Dash inherits Window {
                 Nav.typed = "";
                 Nav.expanded-id = 0;
                 Nav.mode = NavMode.hints;
+                return accept;
+            }
+            // u takes back the last change to the layout, on the bare dashboard (inside a widget the
+            // letters are the widget's).
+            if (Nav.mode == NavMode.off && !root.editing && !root.solo && !root.dragging && root.adjust-id == 0
+                && e.text == "u" && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta) {
+                root.undo();
                 return accept;
             }
             // On the bare dashboard the keys that move go into a widget: the last one entered, or
@@ -2057,12 +2080,12 @@ export component Dash inherits Window {
                                 accessible-description: "Put the widgets back where they were";
                                 icon: Icons.reset;
                                 has-icon: true;
-                                enabled: root.arrange-can-undo;
+                                enabled: root.can-undo;
                                 kfocus: root.side-on(DrawerTab.arrange, 3 + root.arrange-rows.length);
                                 changed kfocus => {
                                     if (self.kfocus) { arrange-side.reveal(self.absolute-position.y, self.height); }
                                 }
-                                clicked => { root.arrange-undo(); }
+                                clicked => { root.undo(); }
                             }
                         }
                     }

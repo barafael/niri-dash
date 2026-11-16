@@ -1411,6 +1411,58 @@ fn keyboard_modes(issues: &mut Issues) {
     issues.check(&h, "modes: clicks on the veil");
 }
 
+/// u takes back the last change to the layout: the steps of one move mode go back together, and
+/// a widget removed with x comes back where it was.
+fn undo_keys(issues: &mut Issues) {
+    let mut h = dashboard(MIXED);
+    let clock = id_of(&h, "clock");
+    let at = |h: &Harness| tile(h, clock).map(|t| (t.col, t.row, t.w, t.h));
+    let start = at(&h);
+    h.press("f");
+    type_label(&mut h, "clock");
+    h.press("ctrl+m");
+    h.press("j");
+    h.press("l");
+    h.press("esc");
+    h.press("esc");
+    if at(&h) == start {
+        issues.add(format!(
+            "undo: move mode didn't move the clock ({})",
+            toast(&h)
+        ));
+    }
+    if !h.ui().get_can_undo() {
+        issues.add("undo: nothing to undo after moving");
+    }
+    h.press("u");
+    if at(&h) != start {
+        issues.add(format!(
+            "undo: u left the clock at {:?}, from {start:?}",
+            at(&h)
+        ));
+    }
+    if h.ui().get_can_undo() {
+        issues.add("undo: one move mode took more than one u");
+    }
+    issues.check(&h, "undo: a move");
+
+    h.press("ctrl+e");
+    h.press("f");
+    type_label(&mut h, "clock");
+    h.press("x");
+    if at(&h).is_some() {
+        issues.add("undo: x in edit mode didn't remove the clock");
+    }
+    if !toast(&h).contains("u brings it back") {
+        issues.add(format!("undo: removing says {:?}", toast(&h)));
+    }
+    h.press("u");
+    if at(&h) != start {
+        issues.add(format!("undo: u brought the clock back at {:?}", at(&h)));
+    }
+    issues.check(&h, "undo: a removal");
+}
+
 /// Edit mode with the keyboard alone, start to end: everything the pointer can do there.
 fn keyboard_editing(issues: &mut Issues) {
     fn mode(h: &Harness) -> NavMode {
@@ -2008,15 +2060,15 @@ fn arrange_tab(issues: &mut Issues) {
                 "arrange: the rows don't follow the algorithm: {row_counts:?}"
             ));
         }
-        if !h.ui().get_arrange_can_undo() {
+        if !h.ui().get_can_undo() {
             issues.add("arrange: nothing to undo after arranging");
         }
-        h.ui().invoke_arrange_undo();
+        h.ui().invoke_undo();
         h.pump();
         if rects(&h) != before {
             issues.add(format!("arrange: undo didn't bring {name} back as it was"));
         }
-        if h.ui().get_arrange_can_undo() {
+        if h.ui().get_can_undo() {
             issues.add("arrange: still something to undo after undoing");
         }
         issues.check(&h, &format!("arrange: {name}, undone"));
@@ -2552,6 +2604,7 @@ fn main() {
         ),
         ("keyboard: move and resize modes", keyboard_modes),
         ("keyboard: Tab stays in the widget", tab_stays_in_the_widget),
+        ("keyboard: u undoes", undo_keys),
         ("keyboard: edit mode", keyboard_editing),
         ("hints: the quick tips along the bottom", shortcut_hints),
         (

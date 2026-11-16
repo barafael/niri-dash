@@ -157,7 +157,7 @@ impl App {
         }
     }
 
-    fn layout_changed(&self) {
+    pub(super) fn layout_changed(&self) {
         self.sync_widgets();
         self.save_layout();
         self.note_picked();
@@ -194,8 +194,11 @@ impl App {
     /// it went).
     fn place_by_key(&self, id: u32, target: crate::layout::Rect, prefer: (i32, i32)) {
         self.set_preview(None);
+        let before = self.layout.borrow().snapshot();
         let placed = self.layout.borrow_mut().place_reflow(id, target, prefer);
         if placed {
+            // One move or resize mode is one change: `u` puts the widget back where it started.
+            self.record(&format!("move {}", self.title(id)), Some("keys"), before);
             self.layout_changed();
         } else {
             self.toast(self.refusal(id, target));
@@ -236,11 +239,13 @@ impl App {
             // At its smallest, shrinking does nothing.
             let Some(target) = target else { return };
             self.set_preview(None);
+            let before = self.layout.borrow().snapshot();
             if self
                 .layout
                 .borrow_mut()
                 .place_reflow(id, target, edge.step())
             {
+                self.record(&format!("resize {}", self.title(id)), Some("keys"), before);
                 self.layout_changed();
                 self.size_note(id);
                 return;
@@ -250,6 +255,14 @@ impl App {
         if let Some(target) = refused {
             self.toast(self.refusal(id, target));
         }
+    }
+
+    /// The name of widget `id` ("Wi-Fi"), for what a change was.
+    fn title(&self, id: u32) -> &'static str {
+        self.layout
+            .borrow()
+            .get(id)
+            .map_or("a widget", |p| p.kind.info().title)
     }
 
     /// Tell the status line how big the widget is now.
@@ -561,7 +574,9 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     ui.on_move_widget(move |id, c, r| {
         a.set_preview(None);
         let prefer = a.direction(id as u32, c, r);
+        let before = a.layout.borrow().snapshot();
         if a.layout.borrow_mut().move_reflow(id as u32, c, r, prefer) {
+            a.record(&format!("move {}", a.title(id as u32)), None, before);
             a.layout_changed();
         } else {
             a.sync_widgets();
@@ -595,12 +610,18 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
         }
     });
     let a = app.clone();
-    ui.on_widget_note(move |id| a.size_note(id as u32));
+    ui.on_widget_note(move |id| {
+        // A move or resize mode starts: what it does is one change of its own.
+        a.end_run();
+        a.size_note(id as u32)
+    });
     let a = app.clone();
     ui.on_resize_widget(move |id, col, row, w, h| {
         a.set_preview(None);
         let target = crate::layout::Rect { col, row, w, h };
+        let before = a.layout.borrow().snapshot();
         if a.layout.borrow_mut().resize_reflow(id as u32, target) {
+            a.record(&format!("resize {}", a.title(id as u32)), None, before);
             a.layout_changed();
         } else {
             a.sync_widgets();
@@ -610,7 +631,9 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     ui.on_add_widget_at(move |k, c, r| {
         a.set_preview(None);
         let kind = kind_from_ui(k);
+        let before = a.layout.borrow().snapshot();
         if a.layout.borrow_mut().add_at(kind, c, r).is_some() {
+            a.record(&format!("add {}", kind.info().title), None, before);
             a.layout_changed();
         } else {
             a.sync_widgets();
@@ -619,7 +642,9 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     });
     let a = app.clone();
     ui.on_toggle_shape(move |id| {
+        let before = a.layout.borrow().snapshot();
         if a.layout.borrow_mut().toggle_shape(id as u32) {
+            a.record(&format!("reshape {}", a.title(id as u32)), None, before);
             a.layout_changed();
         } else if a.layout.borrow().is_pinned(id as u32) {
             a.toast("Pinned: unpin it first (p)");
@@ -638,8 +663,12 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     });
     let a = app.clone();
     ui.on_toggle_pin(move |id| {
+        let before = a.layout.borrow().snapshot();
         let toggled = a.layout.borrow_mut().toggle_pin(id as u32);
         if let Some(pinned) = toggled {
+            let title = a.title(id as u32);
+            let label = if pinned { "pin " } else { "unpin " };
+            a.record(&format!("{label}{title}"), None, before);
             a.layout_changed();
             a.toast(if pinned {
                 "Pinned: it stays where it is"
@@ -650,10 +679,14 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     });
     let a = app.clone();
     ui.on_remove_widget(move |id| {
+        let title = a.title(id as u32);
+        let before = a.layout.borrow().snapshot();
         a.layout.borrow_mut().remove(id as u32);
+        a.record(&format!("remove {title}"), None, before);
         a.layout_changed();
         // Closes the settings tab if they were this widget's.
         a.refresh_settings();
+        a.toast(&format!("Removed {title} · u brings it back"));
     });
     let a = app.clone();
     ui.on_configure_widget(move |id| a.configure_widget(id as u32));
@@ -686,7 +719,11 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     let a = app.clone();
     ui.on_add_widget(move |k| {
         let kind = kind_from_ui(k);
+        let before = a.layout.borrow().snapshot();
         let added = a.layout.borrow_mut().add(kind);
+        if added.is_some() {
+            a.record(&format!("add {}", kind.info().title), None, before);
+        }
         a.ui().set_added_id(added.map_or(0, |id| id as i32));
         if added.is_some() {
             a.layout_changed();
@@ -697,7 +734,9 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     });
     let a = app.clone();
     ui.on_reset_layout(move || {
+        let before = a.layout.borrow().snapshot();
         let refit = a.layout.borrow_mut().reset();
+        a.record("reset the layout", None, before);
         a.layout_changed();
         a.refresh_settings();
         if let Some(m) = refit.message() {

@@ -53,6 +53,7 @@ impl App {
             Ok((fresh, warnings)) => {
                 self.config_broken.set(false);
                 let refit = self.layout.borrow_mut().replace(fresh);
+                self.forget_history();
                 *self.written.borrow_mut() = [text].into();
                 self.apply_settings();
                 self.sync_widgets();

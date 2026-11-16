@@ -3,15 +3,12 @@
 use super::{App, model};
 use crate::Dash;
 use crate::autolayout::{self, Knob, Params};
-use crate::layout::Rect;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 pub(super) struct Arrange {
     /// The settings being tried; they start as config.kdl's `autolayout` line.
     params: RefCell<Params>,
-    /// Where the widgets were before the last run, to go back to.
-    undo: RefCell<Option<Vec<(u32, Rect)>>>,
     /// What the last run made of it, for the line under the buttons.
     result: RefCell<String>,
 }
@@ -20,7 +17,6 @@ impl Arrange {
     pub fn new(params: Params) -> Self {
         Self {
             params: RefCell::new(params),
-            undo: RefCell::new(None),
             result: RefCell::new(String::new()),
         }
     }
@@ -52,23 +48,21 @@ impl App {
         } else {
             result.as_str().into()
         });
-        ui.set_arrange_can_undo(self.arrange.undo.borrow().is_some());
+    }
+
+    /// Undone: the line under the buttons no longer says what the last run made.
+    pub(super) fn clear_arrange_result(&self) {
+        self.arrange.result.borrow_mut().clear();
     }
 
     /// Lay the widgets out with the current settings.
     pub(super) fn arrange_now(&self) {
         let p = self.arrange.params.borrow().clone();
-        let before: Vec<(u32, Rect)> = self
-            .layout
-            .borrow()
-            .widgets
-            .iter()
-            .map(|w| (w.id, w.rect()))
-            .collect();
+        let before = self.layout.borrow().snapshot();
         let result = autolayout::arrange(&mut self.layout.borrow_mut(), &p);
-        // Running it again keeps the very first layout to go back to, not the last attempt:
-        // shuffling through ten layouts and undoing once gets you home.
-        self.arrange.undo.borrow_mut().get_or_insert(before);
+        // Running it again is part of the same change: shuffling through ten layouts and
+        // undoing once gets you home.
+        self.record("arrange", Some("arrange"), before);
         *self.arrange.result.borrow_mut() = result.summary();
         self.sync_widgets();
         self.save_layout();
@@ -80,18 +74,6 @@ impl App {
                 if result.unplaced.len() == 1 { "" } else { "s" }
             ));
         }
-    }
-
-    pub(super) fn arrange_undo(&self) {
-        let Some(before) = self.arrange.undo.borrow_mut().take() else {
-            return;
-        };
-        self.layout.borrow_mut().set_rects(&before);
-        self.arrange.result.borrow_mut().clear();
-        self.sync_widgets();
-        self.save_layout();
-        self.refresh_arrange();
-        self.toast("Back to how it was");
     }
 
     fn arrange_step(&self, index: i32, delta: i32) {
@@ -158,8 +140,6 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     ui.on_arrange_now(move || a.arrange_now());
     let a = app.clone();
     ui.on_arrange_shuffle(move || a.arrange_shuffle());
-    let a = app.clone();
-    ui.on_arrange_undo(move || a.arrange_undo());
     let a = app.clone();
     ui.on_arrange_step(move |i, d| a.arrange_step(i, d));
     let a = app.clone();

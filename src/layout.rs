@@ -664,6 +664,15 @@ pub struct Loaded {
     pub text: String,
 }
 
+/// The widgets at one moment, with the file they were read from or written to (their `node`s
+/// point into it): see [`Layout::snapshot`].
+#[derive(Debug, Clone)]
+pub struct Snapshot {
+    widgets: Vec<Placed>,
+    doc: KdlDocument,
+    next_id: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct Layout {
     pub widgets: Vec<Placed>,
@@ -1350,6 +1359,31 @@ impl Layout {
 
     pub fn remove(&mut self, id: u32) {
         self.widgets.retain(|w| w.id != id);
+    }
+
+    /// The widgets as they are now, to go back to (`u`).
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            widgets: self.widgets.clone(),
+            doc: self.doc.clone(),
+            next_id: self.next_id,
+        }
+    }
+
+    /// The widgets as they were in `s`: the ones that went come back with their settings, in
+    /// their place in the file. The settings of those that stayed are left as they are now, and
+    /// so are the theme and the grid.
+    pub fn restore(&mut self, s: Snapshot) {
+        let mut widgets = s.widgets;
+        for w in &mut widgets {
+            if let Some(now) = self.get(w.id) {
+                w.settings = now.settings.clone();
+            }
+        }
+        self.widgets = widgets;
+        // The widgets' `node`s point into the file as it was then.
+        self.doc = s.doc;
+        self.next_id = self.next_id.max(s.next_id);
     }
 
     /// Put widgets at the rectangles given (an arrangement, or what it replaced).
@@ -2714,6 +2748,57 @@ mod tests {
         l.set_screen_grid(16, 9);
         assert_eq!(l.visible().len(), 1);
         assert_eq!(l.hidden_count(), 1);
+    }
+
+    #[test]
+    fn a_removed_widget_comes_back_as_it_was_in_the_file() {
+        let text = "// mine\nlayout {\n    // the clock\n    clock col=0 row=0 width=4 height=2 {\n        seconds #true\n    }\n    calendar col=4 row=0 width=4 height=4\n}\n";
+        let (mut l, _) = Layout::parse(text).unwrap();
+        let before = l.render();
+        let snap = l.snapshot();
+        let clock = id_of(&l, Kind::Clock);
+        l.remove(clock);
+        let removed = l.render();
+        assert!(!removed.contains("clock col"), "{removed}");
+        l.restore(snap);
+        assert_eq!(l.render(), before, "back, comment and settings and all");
+        assert!(l.get(clock).is_some());
+    }
+
+    #[test]
+    fn undoing_a_move_keeps_the_settings_changed_since() {
+        let text = "layout {\n    clock col=0 row=0 width=4 height=2\n}\n";
+        let (mut l, _) = Layout::parse(text).unwrap();
+        l.render();
+        let clock = id_of(&l, Kind::Clock);
+        let snap = l.snapshot();
+        l.get_mut(clock).unwrap().col = 3;
+        l.settings_mut(clock)
+            .unwrap()
+            .push(("seconds".into(), KdlValue::Bool(true)));
+        l.render();
+        l.restore(snap);
+        let p = l.get(clock).unwrap();
+        assert_eq!(p.col, 0, "the place is undone");
+        assert_eq!(p.settings.len(), 1, "the setting stays");
+        let out = l.render();
+        assert!(
+            out.contains("col=0") && out.contains("seconds #true"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn undoing_an_add_takes_it_out_of_the_file() {
+        let text = "layout {\n    clock col=0 row=0 width=4 height=2\n}\n";
+        let (mut l, _) = Layout::parse(text).unwrap();
+        l.set_screen_grid(16, 9);
+        let before = l.render();
+        let snap = l.snapshot();
+        assert!(l.add(Kind::Calendar).is_some());
+        assert!(l.render().contains("calendar"));
+        l.restore(snap);
+        assert_eq!(l.render(), before);
     }
 
     #[test]
