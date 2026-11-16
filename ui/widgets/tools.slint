@@ -67,6 +67,7 @@ export component KeyboardLayoutWidget inherits Rectangle {
             title: "Keyboard layout";
         }
         layout-list := ScrollList {
+            cursor-keys: keys.on;
             for l[i] in KeyboardLayouts.layouts: Row {
                 first: i == 0;
                 last: i == KeyboardLayouts.layouts.length - 1;
@@ -770,6 +771,7 @@ export component ClipboardWidget inherits Rectangle {
             text: "Nothing copied yet";
         }
         if Clipboard.items.length > 0: clip-list := ScrollList {
+            cursor-keys: keys.on;
             vertical-stretch: 1;
             for c[i] in Clipboard.items: Rectangle {
                 height: c.is-image ? 72px : 44px;

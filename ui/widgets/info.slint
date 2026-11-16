@@ -28,6 +28,7 @@ export component NiriDashInfoWidget inherits Rectangle {
             overflow: elide;
         }
         list := ScrollList {
+            cursor-keys: keys.on;
             vertical-stretch: 1;
             for f[i] in Build.facts: Row {
                 first: i == 0;

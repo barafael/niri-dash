@@ -1001,6 +1001,7 @@ export component Dash inherits Window {
         // The widget's scope says its keys once it has the keyboard.
         Nav.widget-tips = [];
         Nav.can-scroll = false;
+        Nav.view = 0;
         Nav.active-id = id;
         Nav.mode = NavMode.widget;
         Nav.tick += 1;
@@ -1243,6 +1244,7 @@ export component Dash inherits Window {
         Nav.mode = NavMode.off;
         Nav.widget-tips = [];
         Nav.can-scroll = false;
+        Nav.view = 0;
         keys.focus();
     }
     // h/j/k/l or the arrows, either case: the direction (0..3), or -1.

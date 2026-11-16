@@ -562,6 +562,7 @@ export component WifiWidget inherits Rectangle {
             }
             // The networks around, then the ways to the other pages.
             if Wifi.available && Wifi.enabled && root.page == 0: net-list := ScrollList {
+                cursor-keys: keys.on;
                 vertical-stretch: 1;
                 if Wifi.portal: Row {
                     accessible-label: "Sign in to the network";
@@ -942,6 +943,7 @@ export component WifiWidget inherits Rectangle {
             }
             // Every saved network, last used first; in range or not.
             if Wifi.available && root.page == 3: saved-list := ScrollList {
+                cursor-keys: keys.on;
                 vertical-stretch: 1;
                 for s[i] in Wifi.saved: Row {
                     first: i == 0;
@@ -1493,6 +1495,7 @@ export component BluetoothWidget inherits Rectangle {
             }
             // Paired devices, then what a scan finds.
             if Bluetooth.available && Bluetooth.powered && root.page == 0: device-list := ScrollList {
+                cursor-keys: keys.on;
                 vertical-stretch: 1;
                 for d[i] in Bluetooth.devices: BtRow {
                     device: d;

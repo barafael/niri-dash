@@ -150,6 +150,9 @@ export global Nav {
     in-out property <bool> can-scroll;
     in-out property <int> scroll-tick;
     in-out property <int> scroll-dir;
+    // How much of the entered widget's list with a cursor is in view (0..1; 0: it has none), for
+    // Ctrl+D and Ctrl+U, which move the cursor half of that, as in vim.
+    in-out property <float> view;
     // A scope's keys: the general ones before its own, its own (the ones that are on), the
     // general ones after. Entries that do nothing (no `does`) are left out.
     // The int is the bind that is armed (waits for its key again), -1 for none.

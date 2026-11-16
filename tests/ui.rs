@@ -327,6 +327,49 @@ fn clear_all_asks_twice() {
     assert!(cleared(&mut h), "D, then X");
 }
 
+/// Ctrl+D and Ctrl+U move the cursor half a view down and up a long list, as in vim, and the
+/// tips say so.
+fn half_a_page() {
+    let mut h =
+        testing::Harness::new("layout {\n    notifications col=0 row=0 width=4 height=4\n}\n");
+    let mut state = Demo::new().notifications;
+    let first = state.items[0].clone();
+    state.items = (0..30)
+        .map(|i| niri_dash_system::notifications::Notification {
+            id: 100 + i,
+            summary: format!("Note {i}"),
+            ..first.clone()
+        })
+        .collect();
+    h.send(niri_dash_system::notifications::Event::State(state));
+    enter(&mut h, "Notifications");
+    shown(&mut h);
+    assert!(
+        widget_tips(&h)
+            .iter()
+            .any(|t| t == "Ctrl+D Ctrl+U half a page"),
+        "{:?}",
+        widget_tips(&h)
+    );
+    let at = |h: &mut Harness| {
+        let s = said(h);
+        s.split("Note ")
+            .nth(1)
+            .and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next())
+            .and_then(|n| n.parse::<i32>().ok())
+            .unwrap_or_else(|| panic!("not on a note: {s:?}"))
+    };
+    let start = at(&mut h);
+    h.press("ctrl+d");
+    let down = at(&mut h);
+    assert!(
+        down > start + 1 && down < 30,
+        "Ctrl+D went from {start} to {down}"
+    );
+    h.press("ctrl+u");
+    assert_eq!(at(&mut h), start, "Ctrl+U came back");
+}
+
 /// A network is connected to through its row, and the row says how it stands.
 fn a11y_wifi_rows() {
     let mut h = dashboard();
@@ -1519,6 +1562,7 @@ fn main() {
         ("tips: a text field's own", tips_in_a_text_field),
         ("keys: Escape and q", escape_and_q),
         ("keys: clearing all asks twice", clear_all_asks_twice),
+        ("keys: Ctrl+D and Ctrl+U, half a page", half_a_page),
         (
             "clipboard history: off by default",
             clipboard_history_off_by_default,

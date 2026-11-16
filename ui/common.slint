@@ -852,6 +852,19 @@ export component ScrollList inherits Rectangle {
         if (self.scroll-keys) {
             Nav.can-scroll = self.offer;
         }
+        if (self.cursor-keys) {
+            Nav.view = self.view;
+        }
+    }
+    // A list the keyboard cursor walks, while its widget has the keys: it tells `Nav.view` how
+    // much of it shows.
+    in property <bool> cursor-keys;
+    property <float> view: flick.content-height > 1px ? min(1, root.height / flick.content-height) : 1;
+    property <float> told: root.cursor-keys ? root.view : -1;
+    changed told => {
+        if (root.cursor-keys) {
+            Nav.view = root.view;
+        }
     }
     property <int> tick: Nav.scroll-tick;
     changed tick => {
@@ -963,6 +976,9 @@ export component NavScope inherits FocusScope {
     property <bool> parts: self.subs > 1 && self.count > 0;
     property <string> hl-tip: self.hl-does != "" ? self.hl-does : self.parts ? "part" : self.adjust-does;
     property <string> scroll-tip: Nav.can-scroll ? self.scroll-does : "";
+    // Ctrl+D and Ctrl+U on a list the cursor walks: how many stops half of its view is.
+    property <int> half: self.scroll-tip == "" && Nav.view > 0 && self.count > 2
+        ? max(1, round(self.count * Nav.view / 2)) : 0;
     property <[KeyHint]> head: !self.has-focus ? [
         { key: "Enter", does: self.field-does },
         { key: "Esc", does: "back to the keys" },
@@ -970,10 +986,10 @@ export component NavScope inherits FocusScope {
         { key: "j k", does: self.jk-tip },
         { key: self.hl-key, does: self.hl-tip },
         { key: "g G", does: self.ends && self.count > 2 ? "ends" : "" },
+        { key: "Ctrl+D Ctrl+U", does: self.scroll-tip != "" ? self.scroll-tip : self.half > 0 ? "half a page" : "" },
         { key: "Enter", does: self.enter-does },
     ];
     property <[KeyHint]> tail: !self.has-focus ? [] : [
-        { key: "Ctrl+D Ctrl+U", does: self.scroll-tip },
         { key: "y", does: self.copy-does },
         { key: "Esc q", does: self.back-does },
     ];
@@ -1120,6 +1136,15 @@ export component NavScope inherits FocusScope {
             && (e.text == "d" || e.text == "u" || e.text == "D" || e.text == "U")) {
             Nav.scroll-dir = e.text == "d" || e.text == "D" ? 1 : -1;
             Nav.scroll-tick += 1;
+            return accept;
+        }
+        if (self.half > 0 && e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta
+            && (e.text == "d" || e.text == "u" || e.text == "D" || e.text == "U")) {
+            if (e.text == "d" || e.text == "D") {
+                self.go(self.cursor + self.half, 1);
+            } else {
+                self.go(self.cursor - self.half, -1);
+            }
             return accept;
         }
         if (e.modifiers.control || e.modifiers.alt || e.modifiers.meta) {

@@ -27,6 +27,7 @@ export component WindowsWidget inherits Rectangle {
                 : "Window list " + Desktop.unavailable;
         }
         window-list := ScrollList {
+            cursor-keys: keys.on;
             vertical-stretch: 1;
             for w[i] in Windows.items: Rectangle {
                 height: w.header ? 26px : 38px;
@@ -246,6 +247,7 @@ export component NotificationsWidget inherits Rectangle {
             text: "No notifications";
         }
         if Notifications.items.length > 0: notif-list := ScrollList {
+            cursor-keys: keys.on;
             vertical-stretch: 1;
             for n[i] in Notifications.items: Rectangle {
                 height: card.preferred-height + 6px;
@@ -752,6 +754,7 @@ export component ClaudeSessionsWidget inherits Rectangle {
             text: "No Claude Code sessions running";
         }
         if Claude.sessions.length > 0: session-list := ScrollList {
+            cursor-keys: keys.on;
             vertical-stretch: 1;
             for s[i] in Claude.sessions: Rectangle {
                 height: 48px;

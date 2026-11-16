@@ -60,6 +60,7 @@ impl App {
         n.set_expanded_id(0);
         n.set_widget_tips(hints(&[]));
         n.set_can_scroll(false);
+        n.set_view(0.0);
         if self.solo.is_some() {
             n.set_active_id(ui.get_solo_inst().id);
             n.set_mode(NavMode::Widget);
