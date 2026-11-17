@@ -1,5 +1,5 @@
 import { Theme, Icons } from "theme.slint";
-import { WidgetInst, WidgetKind, Shape, PaletteItem, PaletteGroup, Tray, MenuToggle, DrawerTab, PointerShape, Nav, NavMode, NavOp, KeyHint, TipRow } from "data.slint";
+import { WidgetInst, WidgetKind, Shape, PaletteItem, PaletteGroup, Tray, MenuToggle, DrawerTab, PointerShape, Nav, NavMode, NavOp, KeyHint, TipRow, Build } from "data.slint";
 import { TextField, Icon, IconButton, TextButton, Muted, Switch, SectionLabel, TipsLine, KeyFooter, SegmentBar, Segment } from "common.slint";
 import { WidgetFrame, WidgetBody } from "frame.slint";
 import { Palette } from "std-widgets.slint";
@@ -1669,7 +1669,9 @@ export component Dash inherits Window {
                 init => { self.fade = 1; }
                 animate fade { duration: 200ms * Theme.motion; easing: ease-out; }
                 opacity: self.fade;
-                background: Theme.backdrop.with-alpha(0.75);
+                // Blurred, the others need less dimming to stay back.
+                background: Theme.backdrop.with-alpha(Build.blurs ? 0.55 : 0.75);
+                backdrop-blur: 12px;
                 TouchArea {
                     clicked => { Nav.expanded-id = 0; }
                 }

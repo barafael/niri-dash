@@ -449,6 +449,46 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
             );
             report("  turn of the loop", turns_all);
         }
+        if part("expand") {
+            // A widget expanded, the others behind it fading back (and blurred, where the renderer
+            // blurs): the fade, then still frames expanded and after shrinking it again.
+            let mut settle = |ms: u64,
+                              pixels: &mut Vec<PremultipliedRgbaColor>,
+                              mut times: Option<&mut Vec<f64>>| {
+                let t = Instant::now();
+                while t.elapsed() < Duration::from_millis(ms) {
+                    let _ = event_loop.dispatch(Some(Duration::ZERO), &mut ());
+                    slint::platform::update_timers_and_animations();
+                    app.step_look();
+                    let f = Instant::now();
+                    if frame(false, pixels).is_some()
+                        && let Some(times) = times.as_deref_mut()
+                    {
+                        times.push(f.elapsed().as_secs_f64() * 1000.0);
+                    }
+                }
+            };
+            let still = |pixels: &mut Vec<PremultipliedRgbaColor>| {
+                (0..20)
+                    .map(|_| {
+                        let f = Instant::now();
+                        frame(true, pixels);
+                        f.elapsed().as_secs_f64() * 1000.0
+                    })
+                    .collect::<Vec<_>>()
+            };
+            press_key(window, "j");
+            settle(300, &mut pixels, None);
+            report("not expanded, full frame", still(&mut pixels));
+            press_key(window, "e");
+            let mut fade = Vec::new();
+            settle(300, &mut pixels, Some(&mut fade));
+            report("expanding, fade", fade);
+            settle(200, &mut pixels, None);
+            report("expanded, full frame", still(&mut pixels));
+            press_key(window, "e");
+            settle(300, &mut pixels, None);
+        }
         if part("styles") {
             // Switching style presets back and forth, as in the Style tab.
             app.refresh_looks();

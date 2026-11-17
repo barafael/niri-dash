@@ -190,6 +190,9 @@ export global Build {
     in property <string> toolkit;
     // What draws the dashboard: "OpenGL ES", "software".
     in property <string> renderer;
+    // Whether the renderer draws `backdrop-blur`: FemtoVG does, the software renderer draws the
+    // rectangle without it.
+    out property <bool> blurs: root.renderer != "software";
     in property <[BuildFact]> facts;
     callback open-url(string);
     callback open-dir(string);
