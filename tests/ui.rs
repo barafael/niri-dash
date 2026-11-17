@@ -1337,7 +1337,7 @@ fn edit_mode_cursor_is_read_out() {
     h.press("ctrl+e");
     // The drawer slides in first; until it is in, its rows are out of view.
     h.settle(400);
-    h.press("j");
+    h.press("tab");
     let now = said(&mut h);
     assert!(!now.is_empty(), "nothing to say in the sidebar");
 }
@@ -1347,8 +1347,8 @@ fn edit_mode_cursor_is_read_out() {
 fn edit_mode_hints_over_the_settings_card() {
     let mut h = testing::Harness::new("layout {\n    clock col=0 row=0 width=3 height=2\n}\n");
     h.press("ctrl+e");
-    // `s` picks the widget, Enter puts the cursor on its settings.
-    h.press("s");
+    // `j` picks the widget, Enter puts the cursor on its settings.
+    h.press("j");
     h.press("enter");
     h.settle(300);
     h.spoken().expect("a cursor on the settings");

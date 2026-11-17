@@ -190,6 +190,8 @@ const WIDGET: &[(u32, &str)] = &[
 const EDIT: &[(u32, &str)] = &[
     (15, "tab"),
     (5, "backtab"),
+    (5, "]"),
+    (3, "["),
     (8, "left"),
     (8, "right"),
     (8, "up"),

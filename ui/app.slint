@@ -584,8 +584,12 @@ export component Dash inherits Window {
             Nav.typed = "";
         }
         Nav.expanded-id = 0;
-        self.side-keys = false;
-        self.canvas-keys = false;
+        // Edit mode starts on the widgets (what turns it on may then hand the keys to the
+        // sidebar, as s in a widget does).
+        if (!self.editing) {
+            self.side-keys = false;
+            self.canvas-keys = false;
+        }
         self.side-cursor = 0;
         if (Nav.mode == NavMode.off) {
             keys.focus();
@@ -854,27 +858,26 @@ export component Dash inherits Window {
             { key: "h l", does: "change" },
             { key: "Enter", does: "toggle or type" },
             { key: "Backspace", does: "reset" },
-            { key: "Tab", does: "next row" },
-            { key: "w a s d", does: "back to the widgets" },
+            { key: "Tab", does: "back to the widgets" },
             { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "close" },
         ]
         : root.side-keys ? [
-            { key: "Tab", does: "next tab" },
             { key: "j k", does: "row" },
             { key: "h l", does: "change" },
             { key: "Enter", does: "press" },
             { key: "Backspace", does: "reset" },
+            { key: "[ ]", does: "other tab" },
+            { key: "Tab", does: "to the widgets" },
             { key: "f", does: "pick a widget" },
-            { key: "w a s d", does: "to the widgets" },
             { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "done" },
         ]
         : root.settings-id != 0 && root.settings-pinned ? [
             { key: "", does: root.settings-title + " is pinned" },
             { key: "p", does: "unpin" },
-            { key: "w a s d", does: "pick another" },
-            { key: "Tab", does: "settings" },
+            { key: "h j k l", does: "pick another" },
+            { key: "Tab s", does: "settings" },
             { key: "x", does: "remove" },
             { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "let go" },
@@ -887,14 +890,15 @@ export component Dash inherits Window {
             { key: "o", does: "shape" },
             { key: "p", does: "pin" },
             { key: "x", does: "remove" },
-            { key: "Tab", does: "settings" },
+            { key: "Tab s", does: "settings" },
             { key: "u", does: root.can-undo ? "undo" : "" },
             { key: "Esc q", does: "let go" },
         ]
         : [
-            { key: "f", does: "pick a widget" },
-            { key: "w a s d", does: "nearest widget" },
+            { key: "h j k l", does: "pick a widget" },
+            { key: "f", does: "by its label" },
             { key: "Tab", does: "sidebar" },
+            { key: "[ ]", does: "sidebar tabs" },
             { key: "Drag", does: "move" },
             { key: "Edge", does: "resize" },
             { key: "Click", does: "settings" },
@@ -1163,7 +1167,9 @@ export component Dash inherits Window {
             root.style-reset(root.style-rows[i - root.k-adjust].key);
         }
     }
-    // The keys of edit mode; true if one was used.
+    // The keys of edit mode; true if one was used. Two panes, as in a ratatui app: the widgets
+    // and the sidebar (`side-keys`). Tab goes from one to the other, h j k l and the arrows move
+    // in the one that has the keys, [ and ] switch the sidebar's tabs.
     function edit-key(e: KeyEvent) -> bool {
         let target = root.settings-id;
         let plain = !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta;
@@ -1171,82 +1177,77 @@ export component Dash inherits Window {
             root.set-editing(false);
             return true;
         }
-        // w a s d (and, with the keys on the widgets, h j k l and the arrows): the focus goes to
-        // the next widget that way, or to the first one when none is picked. Moving and sizing
-        // are modes of their own (Ctrl+M, Ctrl+R).
-        let hjkl = target != 0 && !root.side-keys && (e.text == "h" || e.text == "j" || e.text == "k" || e.text == "l");
-        let fd = hjkl ? root.key-dir(e) : root.focus-dir(e);
-        let letter = e.text == "w" || e.text == "a" || e.text == "s" || e.text == "d";
-        if (plain && fd >= 0 && !e.modifiers.shift && (letter || hjkl || (target != 0 && !root.side-keys))) {
-            if (target == 0) {
-                if (root.widgets.length > 0) {
-                    root.configure-widget(root.widgets[0].id);
-                }
-            } else {
-                let next = Nav.neighbor(target, fd);
-                if (next > 0) {
-                    root.configure-widget(next);
-                }
-            }
-            root.side-keys = false;
-            root.canvas-keys = true;
-            return true;
-        }
-        // Enter shows the settings, with the cursor on their first row.
-        if (target != 0 && plain && !root.side-keys && e.text == Key.Return) {
-            root.canvas-keys = false;
-            root.side-keys = true;
-            return true;
-        }
         if (!plain) {
             return false;
+        }
+        if (e.text == Key.Tab || e.text == Key.Backtab) {
+            root.side-keys = !root.side-keys;
+            root.canvas-keys = !root.side-keys;
+            return true;
+        }
+        // The sidebar's tabs; not while a widget's settings cover them.
+        if (e.text == "[" || e.text == "]") {
+            if (!root.cfg-open) {
+                root.side-tab(e.text == "]" ? 1 : -1);
+                root.side-keys = true;
+                root.canvas-keys = false;
+            }
+            return true;
         }
         if (e.text == "u") {
             root.undo();
             return true;
         }
-        if (target != 0 && e.text == "o") {
-            root.toggle-shape(target);
-            return true;
+        if (!root.side-keys) {
+            // The widgets: the next one that way, or the one to start from when none is picked.
+            // Moving and sizing are modes of their own (Ctrl+M, Ctrl+R).
+            let d = root.key-dir(e);
+            if (d >= 0 && !e.modifiers.shift && e.text == e.text.to-lowercase()) {
+                let next = target == 0 ? Nav.start-id(Nav.last-id) : Nav.neighbor(target, d);
+                if (next > 0) {
+                    root.configure-widget(next);
+                }
+                root.canvas-keys = true;
+                return true;
+            }
+            // Enter or s: its settings, with the cursor on their first row.
+            if (target != 0 && (e.text == Key.Return || e.text == "s")) {
+                root.canvas-keys = false;
+                root.side-keys = true;
+                return true;
+            }
+            if (target != 0 && e.text == "o") {
+                root.toggle-shape(target);
+                return true;
+            }
+            if (target != 0 && e.text == "p") {
+                root.toggle-pin(target);
+                return true;
+            }
+            if (target != 0 && (e.text == "x" || e.text == Key.Delete)) {
+                root.remove-widget(target);
+                return true;
+            }
+            return false;
         }
-        if (target != 0 && e.text == "p") {
-            root.toggle-pin(target);
-            return true;
-        }
-        if (target != 0 && (e.text == "x" || e.text == Key.Delete)) {
-            root.remove-widget(target);
-            return true;
-        }
-        if (e.text == Key.Tab || e.text == Key.Backtab) {
-            root.side-keys = true;
-            root.canvas-keys = false;
-            root.side-tab(e.text == Key.Tab ? 1 : -1);
-            return true;
-        }
+        // The sidebar: rows, and what they hold.
         let down = e.text == "j" || e.text == Key.DownArrow;
         let up = e.text == "k" || e.text == Key.UpArrow;
         if (down || up || e.text == "g" || e.text == "G" || e.text == Key.Home || e.text == Key.End) {
             let last = max(0, root.side-count - 1);
-            // The first key shows the cursor where it is.
-            if (root.side-keys) {
-                root.side-cursor = down ? min(last, root.side-cursor + 1) : up ? max(0, root.side-cursor - 1)
-                    : e.text == "g" || e.text == Key.Home ? 0 : last;
-            }
-            root.side-keys = true;
+            root.side-cursor = down ? min(last, root.side-cursor + 1) : up ? max(0, root.side-cursor - 1)
+                : e.text == "g" || e.text == Key.Home ? 0 : last;
             return true;
         }
         if (e.text == "h" || e.text == "l" || e.text == Key.LeftArrow || e.text == Key.RightArrow) {
-            root.side-keys = true;
             root.side-step(root.side-cursor, e.text == "h" || e.text == Key.LeftArrow ? -1 : 1);
             return true;
         }
         if (e.text == Key.Return || e.text == " ") {
-            root.side-keys = true;
             root.side-activate(root.side-cursor);
             return true;
         }
         if (e.text == Key.Backspace) {
-            root.side-keys = true;
             root.side-reset(root.side-cursor);
             return true;
         }
@@ -1267,11 +1268,6 @@ export component Dash inherits Window {
         let t = e.text.to-lowercase();
         t == "h" || e.text == Key.LeftArrow ? 0 : t == "j" || e.text == Key.DownArrow ? 1
             : t == "k" || e.text == Key.UpArrow ? 2 : t == "l" || e.text == Key.RightArrow ? 3 : -1
-    }
-    // w a s d or the arrows: the direction (0..3 as h j k l), or -1.
-    function focus-dir(e: KeyEvent) -> int {
-        e.text == "a" || e.text == Key.LeftArrow ? 0 : e.text == "s" || e.text == Key.DownArrow ? 1
-            : e.text == "w" || e.text == Key.UpArrow ? 2 : e.text == "d" || e.text == Key.RightArrow ? 3 : -1
     }
     // A widget is blown up in the middle (`e`).
     property <bool> expand-on: Nav.expanded-id != 0 && Nav.mode == NavMode.widget && !root.editing;
@@ -1409,6 +1405,10 @@ export component Dash inherits Window {
                 } else if (e.text == "s") {
                     root.adjust-id = 0;
                     root.open-settings(id);
+                    if (root.settings-id == id) {
+                        root.side-keys = true;
+                        root.canvas-keys = false;
+                    }
                 } else if (e.text == "u") {
                     root.adjust-id = 0;
                     root.undo();
@@ -1440,6 +1440,7 @@ export component Dash inherits Window {
                     root.nav-off();
                     root.configure-widget(id);
                     root.canvas-keys = true;
+                    root.side-keys = false;
                 } else if (id > 0) {
                     root.nav-enter(id);
                 } else if (id == 0) {
@@ -1489,7 +1490,13 @@ export component Dash inherits Window {
             if (Nav.mode == NavMode.widget && !root.solo && !root.editing) {
                 // s opens the widget's settings, in every widget.
                 if (e.text == "s" && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta) {
-                    root.open-settings(Nav.active-id);
+                    let id = Nav.active-id;
+                    root.open-settings(id);
+                    if (root.settings-id == id) {
+                        // The keys go to the settings, as s says.
+                        root.side-keys = true;
+                        root.canvas-keys = false;
+                    }
                     return accept;
                 }
                 // e blows the widget up in the middle of the dashboard, and back.

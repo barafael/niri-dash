@@ -1485,40 +1485,35 @@ fn keyboard_editing(issues: &mut Issues) {
     }
     issues.check(&h, "keyboard: Ctrl+E from a widget");
 
-    // The sidebar's tabs.
+    // The sidebar's tabs: ] and [.
     let tab = |h: &Harness| h.ui().get_drawer_tab();
     use niri_dash::DrawerTab as T;
-    h.press("tab");
+    h.press("esc"); // let go of the Wi-Fi: its settings would cover the tabs
+    h.press("]");
     if tab(&h) != T::Arrange {
-        issues.add(format!("keyboard: Tab from Widgets went to {:?}", tab(&h)));
+        issues.add(format!("keyboard: ] from Widgets went to {:?}", tab(&h)));
     }
-    h.press("tab");
+    h.press("]");
     if tab(&h) != T::Colors {
-        issues.add(format!("keyboard: Tab from Arrange went to {:?}", tab(&h)));
+        issues.add(format!("keyboard: ] from Arrange went to {:?}", tab(&h)));
     }
-    h.press("tab");
+    h.press("]");
     if tab(&h) != T::Style {
-        issues.add(format!("keyboard: Tab from Colors went to {:?}", tab(&h)));
+        issues.add(format!("keyboard: ] from Colors went to {:?}", tab(&h)));
     }
-    h.press("tab");
+    h.press("]");
     if tab(&h) != T::Widgets {
-        issues.add(format!(
-            "keyboard: Tab from Style, no widget open, went to {:?}",
-            tab(&h)
-        ));
+        issues.add(format!("keyboard: ] from Style went to {:?}", tab(&h)));
     }
-    h.press("backtab");
+    h.press("[");
     if tab(&h) != T::Style {
-        issues.add(format!(
-            "keyboard: Shift+Tab from Widgets went to {:?}",
-            tab(&h)
-        ));
+        issues.add(format!("keyboard: [ from Widgets went to {:?}", tab(&h)));
     }
-    h.press("tab");
+    h.press("]");
 
     // The grid's steppers: l and h step, a refused step shakes, Backspace goes back to automatic.
     let (c0, r0, _) = h.grid();
-    h.press("g"); // Tab showed the cursor; Columns is the first stop
+    h.press("g"); // ] put the keys in the sidebar; Columns is the first stop
     h.press("l");
     if h.grid().0 != c0 + 1 {
         issues.add(format!(
@@ -1579,8 +1574,8 @@ fn keyboard_editing(issues: &mut Issues) {
     issues.check(&h, "keyboard: adding from the palette");
 
     // Colors (past Arrange): another scheme.
-    h.press("tab");
-    h.press("tab");
+    h.press("]");
+    h.press("]");
     let schemes: Vec<_> = h.ui().get_colorschemes().iter().collect();
     if schemes.len() > 1 {
         let current = schemes.iter().position(|s| s.current).unwrap_or(0);
@@ -1607,7 +1602,7 @@ fn keyboard_editing(issues: &mut Issues) {
     issues.check(&h, "keyboard: choosing a color scheme");
 
     // Style: adjust a variable, then reset it.
-    h.press("tab");
+    h.press("]");
     let adjust = h.ui().get_styles().row_count();
     h.press("g");
     for _ in 0..adjust {
@@ -1643,7 +1638,7 @@ fn keyboard_editing(issues: &mut Issues) {
         ));
     }
     issues.check(&h, "keyboard: adjusting the style");
-    h.press("tab");
+    h.press("]");
 
     // A widget: f and its label open its settings, without entering it.
     h.press("f");
@@ -1669,6 +1664,8 @@ fn keyboard_editing(issues: &mut Issues) {
     let labels = testing::setting_labels("clock");
     let at = |l: &str| labels.iter().position(|x| *x == l).unwrap();
     let row = |h: &Harness, l: &str| rows(h)[labels.iter().position(|x| *x == l).unwrap()].clone();
+    // The label put the keys on the widgets; Tab takes them to its settings.
+    h.press("tab");
     h.press("g");
     let was = row(&h, "Time format");
     h.press(if was.can_inc { "l" } else { "h" });
@@ -1818,10 +1815,10 @@ fn keyboard_editing(issues: &mut Issues) {
     if op(&h) != niri_dash::NavOp::None || h.ui().get_settings_id() != clock as i32 {
         issues.add("keyboard: Escape in resize mode didn't just end the mode");
     }
-    h.press("s");
+    h.press("j");
     let next = h.ui().get_settings_id();
     if next == clock as i32 || next == 0 {
-        issues.add("keyboard: s in edit mode didn't go to the widget below");
+        issues.add("keyboard: j in edit mode didn't go to the widget below");
     }
     issues.check(&h, "keyboard: the widget below");
 
@@ -1847,7 +1844,8 @@ fn keyboard_editing(issues: &mut Issues) {
     }
     issues.check(&h, "keyboard: removing the volume");
 
-    // Reset: the last stop of the Widgets tab.
+    // Reset: the last stop of the Widgets tab, in the sidebar.
+    h.press("tab");
     h.press("G");
     h.press("enter");
     issues.check(&h, "keyboard: resetting the layout");
@@ -2204,10 +2202,10 @@ fn shortcut_hints(issues: &mut Issues) {
     }
     // Tab goes to the settings: the keys of the rows, and the way back.
     h.press("tab");
-    if !has(&h, "w a s d") || has(&h, "Ctrl+M") {
+    if !has(&h, "Tab back to the widgets") || has(&h, "Ctrl+M") {
         issues.add(format!("hints: in the sidebar: {:?}", hints(&h)));
     }
-    h.press("d");
+    h.press("tab");
     if !has(&h, "Ctrl+M move") {
         issues.add(format!("hints: back on the widgets: {:?}", hints(&h)));
     }
@@ -2364,19 +2362,20 @@ fn settings_card_keys(issues: &mut Issues) {
     }
     issues.check(&h, "card: s in the clock");
 
-    // Tab goes down the rows: the second one is Seconds, a switch that Space flips.
+    // The keys are on the rows: j goes down to Seconds, a switch that Space flips.
     let labels = testing::setting_labels("clock");
     let at = labels.iter().position(|l| *l == "Seconds").unwrap();
     for _ in 0..at {
-        h.press("tab");
+        h.press("j");
     }
     let was = rows(&h)[at].on;
     h.press("space");
     if rows(&h)[at].on == was {
-        issues.add("card: Tab to the Seconds row and Space didn't flip it");
+        issues.add("card: j to the Seconds row and Space didn't flip it");
     }
+    h.press("]");
     if h.ui().get_drawer_tab() != niri_dash::DrawerTab::Widgets {
-        issues.add("card: Tab in the card switched the sidebar's tabs");
+        issues.add("card: ] in the card switched the sidebar's tabs under it");
     }
 
     // Escape: the card, then edit mode.
@@ -2490,7 +2489,9 @@ fn palette_filter(issues: &mut Issues) {
         issues.add("filter: not every widget is in the list to start with");
     }
 
-    // The keyboard: past the grid's two steppers to the categories, Enter unpicks Time.
+    // The keyboard: Tab to the sidebar, past the grid's two steppers to the categories, Enter
+    // unpicks Time.
+    h.press("tab");
     h.press("g");
     h.press("j");
     h.press("j");
