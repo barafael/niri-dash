@@ -14,7 +14,7 @@ Radios and things plugged in.
 
 {{#include ../widgets.generated.md:removable-drives}}
 
-`x` ejects a drive: see [Keyboard](../keyboard.md#inside-a-widget).
+`d` or `x` ejects a drive: see [Keyboard](../keyboard.md#inside-a-widget).
 
 ## Phone {#phone}
 

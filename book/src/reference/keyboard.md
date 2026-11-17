@@ -1,7 +1,8 @@
 # Keyboard
 
 Keys fall into three levels: the dashboard, inside a widget, and edit mode, with two modes on top
-(moving and resizing a widget). Escape always steps back one level.
+(moving and resizing a widget). Escape, or `q`, always steps back one level. Held down, Escape
+stops at the bare dashboard; putting that away takes a press of its own.
 
 The **quick tips** along the bottom list every key that works right now, in two lines: the
 entered widget's own keys above, the dashboard's below. A widget's key is listed only where it
@@ -18,10 +19,12 @@ nothing. A widget blown up with `e`, and a standalone app, show the tips under t
 |---|---|
 | `f` | Labels every widget with the start of its name, as much as it takes to tell it from the others: `v` volume, `ca` calendar, `cl` clock, `n` notifications, `cs` claude-sessions. Two-word names go by the first word's initial. |
 | *a label* | Goes into that widget. |
-| Backspace | Takes back what you typed of a label. |
-| Ctrl+`h` `j` `k` `l` (or Ctrl+`H` `J` `K` `L`) | Goes to the neighbouring widget. |
+| Backspace | Takes back the last letter you typed of a label. |
+| `h` `j` `k` `l`, the arrows, Tab | With no widget entered: go into the one entered last, or else the top-left one. |
+| Ctrl+`h` `j` `k` `l` (or `H` `J` `K` `L`) | From inside a widget: goes to the neighbouring widget. |
+| `u` | Takes back the last change to the layout (see [Undo](#undo)). |
 | Ctrl+E | Opens edit mode. From inside a widget, edit mode starts with that widget picked. |
-| Escape | Leaves the widget. A second Escape closes the dashboard. |
+| Escape, `q` | Leaves the widget. On the bare dashboard, closes it. |
 
 A standalone app (`niri-dash app <widget>`) starts inside its widget.
 
@@ -34,43 +37,49 @@ A standalone app (`niri-dash app <widget>`) starts inside its widget.
 | Tab, Shift+Tab | Steps through the stops. From a text field too: Tab never leaves the widget, and from one field into the next it keeps typing. |
 | Enter, Space | Presses. Space is a key of its own where the tips list it (play and pause). |
 | `g` `G` | Jumps to the first or last item, where there are more than two. |
+| Ctrl+`d` Ctrl+`u` | Moves the cursor half a view down or up a long list (windows, notifications, networks, …). A list that is only to be read (a network's details, what blocks sleep, the laps) scrolls instead. |
 | `y` (or Ctrl+C) | Copies what is under the cursor, where the tips list it. |
-| Ctrl+`d` Ctrl+`u` | Scrolls a list that is only to be read (a network's details, what blocks sleep, the laps), half a page down or up. |
 | `e` | Blows the widget up in the middle of the dashboard (round widgets open into their full form). `e` or Escape puts it back. |
 | `s` | Opens the widget's settings, the same card as in edit mode. |
 | Ctrl+`m` | Moves the widget: [move mode](#moving-and-resizing). |
 | Ctrl+`r` | Resizes the widget: [resize mode](#moving-and-resizing). |
 | Enter on a text field | Types into it. Escape gets you out again. |
+| Escape, `q` | Closes what is open in the widget (a prompt, a page), then leaves it. |
 
-Widgets have letters of their own:
+Widgets have letters of their own. The same letters do the same job everywhere: `d` or `x`
+removes the item under the cursor, `D` or `X` all of them.
+
+What can't be taken back waits for its key a second time: the first `D` only arms clearing all,
+and the tip says *again: clear all*. Any other key, or three seconds, lets it go. The keys that
+ask are marked *(twice)* below.
 
 | Widget | Key | Does |
 |---|---|---|
 | Windows | `d` or `x` | Closes the window. |
-| Notifications | `d` | Dismisses the notification. |
-| | `D` | Clears all. |
+| Notifications | `d` or `x` | Dismisses the notification. |
+| | `D` or `X` | Clears all *(twice)*. |
 | | `z` | Shows the do-not-disturb choices. |
-| Clipboard | `d` | Removes the entry. |
-| | `D` | Clears the history. |
+| Clipboard | `d` or `x` | Removes the entry. |
+| | `D` or `X` | Clears the history *(twice)*. |
 | Tray | `m` | Opens the icon's menu. In a menu, however it was opened: `j` `k` move, Enter picks, `q` or Escape closes. |
 | Wi-Fi | `r` | Rescans. |
 | | `t` | Turns Wi-Fi on and off. |
-| | `d` | Disconnects. |
+| | `d` or `x` | Disconnects. |
 | | `i` | Types into the field under the cursor (Enter does too). |
 | Bluetooth | `r` | Looks for devices, or stops looking. |
 | | `t` | Turns Bluetooth on and off. |
 | | `i` | Types the device's new name; `l` goes to the Rename button. |
 | Volume | `m` | Mutes the slider under the cursor. |
-| Volume, Brightness | `1` … `9`, `0` | Sets the slider to 10 … 90 %, and 100 %. |
+| Volume, Brightness | `0`, `1` … `9` | Sets the slider to its lowest (silence; the dimmest brightness, never dark), and 10 … 90 %. |
 | Night light | `t` | Turns it on and off. |
 | Removable drives | `u` | Unmounts the volume. |
-| | `x` | Ejects the drive of the volume under the cursor. |
-| | `X` | Ejects all. |
+| | `d` or `x` | Ejects the drive of the volume under the cursor. |
+| | `D` or `X` | Ejects all *(twice)*. |
 | Phone | `r` | Rings it. |
 | | `u` | Sends files. |
 | Color picker | `p` | Picks a colour from the screen. |
 | Timer, Stopwatch | Space | Starts and pauses. |
-| | `r` | Resets. |
+| | `r` | Resets *(twice, with time on the clock)*. |
 | | `a` | Takes a lap (stopwatch, while it runs). |
 | Notes | Menu | Opens the cut, copy and paste menu. Every other key is the text's. |
 | About | Enter | Opens the page of the link under the cursor. |
@@ -111,7 +120,7 @@ Widgets have letters of their own:
 |---|---|
 | Space | Starts and pauses. |
 | `n` | Goes to the next part. A skipped focus session doesn't count. |
-| `r` | Starts the part over. |
+| `r` | Starts the part over *(twice, while it runs or is paused)*. |
 
 ## Moving and resizing
 
@@ -141,34 +150,31 @@ The quick tips along the bottom show the keys that work at the moment, and chang
 a widget picked they list the move and resize modes, in the sidebar the row keys, in a text field Enter and
 Escape. When nothing else is going on, it lists the starting points below.
 
-Edit mode has two places for the keys: the **widgets** and the **sidebar**. A widget that is
-*picked* is the one the keys act on; Tab goes to the sidebar, and `w` `a` `s` `d` comes back.
+Edit mode has two panes, as a terminal app has: the **widgets** and the **sidebar**. It starts on
+the widgets. Tab (or Shift+Tab) goes from one to the other, and `h` `j` `k` `l` and the arrows
+always move in the pane that has the keys. A widget that is *picked* is the one the keys act on.
 
 | Key | Does |
 |---|---|
+| Tab, Shift+Tab | Goes to the other pane. |
+| `[` `]` | The sidebar's previous and next tab (Widgets, Arrange, Colors, Style), with the keys on it. Not while a widget's settings cover the tabs. |
+| `u` | Takes back the last change to the layout (see [Undo](#undo)). |
 | Ctrl+E | Closes edit mode. |
-| Escape | Lets go of the picked widget (and closes its settings card). With none picked, it ends edit mode. |
+| Escape, `q` | Lets go of the picked widget (and closes its settings card). With none picked, it ends edit mode. |
 
-### Picking a widget
+### On the widgets
 
 | Key | Does |
 |---|---|
+| `h` `j` `k` `l`, the arrows | Pick the next widget that way. With none picked, the first press picks the one entered last, or the top-left one. |
 | `f`, then a label | Picks that widget. While the labels are up, `f` cancels them and Backspace takes a typed letter back. |
-| `w` `a` `s` `d` | Pick the nearest widget up, left, down or right. With none picked, they pick the first one. With a widget picked, `h` `j` `k` `l` and the arrow keys do the same. |
 | Click | Picks the widget and opens its settings. |
-
-### Working on the picked widget
-
-| Key | Does |
-|---|---|
 | Ctrl+`m` | [Move mode](#moving-and-resizing): `h` `j` `k` `l` move it one cell, the others making room. |
 | Ctrl+`r` | [Resize mode](#moving-and-resizing): `h` `j` `k` `l` pull a side out, Shift pulls the opposite side in. |
 | `o` | Change its shape. |
 | `p` | Pin it, or unpin it. While it is pinned the tips offer only unpinning, picking another widget, its settings and removing it: it can't be sized or moved. |
-| `x` (or Delete) | Remove it. |
-| Tab | Go to the sidebar. |
-| Enter | Show its settings, with the cursor on the first row. |
-| Escape | Let go of it. |
+| `x` (or Delete) | Remove it. `u` brings it back. |
+| Enter, `s` | Show its settings, with the keys on the first row. |
 
 A widget that can't grow the way you ask grows the other way instead. A size that leaves no room
 for it is refused with a message. The status line shows the size after each step, for example
@@ -178,14 +184,12 @@ for it is refused with a message. The status line shows the size after each step
 
 | Key | Does |
 |---|---|
-| Tab | In the sidebar, next tab. In the settings card, next row. |
 | `j` `k` | Move between rows. |
+| `g` `G` | The first and last row. |
 | `h` `l` | Step a value, or flip a switch. |
 | Enter, Space | Press, or start typing in a text field. In the settings card, toggle or type. |
 | Backspace | Put a row back to its default. |
-| `f` | In the sidebar: pick a widget. |
-| `w` `a` `s` `d` | Back to the widgets. |
-| Escape | Done with the sidebar, or close the card. |
+| `f` | Pick a widget. |
 
 In a text field: Enter saves, Escape discards, and Tab leaves the field.
 
@@ -212,6 +216,16 @@ adjusted all give way.
 | The pin button, or `p` | Pins it, or unpins it. |
 | The settings button, or `s` | Opens its settings. |
 | The remove button, or `x` | Removes it. |
-| Escape | Done. |
+| `u` | Takes back the last change to the layout. |
+| Escape, `q` | Done. |
 
 This doesn't work in a standalone app, or in edit mode, where every widget is open already.
+
+## Undo
+
+`u` takes back the last change to the layout, one at a time, as far as fifty back: removing,
+adding, moving and resizing (with the pointer or by keys), reshaping, pinning, arranging and
+resetting. A whole move or resize mode is one change, and so is a row of **Arrange** and
+**Shuffle** presses. Widget settings and the theme aren't part of it. `u` works on the bare
+dashboard, in edit mode and on a widget opened for adjusting; inside a widget the letters are the
+widget's own. Editing `config.kdl` by hand starts the history over.

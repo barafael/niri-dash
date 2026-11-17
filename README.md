@@ -61,8 +61,9 @@ The pictures above the table are gruvbox-dark with the sharp style and the Hack 
 
 `f` labels every widget; typing a label goes into that widget. The two lines along the bottom
 list every key that works just now: the widget's own above, the dashboard's below. A key that
-isn't listed does nothing. `e` blows a widget up, Ctrl+M moves it, Ctrl+R resizes it, Ctrl+E opens
-edit mode, Escape steps back. The [keyboard reference](https://barafael.github.io/niri-dash/manual/reference/keyboard.html)
+isn't listed does nothing. `h` `j` `k` `l` move, `e` blows a widget up, Ctrl+M moves it, Ctrl+R
+resizes it, Ctrl+E opens edit mode, `u` undoes a change to the layout, Escape or `q` steps back.
+The [keyboard reference](https://barafael.github.io/niri-dash/manual/reference/keyboard.html)
 has all of them.
 
 ## What it reads

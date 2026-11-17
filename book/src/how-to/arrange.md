@@ -31,7 +31,7 @@ a group together. Pinned widgets stay where they are, and the others are laid ou
 | Keep the best of several tries | Raise **Tries**, then click **Arrange**. |
 | Tune what a good layout is | Change the rows below: **Shrink cost**, **Grow cost**, **Shape cost**, **Oversize cost**, **Round gap cost**. |
 | Tilt `neighbours` towards the edges or the middle of the screen | Set **Lean to**. **Neighbour pull** and **Neighbour reach** tune how strongly widgets like each other. |
-| Go back | Click **Undo**. It puts back what was there before the first run. |
+| Go back | Click **Undo**, or press `u`. It puts back what was there before the first of a row of runs. |
 
 ## Start from these settings next time
 
