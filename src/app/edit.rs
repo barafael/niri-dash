@@ -97,11 +97,17 @@ impl App {
             })
             .collect();
         drop(preview);
-        let ids: Vec<(u32, Kind)> = new
+        let layout = self.layout.borrow();
+        let ids: Vec<(u32, Kind, Option<&str>)> = new
             .iter()
-            .map(|w| (w.id as u32, kind_from_ui(w.kind)))
+            .map(|w| {
+                let own = layout.get(w.id as u32).and_then(|p| p.hint.as_deref());
+                (w.id as u32, kind_from_ui(w.kind), own)
+            })
             .collect();
         let hints = crate::nav::assign_hints(&ids);
+        drop(ids);
+        drop(layout);
         if *self.hints.borrow() != hints {
             let chars = hints.iter().map(|h| crate::HintChars {
                 chars: model(h.chars().map(|c| c.to_string().into()).collect()),

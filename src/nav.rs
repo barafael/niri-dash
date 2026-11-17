@@ -41,17 +41,39 @@ fn unique_prefix(key: &str, keys: &[&str]) -> Option<String> {
         .map(String::from)
 }
 
-/// A label for each of `widgets` (same order). Each is the start of the widget's name (see the
-/// module doc), so moving a widget around doesn't change it. Widgets of the same kind add a
-/// number in id order (`clo1`, `clo2`); no label is the start of another.
-pub fn assign_hints(widgets: &[(u32, Kind)]) -> Vec<String> {
-    let keys: Vec<String> = widgets.iter().map(|&(_, k)| name_key(k)).collect();
-    let mut distinct: Vec<&str> = keys.iter().map(String::as_str).collect();
+/// Whether typing one label could stop at the other: one is the start of the other.
+fn clash(a: &str, b: &str) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+/// A label for each of `widgets` (same order): its own, if it has one (`hint="…"` in
+/// config.kdl, already checked there), or else the start of its name (see the module doc), so
+/// moving a widget around doesn't change it. Widgets of the same kind add a number in id order
+/// (`clo1`, `clo2`); no label is the start of another.
+pub fn assign_hints(widgets: &[(u32, Kind, Option<&str>)]) -> Vec<String> {
+    let mut labels = vec![String::new(); widgets.len()];
+    // Their own first, in id order; one that clashes with an earlier one goes by its name.
+    let mut by_id: Vec<usize> = (0..widgets.len()).collect();
+    by_id.sort_by_key(|&i| widgets[i].0);
+    for &i in &by_id {
+        if let Some(h) = widgets[i].2
+            && !h.is_empty()
+            && !labels.iter().any(|l| !l.is_empty() && clash(l, h))
+        {
+            labels[i] = h.to_string();
+        }
+    }
+    let own: Vec<String> = labels.iter().filter(|l| !l.is_empty()).cloned().collect();
+    let rest: Vec<usize> = (0..widgets.len())
+        .filter(|&i| labels[i].is_empty())
+        .collect();
+    let keys: Vec<String> = widgets.iter().map(|&(_, k, _)| name_key(k)).collect();
+    let mut distinct: Vec<&str> = rest.iter().map(|&i| keys[i].as_str()).collect();
     distinct.sort_unstable();
     distinct.dedup();
-    let mut labels = vec![String::new(); widgets.len()];
+    let mut groups: Vec<Vec<usize>> = Vec::new();
     for key in &distinct {
-        let mut group: Vec<usize> = (0..widgets.len()).filter(|&i| keys[i] == *key).collect();
+        let mut group: Vec<usize> = rest.iter().copied().filter(|&i| keys[i] == *key).collect();
         group.sort_by_key(|&i| widgets[i].0);
         let (stem, numbered) = match unique_prefix(key, &distinct) {
             Some(p) => (p, group.len() > 1),
@@ -59,17 +81,66 @@ pub fn assign_hints(widgets: &[(u32, Kind)]) -> Vec<String> {
             // on with a letter).
             None => (key.to_string(), true),
         };
-        // Numbers of the same width, so `1` isn't the start of `10`.
-        let width = group.len().to_string().len();
-        for (n, &i) in group.iter().enumerate() {
-            labels[i] = if numbered {
-                format!("{stem}{:0width$}", n + 1)
-            } else {
-                stem.clone()
-            };
+        for (i, label) in numbered_labels(&stem, group.len(), numbered)
+            .into_iter()
+            .enumerate()
+        {
+            labels[group[i]] = label;
+        }
+        groups.push(group);
+    }
+    // A name that starts with a label of the file's own (`hint="c"` beside a clock) can't use
+    // its start: it goes by a later part of its name.
+    for group in groups {
+        if !group
+            .iter()
+            .any(|&i| own.iter().any(|o| clash(o, &labels[i])))
+        {
+            continue;
+        }
+        let others: Vec<String> = (0..widgets.len())
+            .filter(|i| !group.contains(i))
+            .map(|i| labels[i].clone())
+            .collect();
+        let key = &keys[group[0]];
+        let fits = |c: &Vec<String>| c.iter().all(|c| others.iter().all(|o| !clash(o, c)));
+        let numbered = group.len() > 1;
+        let found = (0..key.len())
+            .map(|drop| &key[drop..])
+            .filter(|k| !k.starts_with(['f', 'q']))
+            .flat_map(|k| (1..=k.len()).map(move |n| &k[..n]))
+            .map(|stem| numbered_labels(stem, group.len(), numbered))
+            .find(fits)
+            // Nothing in its name will do: two letters that are free.
+            .or_else(|| {
+                ('a'..='z')
+                    .filter(|c| !matches!(c, 'f' | 'q'))
+                    .flat_map(|a| ('a'..='z').map(move |b| format!("{a}{b}")))
+                    .map(|stem| numbered_labels(&stem, group.len(), numbered))
+                    .find(fits)
+            });
+        if let Some(found) = found {
+            for (i, label) in found.into_iter().enumerate() {
+                labels[group[i]] = label;
+            }
         }
     }
     labels
+}
+
+/// `count` labels from `stem`: numbered (`clo1`, `clo2`, all of one width so `1` isn't the start
+/// of `10`) or, for one alone, the stem itself.
+fn numbered_labels(stem: &str, count: usize, numbered: bool) -> Vec<String> {
+    let width = count.to_string().len();
+    (1..=count)
+        .map(|n| {
+            if numbered {
+                format!("{stem}{n:0width$}")
+            } else {
+                stem.to_string()
+            }
+        })
+        .collect()
 }
 
 /// The widget whose label is `typed`: `Ok(Some(i))` for a full match, `Ok(None)` while `typed` is
@@ -444,10 +515,19 @@ mod tests {
         Rect { col, row, w, h }
     }
 
-    /// Labels are fine: none empty, none twice, none the start of another, none starting with f.
+    /// Widgets without labels of their own.
+    fn auto(w: &[(u32, Kind)]) -> Vec<(u32, Kind, Option<&'static str>)> {
+        w.iter().map(|&(id, k)| (id, k, None)).collect()
+    }
+
+    /// Labels are fine: none empty, none twice, none the start of another, none starting with f
+    /// or q.
     fn assert_sound(l: &[String]) {
         for (i, a) in l.iter().enumerate() {
-            assert!(!a.is_empty() && !a.starts_with(TRIGGER), "{a:?}");
+            assert!(
+                !a.is_empty() && !a.starts_with(TRIGGER) && !a.starts_with('q'),
+                "{a:?}"
+            );
             for (j, b) in l.iter().enumerate() {
                 assert!(i == j || !b.starts_with(a.as_str()), "{a:?} starts {b:?}");
             }
@@ -455,8 +535,33 @@ mod tests {
     }
 
     #[test]
+    fn a_label_of_its_own() {
+        use Kind::*;
+        let l = assign_hints(&[(1, Wifi, Some("w")), (2, Weather, None), (3, Clock, None)]);
+        assert_eq!(l, ["w", "e", "c"], "the weather can't start with w now");
+        assert_sound(&l);
+        // c is taken: the clock and the calendar go by later parts of their names.
+        let l = assign_hints(&[(1, Clock, None), (2, Calendar, None), (3, Wifi, Some("c"))]);
+        assert_eq!(l[2], "c");
+        assert_sound(&l);
+        // Two clocks, and c taken: numbered as before, from another stem.
+        let l = assign_hints(&[(1, Clock, None), (2, Clock, None), (3, Wifi, Some("c"))]);
+        assert_sound(&l);
+        assert!(l[0].ends_with('1') && l[1].ends_with('2'), "{l:?}");
+        // Of two that clash, the one with the lower id keeps its own.
+        let l = assign_hints(&[(2, Clock, Some("ab")), (1, Wifi, Some("a"))]);
+        assert_eq!(l[1], "a");
+        assert_eq!(l[0], "c");
+        assert_sound(&l);
+    }
+
+    #[test]
     fn labels_are_name_starts() {
-        let l = assign_hints(&[(1, Kind::Wifi), (2, Kind::Clock), (3, Kind::Bluetooth)]);
+        let l = assign_hints(&auto(&[
+            (1, Kind::Wifi),
+            (2, Kind::Clock),
+            (3, Kind::Bluetooth),
+        ]));
         assert_eq!(l, ["w", "c", "b"]);
     }
 
@@ -486,7 +591,7 @@ mod tests {
             .enumerate()
             .map(|(i, &k)| (i as u32, k))
             .collect();
-        let l = assign_hints(&all);
+        let l = assign_hints(&auto(&all));
         assert_eq!(
             l,
             [
@@ -501,22 +606,30 @@ mod tests {
         assert_eq!(name_key(Kind::ClaudeSessions), "csessions");
         assert_eq!(name_key(Kind::NightLight), "nlight");
         assert_eq!(name_key(Kind::Wifi), "wifi");
-        let l = assign_hints(&[(1, Kind::ClaudeSessions), (2, Kind::ClaudeUsage)]);
+        let l = assign_hints(&auto(&[(1, Kind::ClaudeSessions), (2, Kind::ClaudeUsage)]));
         assert_eq!(l, ["cs", "cu"]);
     }
 
     #[test]
     fn same_kind_gets_numbers_by_id() {
-        let l = assign_hints(&[(7, Kind::Clock), (3, Kind::Clock), (9, Kind::Calendar)]);
+        let l = assign_hints(&auto(&[
+            (7, Kind::Clock),
+            (3, Kind::Clock),
+            (9, Kind::Calendar),
+        ]));
         assert_eq!(l, ["cl2", "cl1", "ca"]);
-        let l = assign_hints(&[(7, Kind::Clock), (3, Kind::Clock), (5, Kind::Timer)]);
+        let l = assign_hints(&auto(&[
+            (7, Kind::Clock),
+            (3, Kind::Clock),
+            (5, Kind::Timer),
+        ]));
         assert_eq!(l, ["c2", "c1", "t"]);
     }
 
     #[test]
     fn numbers_keep_one_width() {
         let all: Vec<(u32, Kind)> = (0..12).map(|i| (i, Kind::Notes)).collect();
-        let l = assign_hints(&all);
+        let l = assign_hints(&auto(&all));
         assert_eq!(l[0], "n01");
         assert_eq!(l[11], "n12");
         assert_sound(&l);
@@ -532,8 +645,16 @@ mod tests {
 
     #[test]
     fn labels_dont_depend_on_order() {
-        let a = assign_hints(&[(1, Kind::Clock), (2, Kind::Calendar), (3, Kind::Clock)]);
-        let b = assign_hints(&[(3, Kind::Clock), (1, Kind::Clock), (2, Kind::Calendar)]);
+        let a = assign_hints(&auto(&[
+            (1, Kind::Clock),
+            (2, Kind::Calendar),
+            (3, Kind::Clock),
+        ]));
+        let b = assign_hints(&auto(&[
+            (3, Kind::Clock),
+            (1, Kind::Clock),
+            (2, Kind::Calendar),
+        ]));
         assert_eq!(
             (a[0].as_str(), a[1].as_str(), a[2].as_str()),
             (b[1].as_str(), b[2].as_str(), b[0].as_str())
@@ -546,7 +667,7 @@ mod tests {
             .enumerate()
             .map(|(i, k)| (i as u32, k))
             .collect();
-        let l = assign_hints(&all);
+        let l = assign_hints(&auto(&all));
         assert_sound(&l);
         // Short enough to type: a few letters at most.
         assert!(l.iter().all(|s| s.len() <= 4), "{l:?}");
@@ -557,7 +678,7 @@ mod tests {
         let all: Vec<(u32, Kind)> = (0..80)
             .map(|i| (i, Kind::iter().nth(i as usize % 31).unwrap()))
             .collect();
-        assert_sound(&assign_hints(&all));
+        assert_sound(&assign_hints(&auto(&all)));
     }
 
     #[test]

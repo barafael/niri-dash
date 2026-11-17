@@ -618,6 +618,9 @@ pub struct Placed {
     pub pinned: bool,
     /// Settings from the node's children (see `widget_settings`).
     pub settings: crate::widget_settings::Values,
+    /// The label `f` puts on it, if the file chose one (`hint="w"`); else it comes from its
+    /// name ([`crate::nav::assign_hints`]).
+    pub hint: Option<String>,
     /// Index of the node this widget came from in the file's `layout` block.
     node: Option<usize>,
 }
@@ -664,6 +667,41 @@ pub struct Loaded {
     pub text: String,
 }
 
+/// What may be a widget's own label (`hint="…"`): letters and digits, lower case, and not
+/// starting with `f` or `q` (the first shows and hides the labels, the second leaves them).
+pub fn hint_ok(hint: &str) -> bool {
+    !hint.is_empty()
+        && hint
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && !hint.starts_with(['f', 'q'])
+}
+
+/// Drop the `hint`s that can't be used, saying why: not [`hint_ok`], or the start of one before
+/// it in the file (or that one the start of it), since typing it would stop at the shorter.
+fn check_hints(widgets: &mut [Placed], warnings: &mut Vec<String>) {
+    let mut taken: Vec<String> = Vec::new();
+    for w in widgets {
+        let Some(hint) = w.hint.take() else { continue };
+        let name = w.kind.name();
+        if !hint_ok(&hint) {
+            warnings.push(format!(
+                "{name}: hint \"{hint}\" must be lower-case letters and digits, not starting with f or q"
+            ));
+        } else if let Some(other) = taken
+            .iter()
+            .find(|t| t.starts_with(&hint) || hint.starts_with(t.as_str()))
+        {
+            warnings.push(format!(
+                "{name}: hint \"{hint}\" clashes with \"{other}\" before it"
+            ));
+        } else {
+            taken.push(hint.clone());
+            w.hint = Some(hint);
+        }
+    }
+}
+
 /// The widgets at one moment, with the file they were read from or written to (their `node`s
 /// point into it): see [`Layout::snapshot`].
 #[derive(Debug, Clone)]
@@ -705,7 +743,8 @@ const HEADER: &str = r#"// niri-dash layout.
 // as big as fits the screen. Without a `grid` line there are as many 100 px cells as fit. Every
 // widget sits at a column and row (counting from 0) and spans `width` x `height` cells. Round
 // widgets are square: give them `size=N` and `shape="round"`. `pinned=#true` keeps a widget where
-// it is: nothing pushes it aside, and Arrange lays the others out around it. Widgets that don't fit
+// it is: nothing pushes it aside, and Arrange lays the others out around it. `hint="w"` gives a
+// widget its own label for `f` (otherwise it is the start of its name). Widgets that don't fit
 // a smaller screen, or overlap one listed earlier, are hidden rather than moved. Changing the grid
 // moves the widgets that no longer fit. Edit mode won't make it too small for them; a grid set too
 // small here removes the ones there is no room for.
@@ -963,6 +1002,10 @@ impl Layout {
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false),
                     settings,
+                    hint: node
+                        .get("hint")
+                        .and_then(|v| v.as_string())
+                        .map(str::to_string),
                     node: Some(i),
                 });
                 next_id += 1;
@@ -970,6 +1013,7 @@ impl Layout {
         } else {
             warnings.push("no `layout { … }` block".into());
         }
+        check_hints(&mut widgets, &mut warnings);
         let layout = Layout {
             widgets,
             colorscheme: theme.colorscheme,
@@ -1242,6 +1286,7 @@ impl Layout {
                     h,
                     pinned: false,
                     settings: Default::default(),
+                    hint: None,
                     node: None,
                 }
             })
@@ -1443,6 +1488,7 @@ impl Layout {
                     h,
                     pinned: false,
                     settings: Vec::new(),
+                    hint: None,
                     node: None,
                 });
                 self.next_id += 1;
@@ -2489,6 +2535,7 @@ impl Layout {
             h,
             pinned: false,
             settings: Vec::new(),
+            hint: None,
             node: None,
         });
         Some(id)
@@ -2748,6 +2795,30 @@ mod tests {
         l.set_screen_grid(16, 9);
         assert_eq!(l.visible().len(), 1);
         assert_eq!(l.hidden_count(), 1);
+    }
+
+    #[test]
+    fn hints_of_their_own() {
+        let text = "layout {\n    wifi col=0 row=0 width=3 height=3 hint=\"w\"\n    clock col=3 row=0 width=4 height=2 hint=\"Clock\"\n    calendar col=0 row=3 width=4 height=4 hint=\"fc\"\n    weather col=4 row=3 width=4 height=2 hint=\"wx\"\n    battery col=8 row=0 width=3 height=2 hint=\"b2\"\n}\n";
+        let (mut l, warnings) = Layout::parse(text).unwrap();
+        let hint = |l: &Layout, k| l.get(id_of(l, k)).unwrap().hint.clone();
+        assert_eq!(hint(&l, Kind::Wifi).as_deref(), Some("w"));
+        assert_eq!(hint(&l, Kind::Battery).as_deref(), Some("b2"));
+        assert_eq!(hint(&l, Kind::Clock), None, "upper case");
+        assert_eq!(hint(&l, Kind::Calendar), None, "starts with f");
+        assert_eq!(hint(&l, Kind::Weather), None, "w is taken");
+        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        assert!(
+            warnings.iter().any(|w| w.contains("clashes with \"w\"")),
+            "{warnings:?}"
+        );
+        // Moving the widget keeps its hint in the file.
+        let wifi = id_of(&l, Kind::Wifi);
+        l.get_mut(wifi).unwrap().col = 11;
+        assert!(
+            l.render()
+                .contains("col=11 row=0 width=3 height=3 hint=\"w\"")
+        );
     }
 
     #[test]

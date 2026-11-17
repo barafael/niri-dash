@@ -51,7 +51,9 @@ Three properties follow from that rule:
   that makes it unique goes into the widget.
 
 The labels come from the widget's name in `config.kdl`, not its title. That is the reason for the
-two-word rule: the name is `claude-sessions`, and the key is `cs`.
+two-word rule: the name is `claude-sessions`, and the key is `cs`. A widget can also be given a label of its
+own with `hint="…"` in `config.kdl` ([Config](../reference/config.md)); the others then keep clear
+of it.
 
 ## Edit mode: two places for the keys
 
