@@ -69,8 +69,10 @@ pub struct Args {
     /// Time frames and print the figures: the open animation, a still frame, showing the
     /// dashboard again and again, edit mode in and out, and style presets one after another.
     /// `NIRI_DASH_RENDERER=gpu` draws into an offscreen buffer as on screen, without reading it
-    /// back. `NIRI_DASH_BENCH_ONLY=open|show|edit|styles` runs one part;
-    /// `NIRI_DASH_BENCH_TURNS=1` says when the late turns of edit mode and the presets came.
+    /// back. `NIRI_DASH_BENCH_ONLY=open|show|edit|styles|expand` runs one part;
+    /// `NIRI_DASH_BENCH_TURNS=1` says when the late turns of edit mode and the presets came, and
+    /// lists the expand fade's frames; `NIRI_DASH_BENCH_SPLIT=1` splits each GPU frame into the
+    /// CPU's part (drawing the commands) and the GPU's (waiting for it to finish).
     /// Choosing presets saves config.kdl: point XDG_CONFIG_HOME at a copy.
     #[arg(long)]
     bench: bool,
@@ -138,10 +140,19 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                 if full {
                     g.window().request_redraw();
                 }
+                let t0 = Instant::now();
                 if !g.draw_if_needed() {
                     return None;
                 }
+                let t1 = Instant::now();
                 gl.finish();
+                if std::env::var_os("NIRI_DASH_BENCH_SPLIT").is_some() {
+                    eprintln!(
+                        "SPLIT cpu {:.1} gpu {:.1}",
+                        (t1 - t0).as_secs_f64() * 1000.0,
+                        t1.elapsed().as_secs_f64() * 1000.0
+                    );
+                }
                 Some(())
             }
             None => None,
@@ -486,6 +497,15 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
             press_key(window, "e");
             let mut fade = Vec::new();
             settle(300, &mut pixels, Some(&mut fade));
+            if std::env::var_os("NIRI_DASH_BENCH_TURNS").is_some() {
+                // The fade's frames in order: which of them are slow.
+                println!(
+                    "  fade frames: {:?}",
+                    fade.iter()
+                        .map(|x| (x * 10.0).round() / 10.0)
+                        .collect::<Vec<_>>()
+                );
+            }
             report("expanding, fade", fade);
             settle(200, &mut pixels, None);
             report("expanded, full frame", still(&mut pixels));
