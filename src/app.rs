@@ -606,7 +606,7 @@ fn build(
     theme::install_bundled();
     ui.set_solo(solo.is_some());
     // Software until the surface says otherwise (`Backend`), as in snapshots and tests.
-    info::show(ui, "software");
+    info::show(ui, &crate::build_info::Renderer::software());
     let desktop = ui.global::<crate::Desktop>();
     desktop.set_screencast(caps.screencast);
     desktop.set_niri(caps.compositor == sys::Compositor::Niri);

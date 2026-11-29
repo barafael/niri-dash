@@ -49,14 +49,45 @@ impl Fact {
     }
 }
 
+/// What draws the dashboard, which is only known once it runs.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Renderer {
+    /// Slint's renderer: "FemtoVG", "software".
+    pub name: &'static str,
+    /// The graphics API it draws through, as the driver names it ("OpenGL ES 3.2 Mesa 25.2.4"),
+    /// or "WebGL"; empty for software.
+    pub api: String,
+    /// The device the driver draws on ("AMD Radeon RX 6800 (radeonsi, navi21, …)"), if known.
+    pub device: String,
+}
+
+impl Renderer {
+    /// Slint's own, drawing into a pixel buffer on the CPU.
+    pub fn software() -> Renderer {
+        Renderer {
+            name: "software",
+            ..Renderer::default()
+        }
+    }
+
+    /// "FemtoVG, OpenGL ES 3.2 Mesa 25.2.4", "software".
+    pub fn summary(&self) -> String {
+        if self.api.is_empty() {
+            self.name.to_string()
+        } else {
+            format!("{}, {}", self.name, self.api)
+        }
+    }
+}
+
 /// "Slint 1.18.1", the toolkit and the version the UI was compiled with.
 pub fn toolkit() -> String {
     format!("{TOOLKIT} {SLINT_VERSION}").trim().to_string()
 }
 
-/// The facts, in the order the widget lists them. `renderer` is what draws the dashboard ("OpenGL
-/// ES", "software"), which is only known once it runs; `home` shortens paths under it to `~`.
-pub fn facts(renderer: &str, home: Option<&str>) -> Vec<Fact> {
+/// The facts, in the order the widget lists them. `renderer` is what draws the dashboard; `home`
+/// shortens paths under it to `~`.
+pub fn facts(renderer: &Renderer, home: Option<&str>) -> Vec<Fact> {
     let repo = REPOSITORY.trim_end_matches('/');
     let shown_path = |p: &str| match home {
         Some(h) if !h.is_empty() && p.starts_with(h) && p[h.len()..].starts_with('/') => {
@@ -64,11 +95,13 @@ pub fn facts(renderer: &str, home: Option<&str>) -> Vec<Fact> {
         }
         _ => p.to_string(),
     };
-    let mut facts = vec![Fact::new(
-        "UI",
-        format!("{}, {renderer}", toolkit()),
-        Link::Url("https://slint.dev".into()),
-    )];
+    let mut facts = vec![
+        Fact::new("UI", toolkit(), Link::Url("https://slint.dev".into())),
+        Fact::new("Renderer", renderer.summary(), Link::None),
+    ];
+    if !renderer.device.is_empty() {
+        facts.push(Fact::new("GPU", renderer.device.clone(), Link::None));
+    }
     if !repo.is_empty() {
         facts.push(Fact::new(
             "Source",
@@ -162,9 +195,12 @@ mod tests {
 
     #[test]
     fn facts_say_what_draws_and_link_the_repository() {
-        let facts = facts("software", None);
+        let facts = facts(&Renderer::software(), None);
         assert_eq!(facts[0].label, "UI");
-        assert!(facts[0].value.ends_with(", software"), "{:?}", facts[0]);
+        assert_eq!(facts[0].value, toolkit());
+        assert_eq!(facts[1].label, "Renderer");
+        assert_eq!(facts[1].value, "software");
+        assert!(facts.iter().all(|f| f.label != "GPU"));
         let source = facts.iter().find(|f| f.label == "Source").unwrap();
         assert_eq!(source.value, "github.com/barafael/niri-dash");
         assert_eq!(
@@ -179,9 +215,22 @@ mod tests {
     }
 
     #[test]
+    fn a_gpu_renderer_names_its_api_and_device() {
+        let gpu = Renderer {
+            name: "FemtoVG",
+            api: "OpenGL ES 3.2 Mesa 25.2.4".into(),
+            device: "AMD Radeon RX 6800".into(),
+        };
+        let facts = facts(&gpu, None);
+        assert_eq!(facts[1].value, "FemtoVG, OpenGL ES 3.2 Mesa 25.2.4");
+        assert_eq!(facts[2].label, "GPU");
+        assert_eq!(facts[2].value, "AMD Radeon RX 6800");
+    }
+
+    #[test]
     fn paths_under_home_are_shortened() {
         let home = SOURCE_DIR.rsplit_once('/').unwrap().0;
-        let checkout = facts("software", Some(home))
+        let checkout = facts(&Renderer::software(), Some(home))
             .into_iter()
             .find(|f| f.label == "Checkout")
             .unwrap();

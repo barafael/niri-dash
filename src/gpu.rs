@@ -218,6 +218,33 @@ impl Gl {
         Ok(())
     }
 
+    /// FemtoVG, and the API version and device as the driver names them (`glGetString`).
+    pub fn renderer(&self) -> crate::build_info::Renderer {
+        crate::build_info::Renderer {
+            name: "FemtoVG",
+            api: self.gl_string(GL_VERSION),
+            device: self.gl_string(GL_RENDERER),
+        }
+    }
+
+    /// `glGetString(name)`, or empty if the driver has none.
+    fn gl_string(&self, name: u32) -> String {
+        let Some(f) = self.egl.get_proc_address("glGetString") else {
+            return String::new();
+        };
+        // SAFETY: glGetString has this signature; the context is current on this thread (made so
+        // at creation and kept so since), and the string it returns is static and NUL-terminated.
+        unsafe {
+            let get: extern "system" fn(u32) -> *const std::ffi::c_char = std::mem::transmute(f);
+            let s = get(name);
+            if s.is_null() {
+                String::new()
+            } else {
+                CStr::from_ptr(s).to_string_lossy().trim().to_string()
+            }
+        }
+    }
+
     /// Wait until the GPU has done what it was told (`glFinish`), to time a frame.
     pub fn finish(&self) {
         if let Some(f) = self.egl.get_proc_address("glFinish") {
@@ -250,6 +277,8 @@ impl Drop for Gl {
     }
 }
 
+const GL_RENDERER: u32 = 0x1F01;
+const GL_VERSION: u32 = 0x1F02;
 const EGL_PLATFORM_WAYLAND_KHR: egl::Enum = 0x31D8;
 const EGL_PLATFORM_SURFACELESS_MESA: egl::Enum = 0x31DD;
 

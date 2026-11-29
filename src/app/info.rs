@@ -2,16 +2,16 @@
 //! copying them.
 
 use super::App;
-use crate::build_info::{self, Link};
+use crate::build_info::{self, Link, Renderer};
 use crate::{Build, BuildFact, Control, Dash};
 use niri_dash_system::{Tell, host};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// Put the build's facts in the UI. `renderer` is what draws the dashboard ("OpenGL ES",
-/// "software"); called again once that is known for sure.
-pub(super) fn show(ui: &Dash, renderer: &str) {
+/// Put the build's facts in the UI. `renderer` is what draws the dashboard; called again once that
+/// is known for sure.
+pub(super) fn show(ui: &Dash, renderer: &Renderer) {
     let home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
     let facts: Vec<BuildFact> = build_info::facts(renderer, home.as_deref())
         .into_iter()
@@ -32,7 +32,7 @@ pub(super) fn show(ui: &Dash, renderer: &str) {
     let b = ui.global::<Build>();
     b.set_version(build_info::VERSION.into());
     b.set_toolkit(build_info::toolkit().into());
-    b.set_renderer(renderer.into());
+    b.set_renderer(renderer.summary().into());
     b.set_facts(ModelRc::new(VecModel::from(facts)));
 }
 

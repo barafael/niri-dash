@@ -779,10 +779,10 @@ pub enum Backend {
 
 impl Backend {
     /// What draws the dashboard, as the niri-dash info widget says it.
-    pub fn renderer_name(&self) -> &'static str {
+    pub fn renderer(&self) -> crate::build_info::Renderer {
         match self {
-            Backend::Software(_) => "software",
-            Backend::Gpu(..) => "OpenGL ES",
+            Backend::Software(_) => crate::build_info::Renderer::software(),
+            Backend::Gpu(_, gl) => gl.renderer(),
         }
     }
 

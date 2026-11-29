@@ -620,7 +620,14 @@ fn run() -> Result<(), String> {
     let has_clipboard = system.caps.clipboard;
     let app = build(&ui, system, None, Layout::load(), false);
     ui.global::<UiClipboard>().set_available(has_clipboard);
-    super::info::show(&ui, "WebGL");
+    super::info::show(
+        &ui,
+        &crate::build_info::Renderer {
+            name: "FemtoVG",
+            api: "WebGL".into(),
+            device: String::new(),
+        },
+    );
 
     let dashboard = Rc::new(Dashboard {
         page: RefCell::new(Page {

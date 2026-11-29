@@ -164,6 +164,9 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
     // Only the config watcher sends inputs: there is no control socket.
     let (input_tx, inputs) = super::loop_channel::<Input>("the dashboard's inputs");
     let app = build(&ui, system, input_tx, solo, Layout::load(), true);
+    if let Some((_, gl)) = &gpu {
+        super::info::show(&ui, &gl.renderer());
+    }
     let a = app.clone();
     // With --bench: how long each system event took to handle, and what it was.
     let slow_events: Rc<std::cell::RefCell<Vec<(f64, String)>>> = Default::default();
