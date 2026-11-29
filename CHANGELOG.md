@@ -6,7 +6,38 @@ All notable changes to niri-dash and niri-dash-system. The format follows
 
 ## Unreleased
 
+### Added
+
+- **`u` undoes changes to the layout,** the 50 latest, one at a time: removing, adding, moving
+  and resizing (with the pointer or by keys), reshaping, pinning, arranging, resetting. A whole
+  move or resize mode is one change, and so is a row of Arrange and Shuffle presses. It works on
+  the bare dashboard, in edit mode and in the toolbar of a widget opened for adjusting. A widget
+  brought back returns to its place in config.kdl with its comments and settings. The Arrange
+  tab's Undo button is the same undo.
+- **`q` is Escape's other key:** it steps back out of a mode, a widget or edit mode, and on the
+  bare dashboard it puts the dashboard away. A text field keeps it as text.
+- **`h` `j` `k` `l` on the bare dashboard** (and the arrows, and Tab) go into a widget: the one
+  entered last, or else the top-left one.
+- **Ctrl+D and Ctrl+U** move the cursor half a view in every list that has a cursor (windows,
+  notifications, clipboard, Wi-Fi, Bluetooth, Claude sessions, keyboard layouts, build info).
+- **A widget's own hint label:** `hint="w"` in config.kdl. Lower-case letters and digits, not
+  starting with `f` or `q`. The other labels keep clear of it.
+- The build info widget says which graphics API and GPU draw the dashboard
+  ("FemtoVG, OpenGL ES 3.2 Mesa …" and the device), not only "OpenGL ES".
+
 ### Changed
+
+- **Edit mode has two panes,** the widgets and the sidebar, and Tab goes from one to the other.
+  `h` `j` `k` `l` and the arrows always move in the pane that has the keys; `[` and `]` switch
+  the sidebar's tabs; Enter or `s` opens a picked widget's settings. `w` `a` `s` `d` no longer
+  steer edit mode.
+- **`d` `x` and `D` `X` mean the same in every list:** `d` and `x` remove the item under the
+  cursor (dismiss, remove, eject, disconnect, close), `D` and `X` all of them. Clearing all, and
+  `r` on a timer with time on the clock, take a second press.
+- **Volume and brightness: `0` is the lowest level,** and `1` to `9` are 10 to 90 %. `0` used
+  to be 100 %.
+- **An expanded widget blurs the others behind it** where the renderer can (the GPU renderer),
+  with less dimming. The software renderer dims as before.
 
 - **Corners nest evenly.** Whatever sits inside something rounded has its container's corners
   less the padding between them, so the space between the two curves is the same all the way
@@ -75,6 +106,11 @@ All notable changes to niri-dash and niri-dash-system. The format follows
   Tab from the name stops on the security choice.
 - In move and resize modes, clicks and wheel turns no longer reach the widget being moved, and
   Tab and Shift+Tab stay inside it.
+- A held Escape no longer closes the dashboard: getting out of a widget stops at the dashboard,
+  and closing it takes a press of its own.
+- While typing a hint label, Backspace takes back the last letter instead of all of them.
+- The tips' lower line leaves out keys that do nothing just now (`u` with nothing to undo
+  showed as a bare key cap).
 
 ## 1.0.0-rc.1 - 2026-11-16
 
