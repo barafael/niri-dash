@@ -2965,6 +2965,7 @@ dependencies = [
  "image",
  "kdl",
  "khronos-egl",
+ "libloading",
  "log",
  "niri-dash-system",
  "notify",
@@ -6181,6 +6182,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

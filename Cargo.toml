@@ -94,6 +94,8 @@ wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-protocols.workspace = true
 wayland-egl = "0.32"
 khronos-egl = { version = "6", features = ["dynamic"] }
+# The error type of khronos-egl's loading libEGL, named in `GpuError`.
+libloading = "0.8"
 
 # The web version: a canvas, the page's events, and localStorage for files.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

@@ -93,8 +93,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
     // NIRI_DASH_RENDERER=gpu: draw with FemtoVG/OpenGL ES into an offscreen texture instead.
     let gpu = match renderer_override() {
         Some(RendererChoice::Gpu) => {
-            let gl = crate::gpu::Gl::offscreen()?;
-            Some((crate::gpu::GpuWindow::new(&gl)?, gl))
+            Some(crate::gpu::GpuWindow::new(crate::gpu::Gl::offscreen()?)?)
         }
         _ => None,
     };
@@ -104,14 +103,14 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
         RepaintBufferType::NewBuffer
     });
     let adapter: Rc<dyn WindowAdapter> = match &gpu {
-        Some((w, _)) => w.clone(),
+        Some(w) => w.clone(),
         None => soft.clone(),
     };
     let window = adapter.window();
     set_platform(adapter.clone())?;
     // Draws a frame into `pixels` if anything changed (or always with `full`).
     let render_into = |pixels: &mut [PremultipliedRgbaColor], stride: usize, full: bool| {
-        let Some((g, _)) = &gpu else {
+        let Some(g) = &gpu else {
             return crate::shell::render_into(&soft, pixels, stride, full).map(|_| ());
         };
         if !full && !g.needs_redraw() {
@@ -136,7 +135,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
     // What a frame costs on screen: drawn into a pbuffer, waited for, never read back.
     let bench_frame = |full: bool| -> Option<()> {
         match &gpu {
-            Some((g, gl)) => {
+            Some(g) => {
                 if full {
                     g.window().request_redraw();
                 }
@@ -145,7 +144,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                     return None;
                 }
                 let t1 = Instant::now();
-                gl.finish();
+                g.gl().finish();
                 if std::env::var_os("NIRI_DASH_BENCH_SPLIT").is_some() {
                     eprintln!(
                         "SPLIT cpu {:.1} gpu {:.1}",
@@ -167,16 +166,16 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
     });
     window.set_size(slint::PhysicalSize::new(pw, ph));
     if args.bench
-        && let Some((_, gl)) = &gpu
+        && let Some(g) = &gpu
     {
-        gl.attach_pbuffer(pw, ph)?;
+        g.gl().attach_pbuffer(pw, ph)?;
     }
     let mut event_loop: EventLoop<'static, ()> = EventLoop::try_new()?;
     // Only the config watcher sends inputs: there is no control socket.
     let (input_tx, inputs) = super::loop_channel::<Input>("the dashboard's inputs");
     let app = build(&ui, system, input_tx, solo, Layout::load(), true);
-    if let Some((_, gl)) = &gpu {
-        super::info::show(&ui, &gl.renderer());
+    if let Some(g) = &gpu {
+        super::info::show(&ui, &g.gl().renderer());
     }
     let a = app.clone();
     // With --bench: how long each system event took to handle, and what it was.
@@ -198,7 +197,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                     .push((t.elapsed().as_secs_f64() * 1000.0, label));
             }
         })
-        .map_err(|e| Error::Ui(e.to_string()))?;
+        .map_err(|e| e.error)?;
     let a = app.clone();
     event_loop
         .handle()
@@ -207,7 +206,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                 let _ = a.handle_input(i);
             }
         })
-        .map_err(|e| Error::Ui(e.to_string()))?;
+        .map_err(|e| e.error)?;
     if args.colorscheme.is_some() || args.style.is_some() {
         let (look, problems) = {
             let l = app.layout.borrow();

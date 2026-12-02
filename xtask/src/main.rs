@@ -8,7 +8,7 @@
 
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode, ExitStatus, Stdio};
 
 const IMAGE: &str = "localhost/niri-dash-testbox";
 
@@ -100,7 +100,55 @@ impl Phase {
     }
 }
 
-type Result<T> = std::result::Result<T, String>;
+/// Why the test box couldn't be built or run (a test that fails is not one of these).
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    #[error("no repository above the xtask")]
+    NoRoot,
+    #[error("running {program}: {source}")]
+    Run {
+        program: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("building the image: {0}")]
+    Image(ExitStatus),
+    #[error("building {package}'s tests: {status}")]
+    Tests {
+        package: &'static str,
+        status: ExitStatus,
+    },
+    #[error("cargo didn't build the {0} test")]
+    NotBuilt(&'static str),
+    #[error("{}: {source}", path.display())]
+    File {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("{} has no file name", .0.display())]
+    NoFileName(PathBuf),
+}
+
+impl Error {
+    /// Running `program` failed: `map_err(Error::run(program))`.
+    fn run(program: &str) -> impl FnOnce(std::io::Error) -> Error {
+        move |source| Error::Run {
+            program: program.to_string(),
+            source,
+        }
+    }
+
+    /// Something done to the file at `path` failed: `map_err(Error::file(path))`.
+    fn file(path: &Path) -> impl FnOnce(std::io::Error) -> Error {
+        move |source| Error::File {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+}
+
+type Result<T, E = Error> = std::result::Result<T, E>;
 
 fn main() -> ExitCode {
     match run(Cli::parse().command) {
@@ -116,7 +164,7 @@ fn main() -> ExitCode {
 fn run(command: Action) -> Result<bool> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .ok_or("no repository above the xtask")?
+        .ok_or(Error::NoRoot)?
         .to_path_buf();
     let engine = std::env::var("CONTAINER_ENGINE").unwrap_or_else(|_| "podman".into());
     match command {
@@ -137,15 +185,16 @@ fn build_image(engine: &str, root: &Path) -> Result<()> {
         .arg(&dir)
         .stdout(Stdio::null())
         .status()
-        .map_err(|e| format!("{engine}: {e}"))?;
-    status
-        .success()
-        .then_some(())
-        .ok_or_else(|| format!("building the image: {status}"))
+        .map_err(Error::run(engine))?;
+    status.success().then_some(()).ok_or(Error::Image(status))
 }
 
 /// Builds `package`'s test targets `names`, and where each program is.
-fn build_tests(root: &Path, package: &str, names: &[&str]) -> Result<Vec<(String, PathBuf)>> {
+fn build_tests(
+    root: &Path,
+    package: &'static str,
+    names: &[&'static str],
+) -> Result<Vec<(String, PathBuf)>> {
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo.current_dir(root).args([
         "test",
@@ -161,9 +210,12 @@ fn build_tests(root: &Path, package: &str, names: &[&str]) -> Result<Vec<(String
     let output = cargo
         .stderr(Stdio::inherit())
         .output()
-        .map_err(|e| format!("cargo: {e}"))?;
+        .map_err(Error::run("cargo"))?;
     if !output.status.success() {
-        return Err(format!("building {package}'s tests: {}", output.status));
+        return Err(Error::Tests {
+            package,
+            status: output.status,
+        });
     }
     let mut found = Vec::new();
     for line in String::from_utf8_lossy(&output.stdout).lines() {
@@ -185,7 +237,7 @@ fn build_tests(root: &Path, package: &str, names: &[&str]) -> Result<Vec<(String
     }
     for name in names {
         if !found.iter().any(|(n, _)| n == name) {
-            return Err(format!("cargo didn't build the {name} test"));
+            return Err(Error::NotBuilt(name));
         }
     }
     Ok(found)
@@ -204,7 +256,7 @@ impl Stage {
             std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
         let dir = target.join("testbox-stage");
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        std::fs::create_dir_all(&dir).map_err(Error::file(&dir))?;
         // The box's user isn't this one: it needs to read and run what is here.
         set_mode(&dir, 0o755)?;
         Ok(Self {
@@ -232,8 +284,7 @@ impl Drop for Stage {
 
 fn set_mode(path: &Path, mode: u32) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-        .map_err(|e| format!("{}: {e}", path.display()))
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).map_err(Error::file(path))
 }
 
 fn stage_tests(root: &Path, phases: &[Phase]) -> Result<Stage> {
@@ -256,17 +307,18 @@ fn stage_tests(root: &Path, phases: &[Phase]) -> Result<Stage> {
                 .file_name()
                 .map_or_else(|| name.clone(), |n| n.to_string_lossy().into_owned());
             let to = stage.dir.join(&staged);
-            std::fs::copy(&path, &to).map_err(|e| format!("{}: {e}", path.display()))?;
+            std::fs::copy(&path, &to).map_err(Error::file(&path))?;
             set_mode(&to, 0o755)?;
             stage.programs.push((name, staged));
         }
     }
     for file in tests.iter().flat_map(|t| t.files) {
         let from = root.join(file);
-        let to = stage
-            .dir
-            .join(from.file_name().ok_or("a file without a name")?);
-        std::fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
+        let to = stage.dir.join(
+            from.file_name()
+                .ok_or_else(|| Error::NoFileName(from.clone()))?,
+        );
+        std::fs::copy(&from, &to).map_err(Error::file(&from))?;
         set_mode(&to, 0o644)?;
     }
     Ok(stage)
@@ -312,7 +364,7 @@ fn test(engine: &str, root: &Path, phases: Vec<Phase>, only: Option<String>) -> 
                 .arg(stage.program(test))
                 .args(test.args)
                 .status()
-                .map_err(|e| format!("{engine}: {e}"))?;
+                .map_err(Error::run(engine))?;
             if status.success() {
                 passed += 1;
             } else {
@@ -339,6 +391,6 @@ fn shell(engine: &str, root: &Path) -> Result<bool> {
             "bash",
         ])
         .status()
-        .map_err(|e| format!("{engine}: {e}"))?;
+        .map_err(Error::run(engine))?;
     Ok(status.success())
 }

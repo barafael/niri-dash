@@ -174,7 +174,7 @@ struct ShmTarget {
 enum Output {
     Shm(ShmTarget),
     /// FemtoVG draws, eglSwapBuffers attaches and commits.
-    Egl(Rc<crate::gpu::GpuWindow>, Rc<crate::gpu::Gl>),
+    Egl(Rc<crate::gpu::GpuWindow>),
 }
 
 /// Sees what the pointer does before the UI does.
@@ -276,7 +276,7 @@ impl Shell {
                 pixels: Vec::new(),
                 damage: None,
             }),
-            Backend::Gpu(window, gl) => Output::Egl(window, gl),
+            Backend::Gpu(window) => Output::Egl(window),
         };
         let fractional_manager = globals
             .bind::<WpFractionalScaleManagerV1, _, _>(&qh, 1..=1, ())
@@ -488,7 +488,7 @@ impl Shell {
 
     pub fn hide(&mut self) {
         match &mut self.output {
-            Output::Egl(_, gl) => gl.detach(),
+            Output::Egl(window) => window.gl().detach(),
             // The buffers belonged to the old surface; the pool is reused.
             Output::Shm(t) => t.buffers.clear(),
         }
@@ -539,7 +539,7 @@ impl Shell {
     /// sleeps at most this long so the frame isn't late.
     pub fn frame_wait(&self) -> Option<std::time::Duration> {
         match &self.output {
-            Output::Egl(window, _) if window.needs_redraw() => self.frame_gap(),
+            Output::Egl(window) if window.needs_redraw() => self.frame_gap(),
             _ => None,
         }
     }
@@ -687,12 +687,12 @@ impl Shell {
     /// GPU path: FemtoVG draws the whole frame and eglSwapBuffers attaches and commits it.
     /// Returns whether a frame was committed.
     fn render_gpu(&mut self, pw: u32, ph: u32, scale: f64) -> bool {
-        let (Output::Egl(window, gl), Some(s)) = (&self.output, &self.surface) else {
+        let (Output::Egl(window), Some(s)) = (&self.output, &self.surface) else {
             return false;
         };
-        let (window, gl) = (window.clone(), gl.clone());
-        if !gl.is_attached() {
-            if let Err(e) = gl.attach(s.role.wl_surface(), pw, ph) {
+        let window = window.clone();
+        if !window.gl().is_attached() {
+            if let Err(e) = window.gl().attach(s.role.wl_surface(), pw, ph) {
                 log::error!("GPU rendering unavailable: {e}");
                 return false;
             }
@@ -774,7 +774,7 @@ const MIN_FRAME_GAP: std::time::Duration = std::time::Duration::from_micros(16_6
 /// The Slint window and what draws it.
 pub enum Backend {
     Software(Rc<MinimalSoftwareWindow>),
-    Gpu(Rc<crate::gpu::GpuWindow>, Rc<crate::gpu::Gl>),
+    Gpu(Rc<crate::gpu::GpuWindow>),
 }
 
 impl Backend {
@@ -782,14 +782,14 @@ impl Backend {
     pub fn renderer(&self) -> crate::build_info::Renderer {
         match self {
             Backend::Software(_) => crate::build_info::Renderer::software(),
-            Backend::Gpu(_, gl) => gl.renderer(),
+            Backend::Gpu(window) => window.gl().renderer(),
         }
     }
 
     pub fn adapter(&self) -> Rc<dyn WindowAdapter> {
         match self {
             Backend::Software(w) => w.clone(),
-            Backend::Gpu(w, _) => w.clone(),
+            Backend::Gpu(w) => w.clone(),
         }
     }
 }

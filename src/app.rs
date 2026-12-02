@@ -123,9 +123,12 @@ pub enum Error {
     #[cfg(not(target_arch = "wasm32"))]
     #[error("event loop: {0}")]
     EventLoop(#[from] smithay_client_toolkit::reexports::calloop::Error),
-    /// Slint couldn't set up the platform or the UI.
-    #[error("{0}")]
-    Ui(String),
+    #[error("setting up Slint's platform: {0}")]
+    Platform(#[from] slint::platform::SetPlatformError),
+    #[error("creating the UI: {0}")]
+    NewUi(#[source] slint::PlatformError),
+    #[error("showing the UI: {0}")]
+    ShowUi(#[source] slint::PlatformError),
     #[cfg(not(target_arch = "wasm32"))]
     #[error(transparent)]
     Shell(#[from] crate::shell::ShellError),
@@ -703,7 +706,7 @@ fn build(
 
 /// The dashboard UI, shown on the platform's window.
 fn new_ui() -> Result<Dash> {
-    let ui = Dash::new().map_err(|e| Error::Ui(format!("creating UI: {e}")))?;
-    ui.show().map_err(|e| Error::Ui(e.to_string()))?;
+    let ui = Dash::new().map_err(Error::NewUi)?;
+    ui.show().map_err(Error::ShowUi)?;
     Ok(ui)
 }

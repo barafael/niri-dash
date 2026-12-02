@@ -269,8 +269,9 @@ pub(super) fn start_system(
 
 /// Have Slint draw into `window`.
 pub(super) fn set_platform(window: Rc<dyn WindowAdapter>) -> Result<()> {
-    slint::platform::set_platform(Box::new(LayerPlatform { window }))
-        .map_err(|e| Error::Ui(format!("slint platform: {e}")))
+    Ok(slint::platform::set_platform(Box::new(LayerPlatform {
+        window,
+    }))?)
 }
 
 /// The renderer `NIRI_DASH_RENDERER` asks for, overriding the config (for development).
@@ -346,7 +347,7 @@ fn serve(
     )?;
     WaylandSource::new(conn.clone(), queue)
         .insert(event_loop.handle())
-        .map_err(|e| Error::Ui(format!("wayland source: {e}")))?;
+        .map_err(|e| e.error)?;
 
     let ui = new_ui()?;
 
@@ -374,7 +375,7 @@ fn serve(
                 route(&a, shell, c);
             }
         })
-        .map_err(|e| Error::Ui(format!("event source: {e}")))?;
+        .map_err(|e| e.error)?;
     let a = app.clone();
     event_loop
         .handle()
@@ -387,7 +388,7 @@ fn serve(
                 route(&a, shell, c);
             }
         })
-        .map_err(|e| Error::Ui(format!("input source: {e}")))?;
+        .map_err(|e| e.error)?;
     if let Some(listener) = listener {
         control_server(listener, input_tx);
     }
@@ -480,7 +481,8 @@ fn choose_backend(conn: &Connection, configured: RendererChoice) -> crate::shell
         return software();
     }
     let gpu = crate::gpu::Gl::new(conn)
-        .and_then(|gl| Ok(Backend::Gpu(crate::gpu::GpuWindow::new(&gl)?, gl)));
+        .and_then(crate::gpu::GpuWindow::new)
+        .map(Backend::Gpu);
     match gpu {
         Ok(b) => {
             log::info!("rendering with OpenGL ES");

@@ -22,13 +22,11 @@ use slint::{
 use wayland_client::{Connection, Proxy, protocol::wl_surface::WlSurface};
 use wayland_egl::WlEglSurface;
 
-type Error = Box<dyn std::error::Error + Send + Sync>;
-
-/// Setting up OpenGL ES through EGL failed.
+/// Setting up or drawing with OpenGL ES through EGL failed.
 #[derive(Debug, thiserror::Error)]
 pub enum GpuError {
     #[error("loading libEGL: {0}")]
-    Load(String),
+    Load(#[source] egl::LoadError<libloading::Error>),
     #[error("{0}: {1}")]
     Egl(&'static str, #[source] egl::Error),
     #[error("EGL lacks EGL_KHR_surfaceless_context")]
@@ -36,9 +34,9 @@ pub enum GpuError {
     #[error("no RGBA8 EGL config")]
     NoConfig,
     #[error("wl_egl_window: {0}")]
-    Window(String),
+    Window(#[from] wayland_egl::Error),
     #[error("FemtoVG renderer: {0}")]
-    Renderer(String),
+    Renderer(#[source] slint::PlatformError),
 }
 
 type Result<T, E = GpuError> = std::result::Result<T, E>;
@@ -60,14 +58,14 @@ struct Target {
 
 impl Gl {
     /// A context for drawing onto surfaces of `conn`.
-    pub fn new(conn: &Connection) -> Result<Rc<Self>> {
+    pub fn new(conn: &Connection) -> Result<Self> {
         let display_ptr = conn.backend().display_ptr() as *mut c_void;
         // SAFETY: the pointer is the live wl_display of `conn`, matching the Wayland platform.
         unsafe { Self::with_platform(EGL_PLATFORM_WAYLAND_KHR, display_ptr, egl::WINDOW_BIT) }
     }
 
     /// A context without any display server, for offscreen rendering (`snapshot`).
-    pub fn offscreen() -> Result<Rc<Self>> {
+    pub fn offscreen() -> Result<Self> {
         // SAFETY: the surfaceless platform takes no native display.
         unsafe {
             Self::with_platform(
@@ -87,10 +85,10 @@ impl Gl {
         platform: egl::Enum,
         native_display: *mut c_void,
         surface_type: egl::Int,
-    ) -> Result<Rc<Self>> {
+    ) -> Result<Self> {
         // SAFETY: loads the system libEGL, which implements the EGL ABI.
         let egl = unsafe { egl::DynamicInstance::<egl::EGL1_5>::load_required() }
-            .map_err(|e| GpuError::Load(e.to_string()))?;
+            .map_err(GpuError::Load)?;
         // SAFETY: guaranteed by the caller.
         let display =
             unsafe { egl.get_platform_display(platform, native_display, &[egl::ATTRIB_NONE]) }
@@ -150,20 +148,19 @@ impl Gl {
         if let Ok(vendor) = egl.query_string(Some(display), egl::VENDOR) {
             log::info!("EGL {}", vendor.to_string_lossy());
         }
-        Ok(Rc::new(Self {
+        Ok(Self {
             egl,
             display,
             config,
             context,
             target: RefCell::new(None),
-        }))
+        })
     }
 
     /// Render into `surface` from now on, at `width`×`height` buffer pixels.
     pub fn attach(&self, surface: &WlSurface, width: u32, height: u32) -> Result<()> {
         self.detach();
-        let native = WlEglSurface::new(surface.id(), width as i32, height as i32)
-            .map_err(|e| GpuError::Window(e.to_string()))?;
+        let native = WlEglSurface::new(surface.id(), width as i32, height as i32)?;
         // SAFETY: `native` is a wl_egl_window on the same Wayland display as `self.display`.
         let surface = unsafe {
             self.egl.create_window_surface(
@@ -288,29 +285,39 @@ const GL_VERSION: u32 = 0x1F02;
 const EGL_PLATFORM_WAYLAND_KHR: egl::Enum = 0x31D8;
 const EGL_PLATFORM_SURFACELESS_MESA: egl::Enum = 0x31DD;
 
-/// What FemtoVG holds on to; it shares the context with the shell.
+/// What FemtoVG holds on to. It shares the context with the [`GpuWindow`] that attaches surfaces
+/// to it: FemtoVG asks for GL's functions while it is made, before the window could lend it, so
+/// the two hold it together.
 struct GlHandle(Rc<Gl>);
+
+/// What Slint's [`OpenGLInterface`] returns on failure: always a [`GpuError`], boxed as the
+/// trait wants.
+type BoxedError = Box<dyn std::error::Error + Send + Sync>;
 
 // SAFETY: the context is created and only ever used on the UI thread; `get_proc_address` returns
 // functions of the current context's API.
 unsafe impl OpenGLInterface for GlHandle {
-    fn ensure_current(&self) -> Result<(), Error> {
+    fn ensure_current(&self) -> Result<(), BoxedError> {
         let gl = &self.0;
         let target = gl.target.borrow();
         let s = target.as_ref().map(|t| t.surface);
-        gl.egl.make_current(gl.display, s, s, Some(gl.context))?;
+        gl.egl
+            .make_current(gl.display, s, s, Some(gl.context))
+            .map_err(|e| GpuError::Egl("eglMakeCurrent", e))?;
         Ok(())
     }
 
-    fn swap_buffers(&self) -> Result<(), Error> {
+    fn swap_buffers(&self) -> Result<(), BoxedError> {
         let gl = &self.0;
         if let Some(t) = gl.target.borrow().as_ref() {
-            gl.egl.swap_buffers(gl.display, t.surface)?;
+            gl.egl
+                .swap_buffers(gl.display, t.surface)
+                .map_err(|e| GpuError::Egl("eglSwapBuffers", e))?;
         }
         Ok(())
     }
 
-    fn resize(&self, width: NonZeroU32, height: NonZeroU32) -> Result<(), Error> {
+    fn resize(&self, width: NonZeroU32, height: NonZeroU32) -> Result<(), BoxedError> {
         if let Some(native) = self
             .0
             .target
@@ -334,21 +341,29 @@ unsafe impl OpenGLInterface for GlHandle {
 /// A Slint window drawn by FemtoVG; the GPU counterpart of `MinimalSoftwareWindow`.
 pub struct GpuWindow {
     window: Window,
+    gl: Rc<Gl>,
     renderer: FemtoVGRenderer,
     size: Cell<PhysicalSize>,
     needs_redraw: Cell<bool>,
 }
 
 impl GpuWindow {
-    pub fn new(gl: &Rc<Gl>) -> Result<Rc<Self>> {
-        let renderer = FemtoVGRenderer::new(GlHandle(gl.clone()))
-            .map_err(|e| GpuError::Renderer(e.to_string()))?;
+    /// A window drawn with `gl`. Slint holds a window adapter by `Rc`, hence the `Rc` here.
+    pub fn new(gl: Gl) -> Result<Rc<Self>> {
+        let gl = Rc::new(gl);
+        let renderer = FemtoVGRenderer::new(GlHandle(gl.clone())).map_err(GpuError::Renderer)?;
         Ok(Rc::new_cyclic(|w: &Weak<Self>| Self {
             window: Window::new(w.clone()),
+            gl,
             renderer,
             size: Default::default(),
             needs_redraw: Cell::new(true),
         }))
+    }
+
+    /// The context it is drawn with: to attach a surface, or ask about the GPU.
+    pub fn gl(&self) -> &Gl {
+        &self.gl
     }
 
     pub fn needs_redraw(&self) -> bool {
