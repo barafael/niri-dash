@@ -217,7 +217,7 @@ impl Style {
     /// Set a variable from a KDL value, clamped to a sensible range. Errors describe what was
     /// expected.
     pub fn set(&mut self, var: StyleVar, value: &KdlValue) -> Result<(), &'static str> {
-        let num = crate::layout::number(value).map(|n| n as f32);
+        let num = crate::layout::float(value).map(|n| n as f32);
         let need = |n: Option<f32>| n.ok_or("expected a number");
         match var {
             StyleVar::Radius => self.radius = need(num)?.max(0.0),
@@ -231,7 +231,9 @@ impl Style {
             StyleVar::FontBody => self.font_body = need(num)?.clamp(6.0, 40.0),
             StyleVar::FontTitle => self.font_title = need(num)?.clamp(6.0, 60.0),
             StyleVar::FontWeightDisplay => {
-                self.font_weight_display = (need(num)? as i32).clamp(100, 900)
+                self.font_weight_display = crate::layout::whole(value)
+                    .ok_or("expected a whole number")?
+                    .clamp(100, 900)
             }
             StyleVar::Motion => self.motion = need(num)?.clamp(0.0, 5.0),
             StyleVar::Glass => self.glass = value.as_bool().ok_or("expected #true or #false")?,

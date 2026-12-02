@@ -17,10 +17,10 @@ use crate::widget_settings::{Opt, Ty};
 use kdl::KdlValue;
 use std::fmt::Write as _;
 use std::path::PathBuf;
-use strum::IntoEnumIterator;
+use strum::{IntoEnumIterator, VariantArray};
 
 /// The groups in the order the manual lists them (the order [`crate::autolayout`] lays them out).
-const GROUPS: [Group; 6] = Group::ALL;
+const GROUPS: &[Group] = Group::VARIANTS;
 
 fn group_name(group: Group) -> String {
     group.name().to_string()
@@ -158,7 +158,7 @@ fn index() -> String {
         "| Name | Group | Shows | Default size | Shapes |\n|---|---|---|---|---|"
     )
     .unwrap();
-    for group in GROUPS {
+    for &group in GROUPS {
         for kind in Kind::iter().filter(|k| k.info().group == group) {
             let info = kind.info();
             let shapes = match (info.can_be_round, info.starts_round) {

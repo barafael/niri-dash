@@ -6,7 +6,7 @@
 use kdl::{KdlDocument, KdlEntry, KdlEntryFormat, KdlNode, KdlNodeFormat, KdlValue};
 use std::path::PathBuf;
 use std::str::FromStr;
-use strum::{AsRefStr, EnumIter, EnumString, IntoEnumIterator, IntoStaticStr};
+use strum::{AsRefStr, EnumIter, EnumString, IntoEnumIterator, IntoStaticStr, VariantArray};
 
 /// A widget type. Its name ([`Kind::name`]) is what config.kdl uses, and what the command line
 /// takes (`niri-dash app wifi`), so a typo there gets a "similar value" hint from clap.
@@ -527,7 +527,7 @@ pub const ROUND_MAX: i32 = 3;
 
 /// Which widgets belong together on a dashboard. The order here is the order
 /// [`crate::autolayout`] lays the groups out in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, IntoStaticStr, VariantArray)]
 pub enum Group {
     /// Clocks, calendars, the weather and timers.
     Time,
@@ -543,26 +543,9 @@ pub enum Group {
 }
 
 impl Group {
-    /// Every group, in the order [`crate::autolayout`] lays them out.
-    pub const ALL: [Group; 6] = [
-        Group::Time,
-        Group::Activity,
-        Group::Media,
-        Group::System,
-        Group::Devices,
-        Group::Controls,
-    ];
-
     /// Its name in the manual, the widget picker's filter and the state file.
     pub fn name(self) -> &'static str {
-        match self {
-            Group::Time => "Time",
-            Group::Activity => "Activity",
-            Group::Media => "Media",
-            Group::System => "System",
-            Group::Devices => "Devices",
-            Group::Controls => "Controls",
-        }
+        self.into()
     }
 }
 
@@ -784,21 +767,29 @@ fn default_layout() -> &'static str {
     DEFAULT
 }
 
-/// A KDL number, integer or not.
-pub(crate) fn number(v: &KdlValue) -> Option<f64> {
+/// A KDL value as a number: a float, or an integer, which is one too (`radius=8` is 8.0).
+pub(crate) fn float(v: &KdlValue) -> Option<f64> {
     match v {
-        KdlValue::Integer(i) => Some(*i as f64),
         KdlValue::Float(f) => Some(*f),
+        KdlValue::Integer(i) => Some(*i as f64),
         _ => None,
     }
 }
 
-/// A property as a whole number (rounded); `None` if missing, not a number or out of range.
-fn int(node: &KdlNode, key: &str) -> Option<i32> {
-    let n = number(node.get(key)?)?.round();
-    (f64::from(i32::MIN)..=f64::from(i32::MAX))
-        .contains(&n)
-        .then_some(n as i32)
+/// A KDL integer that fits an `i32`. A float is not one, not even `2.0`.
+pub(crate) fn whole(v: &KdlValue) -> Option<i32> {
+    match v {
+        KdlValue::Integer(i) => i32::try_from(*i).ok(),
+        _ => None,
+    }
+}
+
+/// A property as a whole number: `Ok(None)` if it is missing, and what is wrong with it if it is
+/// there but not a whole number (or too large for one).
+fn int(node: &KdlNode, key: &str) -> Result<Option<i32>, String> {
+    node.get(key)
+        .map(|v| whole(v).ok_or_else(|| format!("{key}={v} is not a whole number")))
+        .transpose()
 }
 
 fn remove_prop(node: &mut KdlNode, key: &str) {
@@ -919,7 +910,7 @@ impl Layout {
                 .get("location")
                 .and_then(|v| v.as_string())
                 .map(str::to_string);
-            let num = |k: &str| node.get(k).and_then(number);
+            let num = |k: &str| node.get(k).and_then(float);
             weather.coords = num("latitude").zip(num("longitude"));
             weather.fahrenheit =
                 node.get("units").and_then(|v| v.as_string()) == Some("fahrenheit");
@@ -961,8 +952,15 @@ impl Layout {
                     }
                 };
                 let (dw, dh) = kind.info().default_size;
-                let size = int(node, "size");
-                let w = int(node, "width")
+                // A size or a place that isn't a whole number is said, and left out.
+                let mut prop = |key| {
+                    int(node, key).unwrap_or_else(|e| {
+                        warnings.push(format!("{name}: {e}"));
+                        None
+                    })
+                };
+                let size = prop("size");
+                let w = prop("width")
                     .or(size)
                     .unwrap_or(if shape == Shape::Round {
                         ROUND_SIZE
@@ -970,7 +968,7 @@ impl Layout {
                         dw
                     })
                     .max(1);
-                let h = int(node, "height")
+                let h = prop("height")
                     .or(size)
                     .unwrap_or(if shape == Shape::Round {
                         ROUND_SIZE
@@ -978,8 +976,9 @@ impl Layout {
                         dh
                     })
                     .max(1);
+                let (col, row) = (prop("col"), prop("row"));
                 let (w, h) = shape.fit(w, h);
-                let (Some(col), Some(row)) = (int(node, "col"), int(node, "row")) else {
+                let (Some(col), Some(row)) = (col, row) else {
                     warnings.push(format!("{name}: needs col= and row="));
                     continue;
                 };
@@ -1549,7 +1548,8 @@ pub const AUTO_CELL: f32 = 100.0;
 /// (the screen decides) without one.
 fn grid_of(doc: &KdlDocument, warnings: &mut Vec<String>) -> Option<(i32, i32)> {
     let node = doc.get("grid")?;
-    let (Some(c), Some(r)) = (int(node, "columns"), int(node, "rows")) else {
+    let whole = |key| int(node, key).ok().flatten();
+    let (Some(c), Some(r)) = (whole("columns"), whole("rows")) else {
         warnings.push("grid needs columns= and rows= (whole numbers)".into());
         return None;
     };
@@ -1709,7 +1709,7 @@ fn write_children(node: &mut KdlNode, items: &[(String, KdlValue)]) {
 
 /// Whether a node looks like a widget we'd have parsed (so dropping it means it was removed).
 fn node_was_widget(node: &KdlNode) -> bool {
-    int(node, "col").is_some() && int(node, "row").is_some()
+    matches!(int(node, "col"), Ok(Some(_))) && matches!(int(node, "row"), Ok(Some(_)))
 }
 
 fn write_widget(node: &mut KdlNode, w: &Placed) {
@@ -3046,6 +3046,28 @@ mod tests {
         let (back, w) = Layout::parse(&out).unwrap();
         assert!(w.is_empty(), "{w:?}\n{out}");
         assert_eq!(back.style_overrides, l.style_overrides, "{out}");
+    }
+
+    #[test]
+    fn a_float_is_not_a_whole_number() {
+        let (l, w) = Layout::parse(
+            "grid columns=8.0 rows=5\nlayout {\n  clock col=1.5 row=0\n  calendar col=2 row=0 width=3.0\n}\n",
+        )
+        .unwrap();
+        assert_eq!(
+            w,
+            vec![
+                "grid needs columns= and rows= (whole numbers)",
+                "clock: col=1.5 is not a whole number",
+                "clock: needs col= and row=",
+                "calendar: width=3.0 is not a whole number",
+            ]
+        );
+        assert_eq!(l.grid, None);
+        // The calendar is placed, at the width it has without one.
+        let calendar = &l.widgets[0];
+        assert_eq!(calendar.kind, Kind::Calendar);
+        assert_eq!(calendar.w, Kind::Calendar.info().default_size.0);
     }
 
     #[test]

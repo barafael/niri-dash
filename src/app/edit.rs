@@ -8,7 +8,7 @@ use crate::{Dash, PaletteGroup, PaletteItem, WidgetInst};
 use niri_dash_system::{Capabilities, Compositor, Tell, weather};
 use slint::{ComponentHandle, Model};
 use std::rc::Rc;
-use strum::IntoEnumIterator;
+use strum::{IntoEnumIterator, VariantArray};
 
 /// The per-widget settings as the UI reads them, defaults filled in.
 fn to_opts(p: &Placed, us: bool) -> crate::WidgetOpts {
@@ -823,7 +823,7 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     app.filter_palette();
     let a = app.clone();
     ui.on_toggle_palette_group(move |i| {
-        let Some(group) = Group::ALL.get(i as usize) else {
+        let Some(group) = Group::VARIANTS.get(i as usize) else {
             return;
         };
         a.update_state(|s| {
@@ -839,7 +839,10 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
 }
 
 fn group_index(group: Group) -> i32 {
-    Group::ALL.iter().position(|&g| g == group).unwrap_or(0) as i32
+    Group::VARIANTS
+        .iter()
+        .position(|&g| g == group)
+        .unwrap_or(0) as i32
 }
 
 impl App {
@@ -855,7 +858,7 @@ impl App {
         // The keyboard steps over the entries shown: the n-th of them is entry slots[n].
         let mut slots = Vec::new();
         for (i, mut p) in palette.iter().enumerate() {
-            let want = on(Group::ALL[p.group as usize]);
+            let want = on(Group::VARIANTS[p.group as usize]);
             let slot = if want { slots.len() as i32 } else { -1 };
             if want {
                 slots.push(i as i32);
@@ -866,7 +869,7 @@ impl App {
                 palette.set_row_data(i, p);
             }
         }
-        let groups: Vec<PaletteGroup> = Group::ALL
+        let groups: Vec<PaletteGroup> = Group::VARIANTS
             .iter()
             .enumerate()
             .map(|(i, &g)| PaletteGroup {
