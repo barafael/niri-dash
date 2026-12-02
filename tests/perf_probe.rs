@@ -34,19 +34,15 @@ fn idle(label: &str, h: &mut Harness, secs: f64, step: Duration, screen: (u32, u
         slint::platform::update_timers_and_animations();
         h.pump();
         let t = Instant::now();
-        if let Some(((bx, by, w, hh), rects)) = h.draw(false) {
-            exact.push(
-                rects.iter().map(|r| f64::from(r.2 * r.3)).sum::<f64>()
-                    / f64::from(screen.0 * screen.1)
-                    * 100.0,
-            );
+        if let Some(repaint) = h.draw(false) {
+            exact.push(f64::from(repaint.pixels()) / f64::from(screen.0 * screen.1) * 100.0);
             if shown < 4 && std::env::var_os("PROBE_RECTS").is_some() {
                 shown += 1;
-                println!("    frame: bbox ({bx},{by}) {w}x{hh}; rects {:?}", rects);
+                println!("    frame: {repaint:?}");
             }
             frames += 1;
             buckets[start.elapsed().as_secs() as usize] += 1;
-            area.push(f64::from(w * hh) / f64::from(screen.0 * screen.1) * 100.0);
+            area.push(f64::from(repaint.bounds.pixels()) / f64::from(screen.0 * screen.1) * 100.0);
             times.push(t.elapsed().as_secs_f64() * 1000.0);
         }
         ticks += 1;
@@ -138,9 +134,9 @@ fn main() {
                         handle.push(t.elapsed().as_secs_f64() * 1000.0);
                         slint::platform::update_timers_and_animations();
                         let t = Instant::now();
-                        if let Some((_, rects)) = h.draw(false) {
+                        if let Some(repaint) = h.draw(false) {
                             frames += 1;
-                            area += rects.iter().map(|r| f64::from(r.2 * r.3)).sum::<f64>() / screen * 100.0;
+                            area += f64::from(repaint.pixels()) / screen * 100.0;
                             draw.push(t.elapsed().as_secs_f64() * 1000.0);
                         }
                     }
@@ -276,12 +272,12 @@ fn main() {
             slint::platform::update_timers_and_animations();
             h.pump();
             let t = Instant::now();
-            if let Some((_, rects)) = h.draw(false) {
+            if let Some(repaint) = h.draw(false) {
                 let ms = t.elapsed().as_secs_f64() * 1000.0;
                 frames += 1;
                 rt += ms;
                 rmax = rmax.max(ms);
-                area += rects.iter().map(|r| f64::from(r.2 * r.3)).sum::<f64>() / screen * 100.0;
+                area += f64::from(repaint.pixels()) / screen * 100.0;
             }
             cpu_busy += t0.elapsed();
             if start.elapsed().as_secs() >= next {
@@ -319,15 +315,16 @@ fn main() {
         let size = big;
         let mut h = Harness::with_sim(&default_config(), size);
         h.draw(true);
-        let mut hist: std::collections::BTreeMap<(i32, i32, u32, u32), u32> = Default::default();
+        let mut hist: std::collections::BTreeMap<niri_dash::testing::Area, u32> =
+            Default::default();
         let mut frames = 0;
         let start = Instant::now();
         while start.elapsed().as_secs() < 30 {
             slint::platform::update_timers_and_animations();
             h.pump();
-            if let Some((_, rects)) = h.draw(false) {
+            if let Some(repaint) = h.draw(false) {
                 frames += 1;
-                for r in rects {
+                for r in repaint.parts {
                     *hist.entry(r).or_default() += 1;
                 }
             }

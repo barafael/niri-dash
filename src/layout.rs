@@ -568,7 +568,7 @@ impl Group {
 
 impl KindInfo {
     /// The shape a new instance (or one in config.kdl without a `shape`) has.
-    pub fn new_shape(&self) -> Shape {
+    pub fn initial_shape(&self) -> Shape {
         if self.starts_round {
             Shape::Round
         } else {
@@ -578,7 +578,7 @@ impl KindInfo {
 
     /// The (w, h) of a new instance.
     pub fn new_size(&self) -> (i32, i32) {
-        match self.new_shape() {
+        match self.initial_shape() {
             Shape::Rect => self.default_size,
             Shape::Round => (ROUND_SIZE, ROUND_SIZE),
         }
@@ -949,7 +949,7 @@ impl Layout {
                     .and_then(|v| v.as_string())
                     .map(Shape::from_str)
                 {
-                    None => kind.info().new_shape(),
+                    None => kind.info().initial_shape(),
                     Some(Ok(Shape::Round)) if !kind.info().can_be_round => {
                         warnings.push(format!("{name} can't be round"));
                         Shape::Rect
@@ -1279,7 +1279,7 @@ impl Layout {
                 Placed {
                     id: 0,
                     kind,
-                    shape: kind.info().new_shape(),
+                    shape: kind.info().initial_shape(),
                     col: 0,
                     row: 0,
                     w,
@@ -1453,7 +1453,7 @@ impl Layout {
     /// Add a widget at the first free spot, shrinking towards its minimum size if needed.
     pub fn add(&mut self, kind: Kind) -> Option<u32> {
         let id = self.next_id;
-        let shape = kind.info().new_shape();
+        let shape = kind.info().initial_shape();
         let (dw, dh) = kind.info().new_size();
         let (mw, mh) = match shape {
             Shape::Rect => kind.info().min_size,
@@ -2528,7 +2528,7 @@ impl Layout {
         self.widgets.push(Placed {
             id,
             kind,
-            shape: kind.info().new_shape(),
+            shape: kind.info().initial_shape(),
             col,
             row,
             w,

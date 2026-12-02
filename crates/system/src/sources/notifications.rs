@@ -251,7 +251,11 @@ async fn resolve_icon(
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl Server {
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Notify's arguments are fixed by the Desktop Notifications spec (susssasa{sv}i): \
+                  zbus maps each to a parameter, and a struct would be one argument on the bus"
+    )]
     async fn notify(
         &self,
         app_name: String,

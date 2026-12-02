@@ -156,6 +156,8 @@ pub fn switch_layout(ctx: &Ctx, to: keyboard::Switch) {
 // Windows.
 
 /// How long a script gets to answer: it only looks through KWin's windows.
+/// Where a script's answer is sent: one object under it per script running.
+const REPORT_PATH: &str = "/org/niri_dash/KWinScript";
 const SCRIPT_TIMEOUT: Duration = Duration::from_secs(2);
 const SCRIPTING: &str = "org.kde.kwin.Scripting";
 const REPORT_INTERFACE: &str = "org.niri_dash.KWinScript";
@@ -184,24 +186,37 @@ fn script_source(me: &str, report: &str, body: &str) -> String {
 /// its answer. KWin reads the script from a file, so the file goes in the runtime directory, which
 /// only we can write to: anything that could put one there would be running code inside KWin.
 async fn run_script(conn: &zbus::Connection, body: &str) -> Result<String> {
-    // Only makes each script's name unique: no state anyone shares.
-    #[allow(clippy::disallowed_types)]
-    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let n = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let name = format!("niri-dash-{}-{n}", std::process::id());
-    let file = dirs::runtime_dir()
+    let dir = dirs::runtime_dir()
         .or_else(dirs::cache_dir)
-        .ok_or(Error::NoScriptDir)?
-        .join(format!("{name}.js"));
-    let report = format!("/org/niri_dash/KWinScript/{n}");
+        .ok_or(Error::NoScriptDir)?;
     let me = conn
         .unique_name()
         .ok_or(Error::ScriptNotLoaded)?
         .to_string();
-    let (tx, answer) = oneshot::channel();
-    conn.object_server()
-        .at(report.as_str(), ScriptReport(Some(tx)))
-        .await?;
+    // The first report path that no other script on this connection holds just now: the object
+    // server keeps them apart, so there is no counter of our own.
+    let (n, answer) = {
+        let mut n = 0u32;
+        loop {
+            let (tx, answer) = oneshot::channel();
+            let path = format!("{REPORT_PATH}/{n}");
+            if conn
+                .object_server()
+                .at(path.as_str(), ScriptReport(Some(tx)))
+                .await?
+            {
+                break (n, answer);
+            }
+            n += 1;
+        }
+    };
+    let report = format!("{REPORT_PATH}/{n}");
+    // The bus name tells connections (and processes) apart, `n` the scripts of one.
+    let name = format!(
+        "niri-dash-{}-{n}",
+        me.trim_start_matches(':').replace('.', "_")
+    );
+    let file = dir.join(format!("{name}.js"));
     std::fs::write(&file, script_source(&me, &report, body)).map_err(Error::ScriptFile)?;
     let result = async {
         let path = file.to_string_lossy();

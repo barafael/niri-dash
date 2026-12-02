@@ -4,15 +4,21 @@
 //! the dashboard is shown); without a surface it is made current surfaceless, so Slint's GPU
 //! resources survive hiding and showing.
 
-use std::cell::{Cell, RefCell};
-use std::ffi::{CStr, c_void};
-use std::num::NonZeroU32;
-use std::rc::{Rc, Weak};
+use std::{
+    cell::{Cell, RefCell},
+    ffi::{CStr, c_void},
+    num::NonZeroU32,
+    rc::{Rc, Weak},
+};
 
 use khronos_egl as egl;
-use slint::platform::femtovg_renderer::{FemtoVGRenderer, OpenGLInterface};
-use slint::platform::{Renderer, WindowAdapter, WindowEvent};
-use slint::{PhysicalSize, Window, WindowSize};
+use slint::{
+    PhysicalSize, Window, WindowSize,
+    platform::{
+        Renderer, WindowAdapter, WindowEvent,
+        femtovg_renderer::{FemtoVGRenderer, OpenGLInterface},
+    },
+};
 use wayland_client::{Connection, Proxy, protocol::wl_surface::WlSurface};
 use wayland_egl::WlEglSurface;
 

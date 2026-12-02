@@ -155,6 +155,45 @@ const KEY_TIME: Duration = Duration::from_millis(120);
 /// The window of a harness, unless it is told another size: a large screen.
 const SIZE: (u32, u32) = (1706, 1066);
 
+/// A rectangle of the window, in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Area {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Area {
+    fn new(origin: slint::PhysicalPosition, size: slint::PhysicalSize) -> Self {
+        Self {
+            x: origin.x,
+            y: origin.y,
+            width: size.width,
+            height: size.height,
+        }
+    }
+
+    /// How many pixels it covers.
+    pub fn pixels(&self) -> u32 {
+        self.width * self.height
+    }
+}
+
+/// What a draw repainted: the box around it all, and the rectangles it is made of.
+#[derive(Debug, Clone)]
+pub struct Repaint {
+    pub bounds: Area,
+    pub parts: Vec<Area>,
+}
+
+impl Repaint {
+    /// How many pixels were repainted, counting each rectangle.
+    pub fn pixels(&self) -> u32 {
+        self.parts.iter().map(Area::pixels).sum()
+    }
+}
+
 impl Harness {
     /// The dashboard with the widgets `config` (config.kdl's text) lays out, up and on screen as
     /// far as it can tell, under niri with everything available.
@@ -359,13 +398,9 @@ impl Harness {
         self.delivered.get()
     }
 
-    /// Draw what changed (or, with `full`, everything), and say what was repainted: the bounding
-    /// box (x, y, width, height) and the rectangles it is made of. For measuring.
-    #[allow(clippy::type_complexity)]
-    pub fn draw(
-        &mut self,
-        full: bool,
-    ) -> Option<((i32, i32, u32, u32), Vec<(i32, i32, u32, u32)>)> {
+    /// Draw what changed (or, with `full`, everything), and say what was repainted. For
+    /// measuring.
+    pub fn draw(&mut self, full: bool) -> Option<Repaint> {
         use slint::platform::software_renderer::RepaintBufferType;
         if full {
             self.window.request_redraw();
@@ -379,17 +414,10 @@ impl Harness {
                 RepaintBufferType::ReusedBuffer
             });
             let region = renderer.render(pixels, width);
-            let b = (
-                region.bounding_box_origin().x,
-                region.bounding_box_origin().y,
-                region.bounding_box_size().width,
-                region.bounding_box_size().height,
-            );
-            let rects = region
-                .iter()
-                .map(|(o, s)| (o.x, o.y, s.width, s.height))
-                .collect();
-            out = Some((b, rects));
+            out = Some(Repaint {
+                bounds: Area::new(region.bounding_box_origin(), region.bounding_box_size()),
+                parts: region.iter().map(|(o, s)| Area::new(o, s)).collect(),
+            });
         });
         out
     }

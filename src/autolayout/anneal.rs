@@ -12,8 +12,7 @@
 //! Nothing makes it grow, so empty space stays empty.
 
 use super::{Cells, Grid, Item, Params, Rect, Rng, Tried, capped, cascade};
-use crate::affinity::affinity;
-use crate::autolayout::EdgeMode;
+use crate::{affinity::affinity, autolayout::EdgeMode};
 
 /// Moves per widget at effort 1.
 const STEPS_PER_WIDGET: f32 = 4000.0;
@@ -240,24 +239,18 @@ pub(super) fn anneal(
         mass.add(r, 1.0);
     }
 
-    // A proposal: new rectangles for one or two widgets.
-    let propose = |rects: &[Option<Rect>], cells: &Cells, radius: i32, rng: &mut Rng| {
-        propose_move(
-            items,
-            &active,
-            &floor,
-            rects,
-            cells,
-            (cols, rows),
-            radius,
-            rng,
-        )
+    let moves = Moves {
+        items,
+        active: &active,
+        floor: &floor,
+        cols,
+        rows,
     };
 
     // How warm to start: such that a typical move for the worse is taken more often than not.
     let mut uphill = Vec::new();
     for _ in 0..300 {
-        if let Some(m) = propose(&rects, &cells, cols.max(rows) / 2, &mut rng) {
+        if let Some(m) = moves.propose(&rects, &cells, cols.max(rows) / 2, &mut rng) {
             let d = delta(&e, &rects, &mass, &m);
             if d > 0.0 {
                 uphill.push(d);
@@ -280,7 +273,7 @@ pub(super) fn anneal(
         // The last tenth only takes what is better.
         let cold = step > steps - steps / 10;
         t *= cooling;
-        let Some(m) = propose(&rects, &cells, radius, &mut rng) else {
+        let Some(m) = moves.propose(&rects, &cells, radius, &mut rng) else {
             continue;
         };
         let d = delta(&e, &rects, &mass, &m);
@@ -303,104 +296,118 @@ fn collect(order: &[usize], rects: &[Option<Rect>]) -> Vec<(usize, Rect)> {
 /// New places for up to two widgets.
 type Move = [Option<(usize, Rect)>; 2];
 
-/// A random move that is legal, or none (it ran into something).
-#[allow(clippy::too_many_arguments)]
-fn propose_move(
-    items: &[Item],
-    active: &[usize],
-    floor: &[(i32, i32)],
-    rects: &[Option<Rect>],
-    cells: &Cells,
-    (cols, rows): (i32, i32),
-    radius: i32,
-    rng: &mut Rng,
-) -> Option<Move> {
-    let pick = |rng: &mut Rng, n: usize| (rng.next() % n as u64) as usize;
-    let range =
-        |rng: &mut Rng, lo: i32, hi: i32| lo + (rng.next() % (hi - lo + 1).max(1) as u64) as i32;
-    let i = active[pick(rng, active.len())];
-    let r = rects[i]?;
-    let kind = rng.next() % 100;
-    if kind < 45 {
-        // Shift.
-        let (dx, dy) = (range(rng, -radius, radius), range(rng, -radius, radius));
-        if dx == 0 && dy == 0 {
-            return None;
-        }
-        let to = Rect {
-            col: r.col + dx,
-            row: r.row + dy,
-            ..r
+/// What a move may do, the same for a whole run: which widgets move, how small each may get, and
+/// the grid.
+struct Moves<'a> {
+    items: &'a [Item],
+    /// The widgets that may move.
+    active: &'a [usize],
+    /// The smallest each widget may get.
+    floor: &'a [(i32, i32)],
+    cols: i32,
+    rows: i32,
+}
+
+impl Moves<'_> {
+    /// A random move that is legal, or none (it ran into something): new rectangles for one or
+    /// two widgets, at most `radius` cells away for a shift.
+    fn propose(
+        &self,
+        rects: &[Option<Rect>],
+        cells: &Cells,
+        radius: i32,
+        rng: &mut Rng,
+    ) -> Option<Move> {
+        let pick = |rng: &mut Rng, n: usize| (rng.next() % n as u64) as usize;
+        let range = |rng: &mut Rng, lo: i32, hi: i32| {
+            lo + (rng.next() % (hi - lo + 1).max(1) as u64) as i32
         };
-        cells.free(i, &to).then_some([Some((i, to)), None])
-    } else if kind < 65 {
-        // Jump anywhere.
-        let to = Rect {
-            col: range(rng, 0, cols - r.w),
-            row: range(rng, 0, rows - r.h),
-            ..r
-        };
-        (to != r && cells.free(i, &to)).then_some([Some((i, to)), None])
-    } else if kind < 85 {
-        // Swap places with another: each takes the other's middle.
-        let k = active[pick(rng, active.len())];
-        if k == i {
-            return None;
-        }
-        let o = rects[k]?;
-        let centered = |mine: &Rect, theirs: &Rect| Rect {
-            col: (theirs.col + (theirs.w - mine.w) / 2).clamp(0, (cols - mine.w).max(0)),
-            row: (theirs.row + (theirs.h - mine.h) / 2).clamp(0, (rows - mine.h).max(0)),
-            ..*mine
-        };
-        let (ri, rk) = (centered(&r, &o), centered(&o, &r));
-        // Each must have room where the other was, and they must not land on each other.
-        let apart = ri.col + ri.w <= rk.col
-            || rk.col + rk.w <= ri.col
-            || ri.row + ri.h <= rk.row
-            || rk.row + rk.h <= ri.row;
-        (apart && cells.free_but(i, k, &ri) && cells.free_but(k, i, &rk))
-            .then_some([Some((i, ri)), Some((k, rk))])
-    } else {
-        // Grow or shrink by a row or a column, from either side.
-        let it = &items[i];
-        let (xw, xh) = it.max();
-        let grow = rng.next().is_multiple_of(2);
-        let side = rng.next() % 4;
-        let d = if grow { 1 } else { -1 };
-        let to = if it.round {
-            // Stays square: moves the corner opposite `side`.
-            let s = r.w + d;
-            Rect {
-                col: if side.is_multiple_of(2) {
-                    r.col
-                } else {
-                    r.col - d
-                },
-                row: if side / 2 == 0 { r.row } else { r.row - d },
-                w: s,
-                h: s,
+        let i = self.active[pick(rng, self.active.len())];
+        let r = rects[i]?;
+        let kind = rng.next() % 100;
+        if kind < 45 {
+            // Shift.
+            let (dx, dy) = (range(rng, -radius, radius), range(rng, -radius, radius));
+            if dx == 0 && dy == 0 {
+                return None;
             }
+            let to = Rect {
+                col: r.col + dx,
+                row: r.row + dy,
+                ..r
+            };
+            cells.free(i, &to).then_some([Some((i, to)), None])
+        } else if kind < 65 {
+            // Jump anywhere.
+            let to = Rect {
+                col: range(rng, 0, self.cols - r.w),
+                row: range(rng, 0, self.rows - r.h),
+                ..r
+            };
+            (to != r && cells.free(i, &to)).then_some([Some((i, to)), None])
+        } else if kind < 85 {
+            // Swap places with another: each takes the other's middle.
+            let k = self.active[pick(rng, self.active.len())];
+            if k == i {
+                return None;
+            }
+            let o = rects[k]?;
+            let centered = |mine: &Rect, theirs: &Rect| Rect {
+                col: (theirs.col + (theirs.w - mine.w) / 2).clamp(0, (self.cols - mine.w).max(0)),
+                row: (theirs.row + (theirs.h - mine.h) / 2).clamp(0, (self.rows - mine.h).max(0)),
+                ..*mine
+            };
+            let (ri, rk) = (centered(&r, &o), centered(&o, &r));
+            // Each must have room where the other was, and they must not land on each other.
+            let apart = ri.col + ri.w <= rk.col
+                || rk.col + rk.w <= ri.col
+                || ri.row + ri.h <= rk.row
+                || rk.row + rk.h <= ri.row;
+            (apart && cells.free_but(i, k, &ri) && cells.free_but(k, i, &rk))
+                .then_some([Some((i, ri)), Some((k, rk))])
         } else {
-            match side {
-                0 => Rect { w: r.w + d, ..r },
-                1 => Rect { h: r.h + d, ..r },
-                2 => Rect {
-                    col: r.col - d,
-                    w: r.w + d,
-                    ..r
-                },
-                _ => Rect {
-                    row: r.row - d,
-                    h: r.h + d,
-                    ..r
-                },
-            }
-        };
-        let (fw, fh) = floor[i];
-        let ok =
-            to.w >= fw.max(1) && to.h >= fh.max(1) && to.w <= xw.max(r.w) && to.h <= xh.max(r.h);
-        (ok && cells.free(i, &to)).then_some([Some((i, to)), None])
+            // Grow or shrink by a row or a column, from either side.
+            let it = &self.items[i];
+            let (xw, xh) = it.max();
+            let grow = rng.next().is_multiple_of(2);
+            let side = rng.next() % 4;
+            let d = if grow { 1 } else { -1 };
+            let to = if it.round {
+                // Stays square: moves the corner opposite `side`.
+                let s = r.w + d;
+                Rect {
+                    col: if side.is_multiple_of(2) {
+                        r.col
+                    } else {
+                        r.col - d
+                    },
+                    row: if side / 2 == 0 { r.row } else { r.row - d },
+                    w: s,
+                    h: s,
+                }
+            } else {
+                match side {
+                    0 => Rect { w: r.w + d, ..r },
+                    1 => Rect { h: r.h + d, ..r },
+                    2 => Rect {
+                        col: r.col - d,
+                        w: r.w + d,
+                        ..r
+                    },
+                    _ => Rect {
+                        row: r.row - d,
+                        h: r.h + d,
+                        ..r
+                    },
+                }
+            };
+            let (fw, fh) = self.floor[i];
+            let ok = to.w >= fw.max(1)
+                && to.h >= fh.max(1)
+                && to.w <= xw.max(r.w)
+                && to.h <= xh.max(r.h);
+            (ok && cells.free(i, &to)).then_some([Some((i, to)), None])
+        }
     }
 }
 

@@ -14,8 +14,7 @@
 
 use chrono::{Datelike, Local, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
-use std::time::Duration;
+use std::{collections::VecDeque, time::Duration};
 use strum::{AsRefStr, EnumIter, EnumString, IntoStaticStr, VariantNames};
 use web_time::Instant;
 
