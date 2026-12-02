@@ -6,13 +6,14 @@
 //! climb out of a bad arrangement early and settle late.
 //!
 //! "Better" is the energy of [`Energy`]: liked widgets near each other, disliked ones apart (the
-//! matrix of [`crate::affinity`]), each widget near the size and shape it likes, a slight lean
+//! matrix of [`super::affinity`]), each widget near the size and shape it likes, a slight lean
 //! towards the edges or the middle of the grid, and the whole not piled into one corner. A
 //! widget never shrinks below its preferred size unless the grid is too full for that.
 //! Nothing makes it grow, so empty space stays empty.
 
-use super::{Cells, Grid, Item, Params, Rect, Rng, Tried, capped, cascade};
-use crate::{affinity::affinity, autolayout::EdgeMode};
+use super::{
+    Cells, EdgeMode, Grid, Item, Params, Rect, Rng, Tried, affinity::affinity, capped, cascade,
+};
 
 /// Moves per widget at effort 1.
 const STEPS_PER_WIDGET: f32 = 4000.0;

@@ -30,6 +30,7 @@ use kdl::{KdlNode, KdlValue};
 use strum::{AsRefStr, EnumIter, EnumString, IntoEnumIterator};
 use web_time::Instant;
 
+mod affinity;
 mod anneal;
 
 /// The ways to lay out a dashboard.
@@ -39,7 +40,7 @@ pub enum Algo {
     Guillotine,
     Treemap,
     Gravity,
-    /// Widgets that belong together sit together; see [`crate::affinity`].
+    /// Widgets that belong together sit together; see [`affinity`].
     Neighbours,
 }
 
@@ -928,7 +929,7 @@ fn ordered(items: &[Item], p: &Params, seed: u32) -> Vec<usize> {
 /// `base` does, always goes on to the liked-most of the rest, and then swaps stretches round
 /// while that makes the neighbours like each other more.
 fn seriate(items: &[Item], base: &[usize]) -> Vec<usize> {
-    let like = |a: usize, b: usize| crate::affinity::affinity(items[a].kind, items[b].kind);
+    let like = |a: usize, b: usize| affinity::affinity(items[a].kind, items[b].kind);
     let Some((&first, rest)) = base.split_first() else {
         return Vec::new();
     };

@@ -14,7 +14,6 @@
 
 slint::include_modules!();
 
-mod affinity;
 mod app;
 mod autolayout;
 #[cfg(test)]
