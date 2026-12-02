@@ -45,20 +45,21 @@ fn build_info() {
         });
     set("FROM_CRATES_IO", if from_crates_io { "1" } else { "" });
 
-    let git = if packaged {
+    let checkout = if packaged {
         None
     } else {
-        Git::find(&manifest_dir)
+        Checkout::find(&manifest_dir)
     };
-    let (commit, dirty, branch, date) = match (&git, &vcs_info) {
-        (Some(git), _) => {
-            git.watch();
+    let (commit, dirty, branch, date) = match (&checkout, &vcs_info) {
+        (Some(checkout), _) => {
+            checkout.watch();
             (
-                git.run(&["rev-parse", "HEAD"]),
-                git.run(&["status", "--porcelain", "--untracked-files=no"])
+                checkout.run(&["rev-parse", "HEAD"]),
+                checkout
+                    .run(&["status", "--porcelain", "--untracked-files=no"])
                     .map(|s| !s.is_empty()),
-                git.run(&["symbolic-ref", "--short", "-q", "HEAD"]),
-                git.run(&["log", "-1", "--format=%cs"]),
+                checkout.run(&["symbolic-ref", "--short", "-q", "HEAD"]),
+                checkout.run(&["log", "-1", "--format=%cs"]),
             )
         }
         (None, Some(json)) => (
@@ -107,20 +108,24 @@ fn json_string(json: &str, key: &str) -> Option<String> {
     Some(rest[..rest.find('"')?].to_string())
 }
 
-/// The git checkout the crate is built from.
-struct Git {
+/// What git keeps under `--git-path` that moves with a commit, a checkout or `git add`.
+const WATCHED: &[&str] = &["HEAD", "index", "packed-refs"];
+
+/// The git checkout the crate is built from: a directory in it, to run git in.
+struct Checkout {
     dir: PathBuf,
 }
 
-impl Git {
-    fn find(dir: &Path) -> Option<Git> {
-        let git = Git {
+impl Checkout {
+    fn find(dir: &Path) -> Option<Checkout> {
+        let checkout = Checkout {
             dir: dir.to_path_buf(),
         };
-        git.run(&["rev-parse", "--git-dir"])?;
-        Some(git)
+        checkout.run(&["rev-parse", "--git-dir"])?;
+        Some(checkout)
     }
 
+    /// What `git <args>` prints, trimmed; None if it fails.
     fn run(&self, args: &[&str]) -> Option<String> {
         let out = Command::new("git")
             .arg("-C")
@@ -137,18 +142,18 @@ impl Git {
     /// changes. Not on every edit: that would recompile the UI each time. So the dirty flag is as
     /// of the last commit, checkout or `git add`.
     fn watch(&self) {
-        let path = |args: &[&str]| self.run(args).map(|p| self.dir.join(p));
-        let mut watched = vec![
-            path(&["rev-parse", "--git-path", "HEAD"]),
-            path(&["rev-parse", "--git-path", "index"]),
-            path(&["rev-parse", "--git-path", "packed-refs"]),
-        ];
-        if let Some(branch) = self.run(&["symbolic-ref", "-q", "HEAD"]) {
-            watched.push(path(&["rev-parse", "--git-path", &branch]));
-        }
-        // A path that doesn't exist would run the script on every build.
-        for p in watched.into_iter().flatten().filter(|p| p.exists()) {
-            println!("cargo:rerun-if-changed={}", p.display());
+        let branch = self.run(&["symbolic-ref", "-q", "HEAD"]);
+        let watched: Vec<PathBuf> = WATCHED
+            .iter()
+            .copied()
+            .chain(branch.as_deref())
+            .filter_map(|name| self.run(&["rev-parse", "--git-path", name]))
+            .map(|path| self.dir.join(path))
+            // A path that doesn't exist would run the script on every build.
+            .filter(|path| path.exists())
+            .collect();
+        for path in watched {
+            println!("cargo:rerun-if-changed={}", path.display());
         }
     }
 }
