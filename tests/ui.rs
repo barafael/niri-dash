@@ -253,7 +253,8 @@ fn walk_to(h: &mut Harness, name: &str) {
 /// widget, and a held Escape stops short of putting the dashboard away.
 fn escape_and_q() {
     let mut h = testing::Harness::new(
-        "layout {\n    clock col=0 row=0 width=2 height=2\n    calendar col=2 row=0 width=3 height=3\n    clipboard col=5 row=0 width=3 height=3\n}\n",
+        // Two clocks: cl1 and cl2, so `cl` is a label typed halfway.
+        "layout {\n    clock col=0 row=0 width=2 height=2\n    clock col=2 row=0 width=2 height=2\n    clipboard col=5 row=0 width=3 height=3\n}\n",
     );
     let typed = |h: &Harness| h.ui().global::<niri_dash::Nav>().get_typed().to_string();
     let mode = |h: &Harness| h.ui().global::<niri_dash::Nav>().get_mode();

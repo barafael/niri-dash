@@ -155,7 +155,7 @@ layout {
         seconds #false
     }
     volume col=9 row=7 size=2 shape="round"
-    wifi col=13 row=0 width=3 height=3 pinned=#true hint="w"
+    wifi col=13 row=0 width=3 height=3 pinned=#true hint="x"
 }
 ```
 
@@ -166,7 +166,7 @@ layout {
 | `size` | One number for both `width` and `height` (for round widgets). |
 | `shape` | `"rect"` or `"round"`. A widget that can't be round is warned about and made rectangular. Without a shape, the widget's own default. |
 | `pinned` | `#true` keeps the widget where it is: nothing pushes it aside and Arrange lays the others out around it. |
-| `hint` | The label `f` puts on the widget, instead of the start of its name: lower-case letters and digits, not starting with `f` or `q`. A label that is the start of one given earlier in the file (or the other way round) is warned about and left out. The other widgets' labels keep clear of it. |
+| `hint` | The label `f` puts on the widget, instead of its kind's (`wf` for wifi): lower-case letters and digits, not starting with `f` or `q`. It can't be the start of a kind's label, or of one given earlier in the file, nor the other way round (`w` is the start of `wf`): one that is is warned about and left out. |
 
 Children of a widget's node are its [settings](widgets/index.md). An unknown widget name, or a
 setting the widget doesn't have, is warned about.

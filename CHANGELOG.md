@@ -20,13 +20,20 @@ All notable changes to niri-dash and niri-dash-system. The format follows
   entered last, or else the top-left one.
 - **Ctrl+D and Ctrl+U** move the cursor half a view in every list that has a cursor (windows,
   notifications, clipboard, Wi-Fi, Bluetooth, Claude sessions, keyboard layouts, build info).
-- **A widget's own hint label:** `hint="w"` in config.kdl. Lower-case letters and digits, not
-  starting with `f` or `q`. The other labels keep clear of it.
+- **A widget's own hint label:** `hint="x"` in config.kdl. Lower-case letters and digits, not
+  starting with `f` or `q`, and not clashing with a kind's label or another widget's.
 - The build info widget says which graphics API and GPU draw the dashboard
   ("FemtoVG, OpenGL ES 3.2 Mesa …" and the device), not only "OpenGL ES".
 
 ### Changed
 
+- **Hint labels are two letters per kind of widget,** the same wherever the widget is and
+  whatever is beside it: `vo` volume, `cl` clock, `no` notifications, `wf` Wi-Fi. Two of one kind
+  are numbered (`cl1`, `cl2`). They used to be the start of the name, as short as the other
+  widgets allowed, so adding a widget could change another's label. The manual's widget
+  reference lists them.
+- **Sizes, places and the grid in config.kdl are whole numbers:** `col=1.5` is warned about and
+  left out, where it used to be rounded.
 - **Edit mode has two panes,** the widgets and the sidebar, and Tab goes from one to the other.
   `h` `j` `k` `l` and the arrows always move in the pane that has the keys; `[` and `]` switch
   the sidebar's tabs; Enter or `s` opens a picked widget's settings. `w` `a` `s` `d` no longer

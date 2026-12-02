@@ -115,6 +115,7 @@ fn widget(kind: Kind) -> String {
     writeln!(s, "<div class=\"widget-facts\">\n").unwrap();
     writeln!(s, "| Name in `config.kdl` | `{name}` |\n|---|---|").unwrap();
     writeln!(s, "| Title | {} |", info.title).unwrap();
+    writeln!(s, "| Label (`f`) | `{}` |", info.hint).unwrap();
     writeln!(s, "| Shows | {} |", info.description).unwrap();
     writeln!(s, "| Group | {} |", group_name(info.group)).unwrap();
     writeln!(
@@ -155,7 +156,7 @@ fn index() -> String {
     writeln!(s, "<!-- ANCHOR: index -->").unwrap();
     writeln!(
         s,
-        "| Name | Group | Shows | Default size | Shapes |\n|---|---|---|---|---|"
+        "| Name | Label | Group | Shows | Default size | Shapes |\n|---|---|---|---|---|---|"
     )
     .unwrap();
     for &group in GROUPS {
@@ -168,10 +169,11 @@ fn index() -> String {
             };
             writeln!(
                 s,
-                "| [`{}`]({}.md#{}) | {} | {} | {} | {shapes} |",
+                "| [`{}`]({}.md#{}) | `{}` | {} | {} | {} | {shapes} |",
                 kind.name(),
                 group_page(group),
                 kind.name(),
+                info.hint,
                 group_name(group),
                 info.description,
                 size(info.default_size),

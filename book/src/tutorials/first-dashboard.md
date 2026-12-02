@@ -17,10 +17,9 @@ color scheme than the web version starts with.)
 
 Press `f`.
 
-Every widget gets a label: the start of its name, as much of it as it takes to tell it from the
-others.
+Every widget gets a label: two letters that stand for its kind, the same wherever it is.
 
-![The widgets with their labels: CL, WE, CA, WIN, CS, N, and so on](../images/keys-labels.png)
+![The widgets with their labels: CL, WE, CA, WN, CS, NO, and so on](../images/keys-labels.png)
 
 ## 3. Go into the calendar
 

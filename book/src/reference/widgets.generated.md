@@ -1,43 +1,43 @@
 <!-- Written by `NIRI_DASH_BOOK=bless cargo test --lib book` (src/book.rs). Don't edit. -->
 
 <!-- ANCHOR: index -->
-| Name | Group | Shows | Default size | Shapes |
-|---|---|---|---|---|
-| [`clock`](time.md#clock) | Time | Digital, or analog when round | 4×2 | rectangular, round |
-| [`calendar`](time.md#calendar) | Time | Month view | 4×4 | rectangular, round |
-| [`weather`](time.md#weather) | Time | Now and the next days (Open-Meteo) | 4×2 | rectangular, round |
-| [`timer`](time.md#timer) | Time | Countdown with a ring; scroll to set, presets when bigger | 3×2 | round, rectangular |
-| [`stopwatch`](time.md#stopwatch) | Time | Laps; a seconds dial when round, the lap list when taller | 3×3 | round, rectangular |
-| [`sleep-timer`](time.md#sleep-timer) | Time | Count down to suspend, hibernate or power off (like sleepy) | 4×3 | rectangular, round |
-| [`pomodoro`](time.md#pomodoro) | Time | Focus sessions and breaks; a long break every few sessions | 3×2 | round, rectangular |
-| [`windows`](activity.md#windows) | Activity | Open windows by workspace; click to focus | 5×5 | rectangular |
-| [`claude-sessions`](activity.md#claude-sessions) | Activity | Running Claude Code sessions; click to focus | 4×3 | rectangular, round |
-| [`notifications`](activity.md#notifications) | Activity | Notification history | 4×5 | rectangular |
-| [`clipboard`](activity.md#clipboard) | Activity | Records what you copy while it's on the dashboard, in memory only | 4×4 | rectangular |
-| [`claude-usage`](activity.md#claude-usage) | Activity | Plan, 5-hour window, tokens today | 4×3 | rectangular, round |
-| [`mascot`](activity.md#mascot) | Activity | Schraubi, Zolli or Verschnitti; says what you tell it | 4×2 | rectangular |
-| [`notes`](activity.md#notes) | Activity | A note that keeps what you type; name it to have several | 3×3 | rectangular |
-| [`about`](activity.md#about) | Activity | Which version this is, its license, and what it is made with | 2×2 | rectangular |
-| [`niri-dash-info`](activity.md#niri-dash-info) | Activity | Version, source, commit and build: what this niri-dash is made of | 4×4 | rectangular |
-| [`media`](media.md#media) | Media | Now playing (MPRIS) | 5×2 | rectangular |
-| [`system-monitor`](system.md#system-monitor) | System | CPU, memory, network, temperature | 4×3 | rectangular, round |
-| [`battery`](system.md#battery) | System | Charge, power profile; device batteries and sleep blockers when bigger | 3×2 | rectangular, round |
-| [`memory`](system.md#memory) | System | RAM and swap, history, biggest apps | 4×3 | rectangular, round |
-| [`disks`](system.md#disks) | System | Space per filesystem, read and write | 4×2 | rectangular, round |
-| [`network`](system.md#network) | System | Download and upload, history | 4×2 | rectangular, round |
-| [`gpu`](system.md#gpu) | System | GPU load, video memory, temperature | 4×2 | rectangular, round |
-| [`privacy`](system.md#privacy) | System | Who uses the microphone, camera or screen; stop screen sharing | 3×2 | rectangular, round |
-| [`wifi`](devices.md#wifi) | Devices | Networks, connect, radio on/off | 3×4 | rectangular, round |
-| [`bluetooth`](devices.md#bluetooth) | Devices | Devices, connect, adapter on/off | 3×3 | rectangular, round |
-| [`removable-drives`](devices.md#removable-drives) | Devices | USB drives and SD cards: mount, open, eject | 3×2 | rectangular |
-| [`phone`](devices.md#phone) | Devices | KDE Connect: battery, ring to find it, send files | 3×2 | rectangular, round |
-| [`volume`](controls.md#volume) | Controls | Speaker and microphone; outputs and apps when bigger | 3×3 | rectangular, round |
-| [`brightness`](controls.md#brightness) | Controls | Screen backlight | 3×1 | rectangular, round |
-| [`tray`](controls.md#tray) | Controls | Status icons and their menus | 4×1 | rectangular |
-| [`session`](controls.md#session) | Controls | Lock, suspend, log out, power off | 4×1 | rectangular |
-| [`keyboard-layout`](controls.md#keyboard-layout) | Controls | Current layout; click to switch, bigger shows all | 2×1 | rectangular, round |
-| [`color-picker`](controls.md#color-picker) | Controls | Pick a pixel anywhere; hex copied, recent colors | 3×2 | rectangular, round |
-| [`night-light`](controls.md#night-light) | Controls | Warmer screen colors for the evening | 3×1 | rectangular, round |
+| Name | Label | Group | Shows | Default size | Shapes |
+|---|---|---|---|---|---|
+| [`clock`](time.md#clock) | `cl` | Time | Digital, or analog when round | 4×2 | rectangular, round |
+| [`calendar`](time.md#calendar) | `ca` | Time | Month view | 4×4 | rectangular, round |
+| [`weather`](time.md#weather) | `we` | Time | Now and the next days (Open-Meteo) | 4×2 | rectangular, round |
+| [`timer`](time.md#timer) | `ti` | Time | Countdown with a ring; scroll to set, presets when bigger | 3×2 | round, rectangular |
+| [`stopwatch`](time.md#stopwatch) | `sw` | Time | Laps; a seconds dial when round, the lap list when taller | 3×3 | round, rectangular |
+| [`sleep-timer`](time.md#sleep-timer) | `sl` | Time | Count down to suspend, hibernate or power off (like sleepy) | 4×3 | rectangular, round |
+| [`pomodoro`](time.md#pomodoro) | `po` | Time | Focus sessions and breaks; a long break every few sessions | 3×2 | round, rectangular |
+| [`windows`](activity.md#windows) | `wn` | Activity | Open windows by workspace; click to focus | 5×5 | rectangular |
+| [`claude-sessions`](activity.md#claude-sessions) | `cs` | Activity | Running Claude Code sessions; click to focus | 4×3 | rectangular, round |
+| [`notifications`](activity.md#notifications) | `no` | Activity | Notification history | 4×5 | rectangular |
+| [`clipboard`](activity.md#clipboard) | `cb` | Activity | Records what you copy while it's on the dashboard, in memory only | 4×4 | rectangular |
+| [`claude-usage`](activity.md#claude-usage) | `cu` | Activity | Plan, 5-hour window, tokens today | 4×3 | rectangular, round |
+| [`mascot`](activity.md#mascot) | `ma` | Activity | Schraubi, Zolli or Verschnitti; says what you tell it | 4×2 | rectangular |
+| [`notes`](activity.md#notes) | `nt` | Activity | A note that keeps what you type; name it to have several | 3×3 | rectangular |
+| [`about`](activity.md#about) | `ab` | Activity | Which version this is, its license, and what it is made with | 2×2 | rectangular |
+| [`niri-dash-info`](activity.md#niri-dash-info) | `ni` | Activity | Version, source, commit and build: what this niri-dash is made of | 4×4 | rectangular |
+| [`media`](media.md#media) | `me` | Media | Now playing (MPRIS) | 5×2 | rectangular |
+| [`system-monitor`](system.md#system-monitor) | `sm` | System | CPU, memory, network, temperature | 4×3 | rectangular, round |
+| [`battery`](system.md#battery) | `ba` | System | Charge, power profile; device batteries and sleep blockers when bigger | 3×2 | rectangular, round |
+| [`memory`](system.md#memory) | `mm` | System | RAM and swap, history, biggest apps | 4×3 | rectangular, round |
+| [`disks`](system.md#disks) | `di` | System | Space per filesystem, read and write | 4×2 | rectangular, round |
+| [`network`](system.md#network) | `ne` | System | Download and upload, history | 4×2 | rectangular, round |
+| [`gpu`](system.md#gpu) | `gp` | System | GPU load, video memory, temperature | 4×2 | rectangular, round |
+| [`privacy`](system.md#privacy) | `pr` | System | Who uses the microphone, camera or screen; stop screen sharing | 3×2 | rectangular, round |
+| [`wifi`](devices.md#wifi) | `wf` | Devices | Networks, connect, radio on/off | 3×4 | rectangular, round |
+| [`bluetooth`](devices.md#bluetooth) | `bt` | Devices | Devices, connect, adapter on/off | 3×3 | rectangular, round |
+| [`removable-drives`](devices.md#removable-drives) | `rd` | Devices | USB drives and SD cards: mount, open, eject | 3×2 | rectangular |
+| [`phone`](devices.md#phone) | `ph` | Devices | KDE Connect: battery, ring to find it, send files | 3×2 | rectangular, round |
+| [`volume`](controls.md#volume) | `vo` | Controls | Speaker and microphone; outputs and apps when bigger | 3×3 | rectangular, round |
+| [`brightness`](controls.md#brightness) | `br` | Controls | Screen backlight | 3×1 | rectangular, round |
+| [`tray`](controls.md#tray) | `tr` | Controls | Status icons and their menus | 4×1 | rectangular |
+| [`session`](controls.md#session) | `se` | Controls | Lock, suspend, log out, power off | 4×1 | rectangular |
+| [`keyboard-layout`](controls.md#keyboard-layout) | `kb` | Controls | Current layout; click to switch, bigger shows all | 2×1 | rectangular, round |
+| [`color-picker`](controls.md#color-picker) | `cp` | Controls | Pick a pixel anywhere; hex copied, recent colors | 3×2 | rectangular, round |
+| [`night-light`](controls.md#night-light) | `nl` | Controls | Warmer screen colors for the evening | 3×1 | rectangular, round |
 <!-- ANCHOR_END: index -->
 
 <!-- ANCHOR: clock -->
@@ -46,6 +46,7 @@
 | Name in `config.kdl` | `clock` |
 |---|---|
 | Title | Clock |
+| Label (`f`) | `cl` |
 | Shows | Digital, or analog when round |
 | Group | Time |
 | Size in cells | 4×2 by default, 2×1 at least, 6×3 at most |
@@ -67,6 +68,7 @@
 | Name in `config.kdl` | `calendar` |
 |---|---|
 | Title | Calendar |
+| Label (`f`) | `ca` |
 | Shows | Month view |
 | Group | Time |
 | Size in cells | 4×4 by default, 3×3 at least, 6×6 at most |
@@ -86,6 +88,7 @@
 | Name in `config.kdl` | `system-monitor` |
 |---|---|
 | Title | System monitor |
+| Label (`f`) | `sm` |
 | Shows | CPU, memory, network, temperature |
 | Group | System |
 | Size in cells | 4×3 by default, 2×2 at least, 6×5 at most |
@@ -105,6 +108,7 @@
 | Name in `config.kdl` | `windows` |
 |---|---|
 | Title | Windows |
+| Label (`f`) | `wn` |
 | Shows | Open windows by workspace; click to focus |
 | Group | Activity |
 | Size in cells | 5×5 by default, 3×2 at least, 8×8 at most |
@@ -120,6 +124,7 @@
 | Name in `config.kdl` | `claude-sessions` |
 |---|---|
 | Title | Claude sessions |
+| Label (`f`) | `cs` |
 | Shows | Running Claude Code sessions; click to focus |
 | Group | Activity |
 | Size in cells | 4×3 by default, 3×2 at least, 6×5 at most |
@@ -135,6 +140,7 @@
 | Name in `config.kdl` | `wifi` |
 |---|---|
 | Title | Wi-Fi |
+| Label (`f`) | `wf` |
 | Shows | Networks, connect, radio on/off |
 | Group | Devices |
 | Size in cells | 3×4 by default, 2×2 at least, 4×6 at most |
@@ -150,6 +156,7 @@
 | Name in `config.kdl` | `bluetooth` |
 |---|---|
 | Title | Bluetooth |
+| Label (`f`) | `bt` |
 | Shows | Devices, connect, adapter on/off |
 | Group | Devices |
 | Size in cells | 3×3 by default, 2×3 at least, 4×5 at most |
@@ -165,6 +172,7 @@
 | Name in `config.kdl` | `battery` |
 |---|---|
 | Title | Battery & power |
+| Label (`f`) | `ba` |
 | Shows | Charge, power profile; device batteries and sleep blockers when bigger |
 | Group | System |
 | Size in cells | 3×2 by default, 2×1 at least, 4×3 at most |
@@ -180,6 +188,7 @@
 | Name in `config.kdl` | `volume` |
 |---|---|
 | Title | Volume |
+| Label (`f`) | `vo` |
 | Shows | Speaker and microphone; outputs and apps when bigger |
 | Group | Controls |
 | Size in cells | 3×3 by default, 2×1 at least, 4×4 at most |
@@ -195,6 +204,7 @@
 | Name in `config.kdl` | `brightness` |
 |---|---|
 | Title | Brightness |
+| Label (`f`) | `br` |
 | Shows | Screen backlight |
 | Group | Controls |
 | Size in cells | 3×1 by default, 2×1 at least, 4×2 at most |
@@ -210,6 +220,7 @@
 | Name in `config.kdl` | `notifications` |
 |---|---|
 | Title | Notifications |
+| Label (`f`) | `no` |
 | Shows | Notification history |
 | Group | Activity |
 | Size in cells | 4×5 by default, 3×2 at least, 6×10 at most |
@@ -225,6 +236,7 @@
 | Name in `config.kdl` | `tray` |
 |---|---|
 | Title | Tray |
+| Label (`f`) | `tr` |
 | Shows | Status icons and their menus |
 | Group | Controls |
 | Size in cells | 4×1 by default, 1×1 at least, 8×2 at most |
@@ -240,6 +252,7 @@
 | Name in `config.kdl` | `media` |
 |---|---|
 | Title | Media player |
+| Label (`f`) | `me` |
 | Shows | Now playing (MPRIS) |
 | Group | Media |
 | Size in cells | 5×2 by default, 3×1 at least, 6×3 at most |
@@ -255,6 +268,7 @@
 | Name in `config.kdl` | `session` |
 |---|---|
 | Title | Session |
+| Label (`f`) | `se` |
 | Shows | Lock, suspend, log out, power off |
 | Group | Controls |
 | Size in cells | 4×1 by default, 3×1 at least, 6×2 at most |
@@ -278,6 +292,7 @@
 | Name in `config.kdl` | `clipboard` |
 |---|---|
 | Title | Clipboard history |
+| Label (`f`) | `cb` |
 | Shows | Records what you copy while it's on the dashboard, in memory only |
 | Group | Activity |
 | Size in cells | 4×4 by default, 3×2 at least, 6×8 at most |
@@ -293,6 +308,7 @@
 | Name in `config.kdl` | `weather` |
 |---|---|
 | Title | Weather |
+| Label (`f`) | `we` |
 | Shows | Now and the next days (Open-Meteo) |
 | Group | Time |
 | Size in cells | 4×2 by default, 2×1 at least, 6×4 at most |
@@ -312,6 +328,7 @@
 | Name in `config.kdl` | `memory` |
 |---|---|
 | Title | Memory |
+| Label (`f`) | `mm` |
 | Shows | RAM and swap, history, biggest apps |
 | Group | System |
 | Size in cells | 4×3 by default, 2×2 at least, 5×4 at most |
@@ -331,6 +348,7 @@
 | Name in `config.kdl` | `disks` |
 |---|---|
 | Title | Disks |
+| Label (`f`) | `di` |
 | Shows | Space per filesystem, read and write |
 | Group | System |
 | Size in cells | 4×2 by default, 3×1 at least, 6×3 at most |
@@ -349,6 +367,7 @@
 | Name in `config.kdl` | `network` |
 |---|---|
 | Title | Network |
+| Label (`f`) | `ne` |
 | Shows | Download and upload, history |
 | Group | System |
 | Size in cells | 4×2 by default, 2×1 at least, 5×3 at most |
@@ -367,6 +386,7 @@
 | Name in `config.kdl` | `gpu` |
 |---|---|
 | Title | GPU |
+| Label (`f`) | `gp` |
 | Shows | GPU load, video memory, temperature |
 | Group | System |
 | Size in cells | 4×2 by default, 2×1 at least, 5×3 at most |
@@ -385,6 +405,7 @@
 | Name in `config.kdl` | `claude-usage` |
 |---|---|
 | Title | Claude usage |
+| Label (`f`) | `cu` |
 | Shows | Plan, 5-hour window, tokens today |
 | Group | Activity |
 | Size in cells | 4×3 by default, 3×2 at least, 5×4 at most |
@@ -400,6 +421,7 @@
 | Name in `config.kdl` | `mascot` |
 |---|---|
 | Title | Mascot |
+| Label (`f`) | `ma` |
 | Shows | Schraubi, Zolli or Verschnitti; says what you tell it |
 | Group | Activity |
 | Size in cells | 4×2 by default, 3×2 at least, 5×4 at most |
@@ -422,6 +444,7 @@
 | Name in `config.kdl` | `keyboard-layout` |
 |---|---|
 | Title | Keyboard layout |
+| Label (`f`) | `kb` |
 | Shows | Current layout; click to switch, bigger shows all |
 | Group | Controls |
 | Size in cells | 2×1 by default, 1×1 at least, 3×1 at most |
@@ -437,6 +460,7 @@
 | Name in `config.kdl` | `color-picker` |
 |---|---|
 | Title | Color picker |
+| Label (`f`) | `cp` |
 | Shows | Pick a pixel anywhere; hex copied, recent colors |
 | Group | Controls |
 | Size in cells | 3×2 by default, 2×1 at least, 4×3 at most |
@@ -452,6 +476,7 @@
 | Name in `config.kdl` | `timer` |
 |---|---|
 | Title | Timer |
+| Label (`f`) | `ti` |
 | Shows | Countdown with a ring; scroll to set, presets when bigger |
 | Group | Time |
 | Size in cells | 3×2 by default, 2×1 at least, 4×3 at most |
@@ -467,6 +492,7 @@
 | Name in `config.kdl` | `stopwatch` |
 |---|---|
 | Title | Stopwatch |
+| Label (`f`) | `sw` |
 | Shows | Laps; a seconds dial when round, the lap list when taller |
 | Group | Time |
 | Size in cells | 3×3 by default, 2×1 at least, 4×4 at most |
@@ -482,6 +508,7 @@
 | Name in `config.kdl` | `notes` |
 |---|---|
 | Title | Sticky note |
+| Label (`f`) | `nt` |
 | Shows | A note that keeps what you type; name it to have several |
 | Group | Activity |
 | Size in cells | 3×3 by default, 2×1 at least, 6×6 at most |
@@ -500,6 +527,7 @@
 | Name in `config.kdl` | `privacy` |
 |---|---|
 | Title | Privacy |
+| Label (`f`) | `pr` |
 | Shows | Who uses the microphone, camera or screen; stop screen sharing |
 | Group | System |
 | Size in cells | 3×2 by default, 2×1 at least, 4×3 at most |
@@ -515,6 +543,7 @@
 | Name in `config.kdl` | `night-light` |
 |---|---|
 | Title | Night light |
+| Label (`f`) | `nl` |
 | Shows | Warmer screen colors for the evening |
 | Group | Controls |
 | Size in cells | 3×1 by default, 2×1 at least, 4×2 at most |
@@ -530,6 +559,7 @@
 | Name in `config.kdl` | `removable-drives` |
 |---|---|
 | Title | Removable drives |
+| Label (`f`) | `rd` |
 | Shows | USB drives and SD cards: mount, open, eject |
 | Group | Devices |
 | Size in cells | 3×2 by default, 2×1 at least, 4×4 at most |
@@ -545,6 +575,7 @@
 | Name in `config.kdl` | `phone` |
 |---|---|
 | Title | Phone |
+| Label (`f`) | `ph` |
 | Shows | KDE Connect: battery, ring to find it, send files |
 | Group | Devices |
 | Size in cells | 3×2 by default, 2×1 at least, 4×4 at most |
@@ -560,6 +591,7 @@
 | Name in `config.kdl` | `sleep-timer` |
 |---|---|
 | Title | Sleep timer |
+| Label (`f`) | `sl` |
 | Shows | Count down to suspend, hibernate or power off (like sleepy) |
 | Group | Time |
 | Size in cells | 4×3 by default, 3×2 at least, 5×4 at most |
@@ -581,6 +613,7 @@
 | Name in `config.kdl` | `pomodoro` |
 |---|---|
 | Title | Pomodoro |
+| Label (`f`) | `po` |
 | Shows | Focus sessions and breaks; a long break every few sessions |
 | Group | Time |
 | Size in cells | 3×2 by default, 2×1 at least, 4×3 at most |
@@ -603,6 +636,7 @@
 | Name in `config.kdl` | `about` |
 |---|---|
 | Title | About |
+| Label (`f`) | `ab` |
 | Shows | Which version this is, its license, and what it is made with |
 | Group | Activity |
 | Size in cells | 2×2 by default, 2×2 at least, 4×4 at most |
@@ -618,6 +652,7 @@
 | Name in `config.kdl` | `niri-dash-info` |
 |---|---|
 | Title | niri-dash info |
+| Label (`f`) | `ni` |
 | Shows | Version, source, commit and build: what this niri-dash is made of |
 | Group | Activity |
 | Size in cells | 4×4 by default, 3×3 at least, 6×6 at most |

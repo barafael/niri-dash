@@ -41,23 +41,21 @@ rearrange it. So the way to a widget is by name: `f` puts a label on every widge
 the label. Position only says where `h` `j` `k` `l` start: from the bare dashboard they go into
 the widget you were in last, or the top-left one, so something always takes the keys.
 
-A label is the start of the widget's name, as short as the other widgets on the dashboard allow:
-`v` is volume, and `ca` is the calendar. Which letters are enough depends on what else is there: a
-calendar next to a clock and a clipboard still gets `ca`, while those two become `clo` and `cli`.
-If one widget's whole name starts another's, a number sets it apart. Two-word names go by the first
-word's initial: `cs` for claude-sessions, `sm` for system-monitor.
+Each kind of widget has a label of its own: two letters that stand for it, `vo` for the volume,
+`ca` for the calendar, `cs` for claude-sessions ([all of them](../reference/widgets.generated.md)).
+Two widgets of one kind add a number in the order they were added: `cl1`, `cl2`.
 
 Three properties follow from that rule:
 
-- A label doesn't depend on where the widget is, so you can learn it once and move widgets around.
-- Labels get longer only when you add widgets with similar names, and then only for those.
-- No label is the start of another, so a label never needs a confirming key: the last letter
-  that makes it unique goes into the widget.
+- A label doesn't depend on where the widget is or on what else is on the dashboard, so you can
+  learn it once and move widgets around, or add others.
+- Every label is two letters, a number aside, so no widget takes more typing than another.
+- No label is the start of another, so a label never needs a confirming key: the last letter goes
+  into the widget.
 
-The labels come from the widget's name in `config.kdl`, not its title. That is the reason for the
-two-word rule: the name is `claude-sessions`, and the key is `cs`. A widget can also be given a label of its
-own with `hint="…"` in `config.kdl` ([Config](../reference/config.md)); the others then keep clear
-of it.
+A widget can also be given a label of its own with `hint="…"` in `config.kdl`
+([Config](../reference/config.md)), as long as it doesn't clash with a kind's label or with another
+widget's.
 
 ## Edit mode: two panes
 

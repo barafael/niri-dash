@@ -17,7 +17,7 @@ nothing. A widget blown up with `e`, and a standalone app, show the tips under t
 
 | Key | Does |
 |---|---|
-| `f` | Labels every widget with the start of its name, as much as it takes to tell it from the others: `v` volume, `ca` calendar, `cl` clock, `n` notifications, `cs` claude-sessions. Two-word names go by the first word's initial. |
+| `f` | Labels every widget with two letters of its kind's, the same wherever it is: `vo` volume, `ca` calendar, `cl` clock, `no` notifications, `cs` claude-sessions ([all of them](widgets.generated.md)). Two widgets of one kind are numbered: `cl1`, `cl2`. |
 | *a label* | Goes into that widget. |
 | Backspace | Takes back the last letter you typed of a label. |
 | `h` `j` `k` `l`, the arrows, Tab | With no widget entered: go into the one entered last, or else the top-left one. |

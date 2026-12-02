@@ -1,146 +1,46 @@
 //! Keyboard navigation between widgets: the hint labels `f` shows on each tile, and which tile
 //! Ctrl+h/j/k/l moves to.
 //!
-//! A label is the start of the widget's name, as short as the other widgets allow, so a widget
-//! is reached by typing its name until it is the only one left: `v` for the volume, `ca` for the
-//! calendar next to a clock (`clo`) and a clipboard (`cli`). Names of two words go by the first
-//! one's initial: `cs` for claude-sessions, `sm` for system-monitor, `nl` for night-light.
+//! Each kind of widget has a label of its own, two letters ([`crate::layout::KindInfo::hint`]):
+//! `vo` for the volume, `cl` for the clock, `cs` for claude-sessions. As all of them are two
+//! letters and no two are the same, none is the start of another, and a widget keeps its label
+//! wherever it goes and whatever else is on the dashboard. Several widgets of one kind add a
+//! number (`cl1`, `cl2`). A widget can also have one given in config.kdl (`hint="x"`), which
+//! the file's checks keep clear of the others (`crate::layout`).
 
 use crate::layout::{Kind, Rect};
+use strum::IntoEnumIterator;
 
 /// `f` shows the hints and, before anything is typed, hides them again (app.slint), so no
 /// label may start with it.
 #[cfg(test)]
 const TRIGGER: char = 'f';
 
-/// What a widget's label is the start of: its config name with the first word of a two-word
-/// name cut down to its initial ("claude-sessions" → "csessions"), letters only.
-fn name_key(kind: Kind) -> String {
-    let words: Vec<&str> = kind.name().split('-').filter(|w| !w.is_empty()).collect();
-    let mut key = String::new();
-    for (i, w) in words.iter().enumerate() {
-        if i + 1 < words.len() {
-            key.extend(w.chars().next());
-        } else {
-            key.push_str(w);
-        }
-    }
-    key.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
-}
-
-/// The shortest start of `key` that no other of `keys` starts with, or None if `key` is itself
-/// the start of another one.
-fn unique_prefix(key: &str, keys: &[&str]) -> Option<String> {
-    let others: Vec<&str> = keys.iter().copied().filter(|k| *k != key).collect();
-    (1..=key.len())
-        .map(|n| &key[..n])
-        .find(|p| !others.iter().any(|o| o.starts_with(p)))
-        .map(String::from)
-}
-
-/// Whether typing one label could stop at the other: one is the start of the other.
-fn clash(a: &str, b: &str) -> bool {
-    a.starts_with(b) || b.starts_with(a)
-}
-
 /// A label for each of `widgets` (same order): its own, if it has one (`hint="…"` in
-/// config.kdl, already checked there), or else the start of its name (see the module doc), so
-/// moving a widget around doesn't change it. Widgets of the same kind add a number in id order
-/// (`clo1`, `clo2`); no label is the start of another.
+/// config.kdl, already checked there), or else its kind's. Widgets of one kind without labels
+/// of their own are numbered in id order, the numbers all one width so `1` isn't the start of
+/// `10` (`no01` to `no12`).
 pub fn assign_hints(widgets: &[(u32, Kind, Option<&str>)]) -> Vec<String> {
-    let mut labels = vec![String::new(); widgets.len()];
-    // Their own first, in id order; one that clashes with an earlier one goes by its name.
-    let mut by_id: Vec<usize> = (0..widgets.len()).collect();
-    by_id.sort_by_key(|&i| widgets[i].0);
-    for &i in &by_id {
-        if let Some(h) = widgets[i].2
-            && !h.is_empty()
-            && !labels.iter().any(|l| !l.is_empty() && clash(l, h))
-        {
-            labels[i] = h.to_string();
-        }
-    }
-    let own: Vec<String> = labels.iter().filter(|l| !l.is_empty()).cloned().collect();
-    let rest: Vec<usize> = (0..widgets.len())
-        .filter(|&i| labels[i].is_empty())
+    let mut labels: Vec<String> = widgets
+        .iter()
+        .map(|&(_, _, own)| own.unwrap_or_default().to_string())
         .collect();
-    let keys: Vec<String> = widgets.iter().map(|&(_, k, _)| name_key(k)).collect();
-    let mut distinct: Vec<&str> = rest.iter().map(|&i| keys[i].as_str()).collect();
-    distinct.sort_unstable();
-    distinct.dedup();
-    let mut groups: Vec<Vec<usize>> = Vec::new();
-    for key in &distinct {
-        let mut group: Vec<usize> = rest.iter().copied().filter(|&i| keys[i] == *key).collect();
-        group.sort_by_key(|&i| widgets[i].0);
-        let (stem, numbered) = match unique_prefix(key, &distinct) {
-            Some(p) => (p, group.len() > 1),
-            // Its whole name starts another one's: a digit sets it apart (the other label goes
-            // on with a letter).
-            None => (key.to_string(), true),
-        };
-        for (i, label) in numbered_labels(&stem, group.len(), numbered)
-            .into_iter()
-            .enumerate()
-        {
-            labels[group[i]] = label;
-        }
-        groups.push(group);
-    }
-    // A name that starts with a label of the file's own (`hint="c"` beside a clock) can't use
-    // its start: it goes by a later part of its name.
-    for group in groups {
-        if !group
-            .iter()
-            .any(|&i| own.iter().any(|o| clash(o, &labels[i])))
-        {
-            continue;
-        }
-        let others: Vec<String> = (0..widgets.len())
-            .filter(|i| !group.contains(i))
-            .map(|i| labels[i].clone())
+    for kind in Kind::iter() {
+        let mut of_kind: Vec<usize> = (0..widgets.len())
+            .filter(|&i| widgets[i].1 == kind && labels[i].is_empty())
             .collect();
-        let key = &keys[group[0]];
-        let fits = |c: &Vec<String>| c.iter().all(|c| others.iter().all(|o| !clash(o, c)));
-        let numbered = group.len() > 1;
-        let found = (0..key.len())
-            .map(|drop| &key[drop..])
-            .filter(|k| !k.starts_with(['f', 'q']))
-            .flat_map(|k| (1..=k.len()).map(move |n| &k[..n]))
-            .map(|stem| numbered_labels(stem, group.len(), numbered))
-            .find(fits)
-            // Nothing in its name will do: two letters that are free.
-            .or_else(|| {
-                ('a'..='z')
-                    .filter(|c| !matches!(c, 'f' | 'q'))
-                    .flat_map(|a| ('a'..='z').map(move |b| format!("{a}{b}")))
-                    .map(|stem| numbered_labels(&stem, group.len(), numbered))
-                    .find(fits)
-            });
-        if let Some(found) = found {
-            for (i, label) in found.into_iter().enumerate() {
-                labels[group[i]] = label;
-            }
+        of_kind.sort_by_key(|&i| widgets[i].0);
+        let stem = kind.info().hint;
+        let width = of_kind.len().to_string().len();
+        for (n, &i) in of_kind.iter().enumerate() {
+            labels[i] = if of_kind.len() == 1 {
+                stem.to_string()
+            } else {
+                format!("{stem}{:0width$}", n + 1)
+            };
         }
     }
     labels
-}
-
-/// `count` labels from `stem`: numbered (`clo1`, `clo2`, all of one width so `1` isn't the start
-/// of `10`) or, for one alone, the stem itself.
-fn numbered_labels(stem: &str, count: usize, numbered: bool) -> Vec<String> {
-    let width = count.to_string().len();
-    (1..=count)
-        .map(|n| {
-            if numbered {
-                format!("{stem}{n:0width$}")
-            } else {
-                stem.to_string()
-            }
-        })
-        .collect()
 }
 
 /// The widget whose label is `typed`: `Ok(Some(i))` for a full match, `Ok(None)` while `typed` is
@@ -422,7 +322,6 @@ pub fn pack(tips: &[Tip], width: f32) -> Vec<Vec<Tip>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use strum::IntoEnumIterator;
 
     fn tip(key: &str, does: &str) -> Tip {
         Tip {
@@ -535,79 +434,37 @@ mod tests {
     }
 
     #[test]
-    fn a_label_of_its_own() {
-        use Kind::*;
-        let l = assign_hints(&[(1, Wifi, Some("w")), (2, Weather, None), (3, Clock, None)]);
-        assert_eq!(l, ["w", "e", "c"], "the weather can't start with w now");
-        assert_sound(&l);
-        // c is taken: the clock and the calendar go by later parts of their names.
-        let l = assign_hints(&[(1, Clock, None), (2, Calendar, None), (3, Wifi, Some("c"))]);
-        assert_eq!(l[2], "c");
-        assert_sound(&l);
-        // Two clocks, and c taken: numbered as before, from another stem.
-        let l = assign_hints(&[(1, Clock, None), (2, Clock, None), (3, Wifi, Some("c"))]);
-        assert_sound(&l);
-        assert!(l[0].ends_with('1') && l[1].ends_with('2'), "{l:?}");
-        // Of two that clash, the one with the lower id keeps its own.
-        let l = assign_hints(&[(2, Clock, Some("ab")), (1, Wifi, Some("a"))]);
-        assert_eq!(l[1], "a");
-        assert_eq!(l[0], "c");
-        assert_sound(&l);
+    fn every_kind_has_two_letters_of_its_own() {
+        let hints: Vec<String> = Kind::iter().map(|k| k.info().hint.to_string()).collect();
+        for h in &hints {
+            assert!(
+                h.len() == 2 && h.chars().all(|c| c.is_ascii_lowercase()),
+                "{h:?}"
+            );
+            assert!(crate::layout::hint_ok(h), "{h:?}");
+        }
+        assert_sound(&hints);
     }
 
     #[test]
-    fn labels_are_name_starts() {
+    fn a_label_of_its_own() {
+        use Kind::*;
+        let l = assign_hints(&[(1, Wifi, Some("x")), (2, Weather, None), (3, Clock, None)]);
+        assert_eq!(l, ["x", "we", "cl"]);
+        assert_sound(&l);
+        // A clock with a label of its own doesn't count for the others' numbers.
+        let l = assign_hints(&[(1, Clock, Some("x")), (2, Clock, None), (3, Clock, None)]);
+        assert_eq!(l, ["x", "cl1", "cl2"]);
+    }
+
+    #[test]
+    fn labels_are_the_kinds() {
         let l = assign_hints(&auto(&[
             (1, Kind::Wifi),
             (2, Kind::Clock),
             (3, Kind::Bluetooth),
         ]));
-        assert_eq!(l, ["w", "c", "b"]);
-    }
-
-    #[test]
-    fn the_default_dashboard() {
-        use Kind::*;
-        let kinds = [
-            Clock,
-            Weather,
-            Calendar,
-            Session,
-            Windows,
-            ClaudeSessions,
-            Media,
-            Tray,
-            Notifications,
-            Clipboard,
-            Volume,
-            Brightness,
-            Wifi,
-            Bluetooth,
-            Battery,
-            SystemMonitor,
-        ];
-        let all: Vec<(u32, Kind)> = kinds
-            .iter()
-            .enumerate()
-            .map(|(i, &k)| (i as u32, k))
-            .collect();
-        let l = assign_hints(&auto(&all));
-        assert_eq!(
-            l,
-            [
-                "clo", "we", "ca", "se", "win", "cs", "m", "t", "n", "cli", "v", "br", "wif", "bl",
-                "ba", "sm"
-            ]
-        );
-    }
-
-    #[test]
-    fn two_word_names_go_by_initial() {
-        assert_eq!(name_key(Kind::ClaudeSessions), "csessions");
-        assert_eq!(name_key(Kind::NightLight), "nlight");
-        assert_eq!(name_key(Kind::Wifi), "wifi");
-        let l = assign_hints(&auto(&[(1, Kind::ClaudeSessions), (2, Kind::ClaudeUsage)]));
-        assert_eq!(l, ["cs", "cu"]);
+        assert_eq!(l, ["wf", "cl", "bt"]);
     }
 
     #[test]
@@ -618,65 +475,22 @@ mod tests {
             (9, Kind::Calendar),
         ]));
         assert_eq!(l, ["cl2", "cl1", "ca"]);
-        let l = assign_hints(&auto(&[
-            (7, Kind::Clock),
-            (3, Kind::Clock),
-            (5, Kind::Timer),
-        ]));
-        assert_eq!(l, ["c2", "c1", "t"]);
     }
 
     #[test]
     fn numbers_keep_one_width() {
         let all: Vec<(u32, Kind)> = (0..12).map(|i| (i, Kind::Notes)).collect();
         let l = assign_hints(&auto(&all));
-        assert_eq!(l[0], "n01");
-        assert_eq!(l[11], "n12");
+        assert_eq!(l[0], "nt01");
+        assert_eq!(l[11], "nt12");
         assert_sound(&l);
-    }
-
-    #[test]
-    fn a_name_inside_another() {
-        // Made-up names: one is the whole start of the other.
-        let keys = ["note", "notes"];
-        assert_eq!(unique_prefix("note", &keys), None);
-        assert_eq!(unique_prefix("notes", &keys).as_deref(), Some("notes"));
-    }
-
-    #[test]
-    fn labels_dont_depend_on_order() {
-        let a = assign_hints(&auto(&[
-            (1, Kind::Clock),
-            (2, Kind::Calendar),
-            (3, Kind::Clock),
-        ]));
-        let b = assign_hints(&auto(&[
-            (3, Kind::Clock),
-            (1, Kind::Clock),
-            (2, Kind::Calendar),
-        ]));
-        assert_eq!(
-            (a[0].as_str(), a[1].as_str(), a[2].as_str()),
-            (b[1].as_str(), b[2].as_str(), b[0].as_str())
-        );
-    }
-
-    #[test]
-    fn every_kind_at_once() {
-        let all: Vec<(u32, Kind)> = Kind::iter()
-            .enumerate()
-            .map(|(i, k)| (i as u32, k))
-            .collect();
-        let l = assign_hints(&auto(&all));
-        assert_sound(&l);
-        // Short enough to type: a few letters at most.
-        assert!(l.iter().all(|s| s.len() <= 4), "{l:?}");
     }
 
     #[test]
     fn many_of_every_kind() {
-        let all: Vec<(u32, Kind)> = (0..80)
-            .map(|i| (i, Kind::iter().nth(i as usize % 31).unwrap()))
+        let kinds: Vec<Kind> = Kind::iter().collect();
+        let all: Vec<(u32, Kind)> = (0..120)
+            .map(|i| (i, kinds[i as usize % kinds.len()]))
             .collect();
         assert_sound(&assign_hints(&auto(&all)));
     }

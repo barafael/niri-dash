@@ -68,6 +68,7 @@ impl Kind {
         match self {
             Kind::Clock => &KindInfo {
                 title: "Clock",
+                hint: "cl",
                 description: "Digital, or analog when round",
                 default_size: (4, 2),
                 min_size: (2, 1),
@@ -80,6 +81,7 @@ impl Kind {
             },
             Kind::Calendar => &KindInfo {
                 title: "Calendar",
+                hint: "ca",
                 description: "Month view",
                 default_size: (4, 4),
                 min_size: (3, 3),
@@ -92,6 +94,7 @@ impl Kind {
             },
             Kind::SystemMonitor => &KindInfo {
                 title: "System monitor",
+                hint: "sm",
                 description: "CPU, memory, network, temperature",
                 default_size: (4, 3),
                 min_size: (2, 2),
@@ -104,6 +107,7 @@ impl Kind {
             },
             Kind::Windows => &KindInfo {
                 title: "Windows",
+                hint: "wn",
                 description: "Open windows by workspace; click to focus",
                 default_size: (5, 5),
                 min_size: (3, 2),
@@ -116,6 +120,7 @@ impl Kind {
             },
             Kind::ClaudeSessions => &KindInfo {
                 title: "Claude sessions",
+                hint: "cs",
                 description: "Running Claude Code sessions; click to focus",
                 default_size: (4, 3),
                 min_size: (3, 2),
@@ -128,6 +133,7 @@ impl Kind {
             },
             Kind::Wifi => &KindInfo {
                 title: "Wi-Fi",
+                hint: "wf",
                 description: "Networks, connect, radio on/off",
                 default_size: (3, 4),
                 min_size: (2, 2),
@@ -140,6 +146,7 @@ impl Kind {
             },
             Kind::Bluetooth => &KindInfo {
                 title: "Bluetooth",
+                hint: "bt",
                 description: "Devices, connect, adapter on/off",
                 default_size: (3, 3),
                 min_size: (2, 3),
@@ -152,6 +159,7 @@ impl Kind {
             },
             Kind::Battery => &KindInfo {
                 title: "Battery & power",
+                hint: "ba",
                 description: "Charge, power profile; device batteries and sleep blockers when bigger",
                 default_size: (3, 2),
                 min_size: (2, 1),
@@ -164,6 +172,7 @@ impl Kind {
             },
             Kind::Volume => &KindInfo {
                 title: "Volume",
+                hint: "vo",
                 description: "Speaker and microphone; outputs and apps when bigger",
                 default_size: (3, 3),
                 min_size: (2, 1),
@@ -176,6 +185,7 @@ impl Kind {
             },
             Kind::Brightness => &KindInfo {
                 title: "Brightness",
+                hint: "br",
                 description: "Screen backlight",
                 default_size: (3, 1),
                 min_size: (2, 1),
@@ -188,6 +198,7 @@ impl Kind {
             },
             Kind::Notifications => &KindInfo {
                 title: "Notifications",
+                hint: "no",
                 description: "Notification history",
                 default_size: (4, 5),
                 min_size: (3, 2),
@@ -200,6 +211,7 @@ impl Kind {
             },
             Kind::Tray => &KindInfo {
                 title: "Tray",
+                hint: "tr",
                 description: "Status icons and their menus",
                 default_size: (4, 1),
                 min_size: (1, 1),
@@ -212,6 +224,7 @@ impl Kind {
             },
             Kind::Media => &KindInfo {
                 title: "Media player",
+                hint: "me",
                 description: "Now playing (MPRIS)",
                 default_size: (5, 2),
                 min_size: (3, 1),
@@ -224,6 +237,7 @@ impl Kind {
             },
             Kind::Session => &KindInfo {
                 title: "Session",
+                hint: "se",
                 description: "Lock, suspend, log out, power off",
                 default_size: (4, 1),
                 min_size: (3, 1),
@@ -236,6 +250,7 @@ impl Kind {
             },
             Kind::Clipboard => &KindInfo {
                 title: "Clipboard history",
+                hint: "cb",
                 description: "Records what you copy while it's on the dashboard, in memory only",
                 default_size: (4, 4),
                 min_size: (3, 2),
@@ -248,6 +263,7 @@ impl Kind {
             },
             Kind::Weather => &KindInfo {
                 title: "Weather",
+                hint: "we",
                 description: "Now and the next days (Open-Meteo)",
                 default_size: (4, 2),
                 min_size: (2, 1),
@@ -260,6 +276,7 @@ impl Kind {
             },
             Kind::Memory => &KindInfo {
                 title: "Memory",
+                hint: "mm",
                 description: "RAM and swap, history, biggest apps",
                 default_size: (4, 3),
                 min_size: (2, 2),
@@ -272,6 +289,7 @@ impl Kind {
             },
             Kind::Disks => &KindInfo {
                 title: "Disks",
+                hint: "di",
                 description: "Space per filesystem, read and write",
                 default_size: (4, 2),
                 min_size: (3, 1),
@@ -284,6 +302,7 @@ impl Kind {
             },
             Kind::Network => &KindInfo {
                 title: "Network",
+                hint: "ne",
                 description: "Download and upload, history",
                 default_size: (4, 2),
                 min_size: (2, 1),
@@ -296,6 +315,7 @@ impl Kind {
             },
             Kind::Gpu => &KindInfo {
                 title: "GPU",
+                hint: "gp",
                 description: "GPU load, video memory, temperature",
                 default_size: (4, 2),
                 min_size: (2, 1),
@@ -308,6 +328,7 @@ impl Kind {
             },
             Kind::ClaudeUsage => &KindInfo {
                 title: "Claude usage",
+                hint: "cu",
                 description: "Plan, 5-hour window, tokens today",
                 default_size: (4, 3),
                 min_size: (3, 2),
@@ -320,6 +341,7 @@ impl Kind {
             },
             Kind::Mascot => &KindInfo {
                 title: "Mascot",
+                hint: "ma",
                 description: "Schraubi, Zolli or Verschnitti; says what you tell it",
                 default_size: (4, 2),
                 min_size: (3, 2),
@@ -332,6 +354,7 @@ impl Kind {
             },
             Kind::KeyboardLayout => &KindInfo {
                 title: "Keyboard layout",
+                hint: "kb",
                 description: "Current layout; click to switch, bigger shows all",
                 default_size: (2, 1),
                 min_size: (1, 1),
@@ -344,6 +367,7 @@ impl Kind {
             },
             Kind::ColorPicker => &KindInfo {
                 title: "Color picker",
+                hint: "cp",
                 description: "Pick a pixel anywhere; hex copied, recent colors",
                 default_size: (3, 2),
                 min_size: (2, 1),
@@ -356,6 +380,7 @@ impl Kind {
             },
             Kind::Timer => &KindInfo {
                 title: "Timer",
+                hint: "ti",
                 description: "Countdown with a ring; scroll to set, presets when bigger",
                 default_size: (3, 2),
                 min_size: (2, 1),
@@ -368,6 +393,7 @@ impl Kind {
             },
             Kind::Stopwatch => &KindInfo {
                 title: "Stopwatch",
+                hint: "sw",
                 description: "Laps; a seconds dial when round, the lap list when taller",
                 default_size: (3, 3),
                 min_size: (2, 1),
@@ -380,6 +406,7 @@ impl Kind {
             },
             Kind::Notes => &KindInfo {
                 title: "Sticky note",
+                hint: "nt",
                 description: "A note that keeps what you type; name it to have several",
                 default_size: (3, 3),
                 min_size: (2, 1),
@@ -392,6 +419,7 @@ impl Kind {
             },
             Kind::Privacy => &KindInfo {
                 title: "Privacy",
+                hint: "pr",
                 description: "Who uses the microphone, camera or screen; stop screen sharing",
                 default_size: (3, 2),
                 min_size: (2, 1),
@@ -404,6 +432,7 @@ impl Kind {
             },
             Kind::NightLight => &KindInfo {
                 title: "Night light",
+                hint: "nl",
                 description: "Warmer screen colors for the evening",
                 default_size: (3, 1),
                 min_size: (2, 1),
@@ -416,6 +445,7 @@ impl Kind {
             },
             Kind::RemovableDrives => &KindInfo {
                 title: "Removable drives",
+                hint: "rd",
                 description: "USB drives and SD cards: mount, open, eject",
                 default_size: (3, 2),
                 min_size: (2, 1),
@@ -428,6 +458,7 @@ impl Kind {
             },
             Kind::Phone => &KindInfo {
                 title: "Phone",
+                hint: "ph",
                 description: "KDE Connect: battery, ring to find it, send files",
                 default_size: (3, 2),
                 min_size: (2, 1),
@@ -440,6 +471,7 @@ impl Kind {
             },
             Kind::SleepTimer => &KindInfo {
                 title: "Sleep timer",
+                hint: "sl",
                 description: "Count down to suspend, hibernate or power off (like sleepy)",
                 default_size: (4, 3),
                 min_size: (3, 2),
@@ -452,6 +484,7 @@ impl Kind {
             },
             Kind::Pomodoro => &KindInfo {
                 title: "Pomodoro",
+                hint: "po",
                 description: "Focus sessions and breaks; a long break every few sessions",
                 default_size: (3, 2),
                 min_size: (2, 1),
@@ -464,6 +497,7 @@ impl Kind {
             },
             Kind::About => &KindInfo {
                 title: "About",
+                hint: "ab",
                 description: "Which version this is, its license, and what it is made with",
                 default_size: (2, 2),
                 min_size: (2, 2),
@@ -476,6 +510,7 @@ impl Kind {
             },
             Kind::NiriDashInfo => &KindInfo {
                 title: "niri-dash info",
+                hint: "ni",
                 description: "Version, source, commit and build: what this niri-dash is made of",
                 default_size: (4, 4),
                 min_size: (3, 3),
@@ -495,6 +530,9 @@ impl Kind {
 pub struct KindInfo {
     /// The name in the widget picker, the settings sidebar and the desktop entry.
     pub title: &'static str,
+    /// The label `f` puts on it ([`crate::nav::assign_hints`]): two letters, its own, so none is
+    /// the start of another.
+    pub hint: &'static str,
     /// The line under the title in the widget picker, and the desktop entry's comment.
     pub description: &'static str,
     /// (w, h) in cells of a new rectangular instance. This is also the size the widget looks best
@@ -601,8 +639,8 @@ pub struct Placed {
     pub pinned: bool,
     /// Settings from the node's children (see `widget_settings`).
     pub settings: crate::widget_settings::Values,
-    /// The label `f` puts on it, if the file chose one (`hint="w"`); else it comes from its
-    /// name ([`crate::nav::assign_hints`]).
+    /// The label `f` puts on it, if the file chose one (`hint="x"`); else it is its kind's
+    /// ([`crate::nav::assign_hints`]).
     pub hint: Option<String>,
     /// Index of the node this widget came from in the file's `layout` block.
     node: Option<usize>,
@@ -660,9 +698,11 @@ pub fn hint_ok(hint: &str) -> bool {
         && !hint.starts_with(['f', 'q'])
 }
 
-/// Drop the `hint`s that can't be used, saying why: not [`hint_ok`], or the start of one before
-/// it in the file (or that one the start of it), since typing it would stop at the shorter.
+/// Drop the `hint`s that can't be used, saying why: not [`hint_ok`], or clashing with a kind's
+/// own label ([`KindInfo::hint`]) or one before it in the file. Two labels clash when one is the
+/// start of the other: typing the longer would stop at the shorter.
 fn check_hints(widgets: &mut [Placed], warnings: &mut Vec<String>) {
+    let clash = |a: &str, b: &str| a.starts_with(b) || b.starts_with(a);
     let mut taken: Vec<String> = Vec::new();
     for w in widgets {
         let Some(hint) = w.hint.take() else { continue };
@@ -671,10 +711,13 @@ fn check_hints(widgets: &mut [Placed], warnings: &mut Vec<String>) {
             warnings.push(format!(
                 "{name}: hint \"{hint}\" must be lower-case letters and digits, not starting with f or q"
             ));
-        } else if let Some(other) = taken
-            .iter()
-            .find(|t| t.starts_with(&hint) || hint.starts_with(t.as_str()))
-        {
+        } else if let Some(kind) = Kind::iter().find(|k| clash(k.info().hint, &hint)) {
+            warnings.push(format!(
+                "{name}: hint \"{hint}\" clashes with \"{}\" ({})",
+                kind.info().hint,
+                kind.name()
+            ));
+        } else if let Some(other) = taken.iter().find(|t| clash(t, &hint)) {
             warnings.push(format!(
                 "{name}: hint \"{hint}\" clashes with \"{other}\" before it"
             ));
@@ -726,8 +769,8 @@ const HEADER: &str = r#"// niri-dash layout.
 // as big as fits the screen. Without a `grid` line there are as many 100 px cells as fit. Every
 // widget sits at a column and row (counting from 0) and spans `width` x `height` cells. Round
 // widgets are square: give them `size=N` and `shape="round"`. `pinned=#true` keeps a widget where
-// it is: nothing pushes it aside, and Arrange lays the others out around it. `hint="w"` gives a
-// widget its own label for `f` (otherwise it is the start of its name). Widgets that don't fit
+// it is: nothing pushes it aside, and Arrange lays the others out around it. `hint="x"` gives a
+// widget its own label for `f` (otherwise it is its kind's two letters). Widgets that don't fit
 // a smaller screen, or overlap one listed earlier, are hidden rather than moved. Changing the grid
 // moves the widgets that no longer fit. Edit mode won't make it too small for them; a grid set too
 // small here removes the ones there is no room for.
@@ -2799,17 +2842,26 @@ mod tests {
 
     #[test]
     fn hints_of_their_own() {
-        let text = "layout {\n    wifi col=0 row=0 width=3 height=3 hint=\"w\"\n    clock col=3 row=0 width=4 height=2 hint=\"Clock\"\n    calendar col=0 row=3 width=4 height=4 hint=\"fc\"\n    weather col=4 row=3 width=4 height=2 hint=\"wx\"\n    battery col=8 row=0 width=3 height=2 hint=\"b2\"\n}\n";
+        let text = "layout {\n    wifi col=0 row=0 width=3 height=3 hint=\"x\"\n    clock col=3 row=0 width=4 height=2 hint=\"Clock\"\n    calendar col=0 row=3 width=4 height=4 hint=\"fc\"\n    weather col=4 row=3 width=4 height=2 hint=\"xy\"\n    battery col=8 row=0 width=3 height=2 hint=\"b2\"\n    memory col=8 row=2 width=3 height=2 hint=\"w\"\n}\n";
         let (mut l, warnings) = Layout::parse(text).unwrap();
         let hint = |l: &Layout, k| l.get(id_of(l, k)).unwrap().hint.clone();
-        assert_eq!(hint(&l, Kind::Wifi).as_deref(), Some("w"));
+        assert_eq!(hint(&l, Kind::Wifi).as_deref(), Some("x"));
         assert_eq!(hint(&l, Kind::Battery).as_deref(), Some("b2"));
         assert_eq!(hint(&l, Kind::Clock), None, "upper case");
         assert_eq!(hint(&l, Kind::Calendar), None, "starts with f");
-        assert_eq!(hint(&l, Kind::Weather), None, "w is taken");
-        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        assert_eq!(hint(&l, Kind::Weather), None, "x is taken");
+        assert_eq!(hint(&l, Kind::Memory), None, "the start of the windows' wn");
+        assert_eq!(warnings.len(), 4, "{warnings:?}");
         assert!(
-            warnings.iter().any(|w| w.contains("clashes with \"w\"")),
+            warnings
+                .iter()
+                .any(|w| w.contains("clashes with \"x\" before it")),
+            "{warnings:?}"
+        );
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w == "memory: hint \"w\" clashes with \"wn\" (windows)"),
             "{warnings:?}"
         );
         // Moving the widget keeps its hint in the file.
@@ -2817,7 +2869,7 @@ mod tests {
         l.get_mut(wifi).unwrap().col = 11;
         assert!(
             l.render()
-                .contains("col=11 row=0 width=3 height=3 hint=\"w\"")
+                .contains("col=11 row=0 width=3 height=3 hint=\"x\"")
         );
     }
 

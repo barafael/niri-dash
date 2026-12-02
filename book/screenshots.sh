@@ -54,10 +54,10 @@ snap style-nord-compact --colorscheme nord --style compact
 snap style-rose-pine-dawn --colorscheme rose-pine-dawn --style default
 
 # The keyboard: `f` labels every widget; a label goes into that widget, and the tips along the
-# bottom list its keys (`f`, `n`: the notifications); `e` expands it, with the tips under it
+# bottom list its keys (`f`, `n`, `o`: the notifications); `e` expands it, with the tips under it
 # (`f`, `c`, `a`, `e`: the calendar).
 snap keys-labels --events "key:f"
-snap keys-widget --events "key:f;key:n;wait:300"
+snap keys-widget --events "key:f;key:n;key:o;wait:300"
 snap keys-expanded --events "key:f;key:c;key:a;key:e;wait:500"
 
 # A widget as an app of its own: the window is the widget, with its keys under it.
