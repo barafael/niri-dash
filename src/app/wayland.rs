@@ -311,17 +311,60 @@ fn serve(
     solo: Option<Kind>,
     initial: Option<Control>,
     (opened, saved): (sys::store::Opened, sys::store::Saved),
-    mut stress: Option<&mut stress::Run>,
+    stress: Option<&mut stress::Run>,
 ) -> Result<()> {
     let (events_tx, events) = super::loop_channel::<Event>("the dashboard's events");
-    let (input_tx, inputs) = super::loop_channel::<Input>("the dashboard's inputs");
-    let conn = Connection::connect_to_env()?;
-    let keep = stress.is_some();
-    let system = if keep {
+    let mut system = if stress.is_some() {
         sys::mock(events_tx, Some(opened))?
     } else {
         start_system(events_tx, solo, true, Some(opened))?
     };
+    let stopped = std::mem::take(&mut system.stopped);
+    // The loop's UI keeps what its callbacks hold for as long as Slint keeps the UI, which may be
+    // until the process ends: the system's sender is only lent to it, and goes with the loop.
+    let commands = std::sync::Arc::new(system.commands);
+    let lent = std::sync::Arc::downgrade(&commands);
+    let system = System {
+        commands: sys::Sink::new("the system's commands, lent", move |cmd| {
+            lent.upgrade()
+                .map_or(Err(sys::Refused::Closed), |s| s.send(cmd))
+        }),
+        ..system
+    };
+    let result = run_loop(
+        listener,
+        mode,
+        solo,
+        initial,
+        saved,
+        stress,
+        (system, events),
+    );
+    // Nothing is left to tell the system anything, so it stops, and its store writes what it has.
+    drop(commands);
+    if !stopped.wait(STOPPING) {
+        log::warn!("the system didn't stop in time: a change made just now may not be saved");
+    }
+    result
+}
+
+/// How long the dashboard waits, when it is done, for the system to stop.
+const STOPPING: Duration = Duration::from_secs(2);
+
+/// [`serve`]'s loop, on `system`, with `events` from it. Everything it holds, the system's sender
+/// with it, is gone once it returns.
+fn run_loop(
+    listener: Option<UnixListener>,
+    mode: Mode,
+    solo: Option<Kind>,
+    initial: Option<Control>,
+    saved: sys::store::Saved,
+    mut stress: Option<&mut stress::Run>,
+    (system, events): (System, channel::Channel<Event>),
+) -> Result<()> {
+    let (input_tx, inputs) = super::loop_channel::<Input>("the dashboard's inputs");
+    let conn = Connection::connect_to_env()?;
+    let keep = stress.is_some();
     // A stress run's window stays up when the dashboard hides.
     let route = move |a: &App, shell: &mut Shell, c: Control| {
         if keep {
@@ -429,6 +472,9 @@ fn serve(
         let pending: Vec<Control> = app.pending.borrow_mut().drain(..).collect();
         for c in pending {
             route(&app, &mut shell, c);
+        }
+        if app.quit.get() {
+            return Ok(());
         }
         app.tick(&mut shell);
         app.access_sync(false);

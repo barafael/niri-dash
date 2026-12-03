@@ -16,7 +16,7 @@ use crate::{
 #[cfg(not(target_arch = "wasm32"))]
 pub fn mock(events: EventSender, store: Option<crate::store::Opened>) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
-    on_thread("niri-dash-mock", move || async move {
+    let stopped = on_thread("niri-dash-mock", move || async move {
         let (store, task) = crate::store::spawn(store, events.clone());
         let mut mock = MockSystem::new(Demo::new(), events);
         mock.store = Some(store);
@@ -29,25 +29,28 @@ pub fn mock(events: EventSender, store: Option<crate::store::Opened>) -> std::io
     Ok(System {
         commands,
         caps: MockSystem::CAPS,
+        stopped,
     })
 }
 
 /// Run the future `start` makes on a thread of its own, with a runtime of its own: a system that
-/// is one actor.
+/// is one actor. What it returns says when the thread is done.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn on_thread<F: Future>(
     name: &str,
     start: impl FnOnce() -> F + Send + 'static,
-) -> std::io::Result<()> {
+) -> std::io::Result<crate::Stopped> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
+    let (stopping, stopped) = crate::Stopped::new();
     std::thread::Builder::new()
         .name(name.into())
         .spawn(move || {
             rt.block_on(start());
+            drop(stopping);
         })?;
-    Ok(())
+    Ok(stopped)
 }
 
 /// The mock: what every applet shows, and every command it got, in order.

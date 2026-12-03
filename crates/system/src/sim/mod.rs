@@ -35,7 +35,7 @@ pub fn simulated(
     store: Option<crate::store::Opened>,
 ) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
-    crate::mock::on_thread("niri-dash-sim", move || async move {
+    let stopped = crate::mock::on_thread("niri-dash-sim", move || async move {
         let (store, task) = crate::store::spawn(store, events.clone());
         let mut sim = Sim::new(now(), events);
         sim.store = Some(store);
@@ -51,6 +51,7 @@ pub fn simulated(
             simulated: true,
             ..MockSystem::CAPS
         },
+        stopped,
     })
 }
 
@@ -71,6 +72,8 @@ pub fn simulated(
             simulated: true,
             ..MockSystem::CAPS
         },
+        // A page isn't left by asking it to: nothing waits for it.
+        stopped: Default::default(),
     })
 }
 

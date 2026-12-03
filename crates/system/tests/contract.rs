@@ -46,7 +46,7 @@ fn applet(e: &Event) -> String {
 /// The applets heard from within `wait` of coming up.
 fn heard_from(start: Start, wait: Duration) -> (niri_dash_system::Capabilities, BTreeSet<String>) {
     let (events, rx) = EventSender::channel();
-    let System { commands, caps } = start(events).expect("the system starts");
+    let System { commands, caps, .. } = start(events).expect("the system starts");
     commands.tell(host::Command::Visible(true));
     let deadline = Instant::now() + wait;
     let mut heard = BTreeSet::new();

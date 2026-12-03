@@ -219,6 +219,7 @@ impl Harness {
         let system = System {
             commands,
             caps: MockSystem::CAPS,
+            stopped: Default::default(),
         };
         Self::on(config, system, inbox, SIZE)
     }
@@ -238,6 +239,7 @@ impl Harness {
         let system = System {
             commands: sink,
             caps: MockSystem::CAPS,
+            stopped: Default::default(),
         };
         let mut me = Self::on(config, system, System::inbox().1, size);
         me.mock = Some((MockSystem::new(Demo::new(), events), commands));
@@ -281,6 +283,7 @@ impl Harness {
                 cmd => others.send(cmd),
             }),
             caps: system.caps,
+            stopped: system.stopped,
         };
         let (events, events_rx) = super::loop_channel::<Event>("the dashboard's events");
         let (input_tx, inputs) = super::loop_channel::<Input>("the dashboard's inputs");

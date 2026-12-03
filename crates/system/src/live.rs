@@ -92,7 +92,14 @@ pub fn live(events: EventSender, opts: Options) -> std::io::Result<System> {
             };
             // Before the dashboard first shows, which lays out for it.
             compositor::report_output(&ctx);
-            if started_tx.send(Ok(System { commands, caps })).is_err() {
+            // Dropped when this thread ends, and that says the system has stopped.
+            let (_stopping, stopped) = crate::Stopped::new();
+            let system = System {
+                commands,
+                caps,
+                stopped,
+            };
+            if started_tx.send(Ok(system)).is_err() {
                 return;
             }
             rt.block_on(async {

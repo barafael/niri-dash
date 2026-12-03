@@ -275,7 +275,36 @@ applets!(commands);
 pub struct System {
     /// Where to send it commands. It stops when the last clone of this is dropped.
     pub commands: Sink<Command>,
+
     pub caps: Capabilities,
+
+    /// Says when it has stopped, with what it had to write written.
+    pub stopped: Stopped,
+}
+
+/// Whether a system has stopped: its thread is done, and its store has written what it had.
+#[derive(Debug, Default)]
+pub struct Stopped(Option<std::sync::mpsc::Receiver<()>>);
+
+impl Stopped {
+    /// What says it, and the end that drops it once the system is done (it never sends).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn new() -> (std::sync::mpsc::Sender<()>, Self) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        (tx, Self(Some(rx)))
+    }
+
+    /// Wait until the system has stopped, at most `limit` (its commands' sender has to be gone
+    /// for it to stop); whether it did. One that runs nowhere has nothing to wait for.
+    pub fn wait(self, limit: std::time::Duration) -> bool {
+        match self.0 {
+            None => true,
+            Some(rx) => matches!(
+                rx.recv_timeout(limit),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+            ),
+        }
+    }
 }
 
 impl System {

@@ -91,11 +91,13 @@ impl Store {
                 }
             }
         }
+        log::debug!("store: the last sender is gone");
         self.sync().await;
         self
     }
 
     fn command(&mut self, cmd: Command) {
+        log::debug!("store: {cmd:?}");
         match cmd {
             Command::Config { rev, ops } => match self.core.change_config(rev, ops) {
                 Some(refused) => self.tell(crate::Event::Toast(refused)),
@@ -148,9 +150,11 @@ impl Store {
         let disk = tokio::fs::read_to_string(&self.paths.config).await.ok();
         let synced = self.core.sync(disk);
         if let Some(text) = synced.config {
+            log::debug!("store: writing config.kdl");
             write(self.paths.config.clone(), text).await;
         }
         if let Some(json) = synced.state {
+            log::debug!("store: writing state.json");
             write(self.paths.state.clone(), json).await;
         }
         if let Some(ev) = synced.event {
@@ -272,6 +276,28 @@ mod tests {
         assert!(config.contains("col=6"), "{config}");
         let state = std::fs::read_to_string(dir.join("state.json")).unwrap();
         assert!(state.contains("\"dnd_until\": 3"), "{state}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_system_that_stops_has_written_what_its_store_had() {
+        let dir = tempdir("stops");
+        let paths = Paths {
+            config: dir.join("config.kdl"),
+            state: dir.join("state.json"),
+        };
+        let (opened, _) = crate::store::open(paths, TEXT);
+        let (events, _rx) = crate::Sink::channel();
+        let crate::System {
+            commands, stopped, ..
+        } = crate::mock(events, Some(opened)).unwrap();
+        commands
+            .send(crate::Command::Store(Command::State(StateOp::Dnd(Some(5)))))
+            .unwrap();
+        drop(commands);
+        assert!(stopped.wait(Duration::from_secs(5)), "it stops");
+        let state = std::fs::read_to_string(dir.join("state.json")).unwrap();
+        assert!(state.contains("\"dnd_until\": 5"), "{state}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

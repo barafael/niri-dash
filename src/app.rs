@@ -291,6 +291,9 @@ struct App {
     /// Where the dashboard would appear, as the system last said: the surface lays out for it
     /// before showing ([`Surface::prepare`]).
     output: Cell<Option<sys::host::Output>>,
+    /// Told to quit: the loop ends, and the system stops once everything holding its sender
+    /// is gone.
+    quit: Cell<bool>,
 }
 
 impl App {
@@ -501,7 +504,7 @@ impl App {
                 if let Some(kind) = self.solo {
                     let _ = std::fs::remove_file(crate::named_socket_path(kind.name()));
                 }
-                std::process::exit(0);
+                self.quit.set(true);
             }
             Control::Inhibit => self.tx.tell(sys::power::Command::ToggleInhibit),
             Control::Dnd => self.toggle_dnd(),
@@ -593,7 +596,7 @@ fn build(
     saved: sys::store::Saved,
     visible: bool,
 ) -> Rc<App> {
-    let System { commands, caps } = system;
+    let System { commands, caps, .. } = system;
     theme::install_bundled();
     ui.set_solo(solo.is_some());
     // Software until the surface says otherwise (`Backend`), as in snapshots and tests.
@@ -649,6 +652,7 @@ fn build(
         mixer: Default::default(),
         media_art: Default::default(),
         output: Cell::new(None),
+        quit: Cell::new(false),
         clock: Default::default(),
         timers: timer::Timers::restored(&state),
         pomo: pomodoro::Pomo::restored(&state),
