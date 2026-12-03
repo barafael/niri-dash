@@ -12,7 +12,7 @@
 //! Each widget's block sits between `ANCHOR` comments named after the widget, so a page includes
 //! it with `{{#include ../widgets.generated.md:clock}}` (mdBook's include syntax).
 
-use crate::layout::{Group, Kind};
+use crate::tiles::{Group, Kind};
 use crate::widget_settings::{Opt, Ty};
 use kdl::KdlValue;
 use std::fmt::Write as _;

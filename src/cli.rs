@@ -1,8 +1,11 @@
 //! The command line: parsing it, and handing what it asks for to a running dashboard over its
 //! control socket, or becoming the dashboard if there is none.
 
-use crate::{Control, app, desktop, layout, mascots};
+use crate::{Control, app, desktop, mascots};
+
+mod say;
 use clap::{Parser, Subcommand};
+use say::say;
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -76,7 +79,7 @@ enum Command {
     App {
         /// The widget, as named in config.kdl.
         #[arg(value_enum)]
-        widget: layout::Kind,
+        widget: crate::tiles::Kind,
         /// Close it if it is open, show it otherwise (for keybinds).
         #[arg(long, conflicts_with = "quit")]
         toggle: bool,
@@ -161,7 +164,7 @@ fn send(path: &Path, line: &str) -> Result<()> {
 }
 
 /// `niri-dash app <widget>`: hand the request to a running instance, or become it.
-fn app_client(kind: layout::Kind, toggle: bool, quit: bool) -> Result<()> {
+fn app_client(kind: crate::tiles::Kind, toggle: bool, quit: bool) -> Result<()> {
     let control = if quit {
         Control::Quit
     } else if toggle {
@@ -193,44 +196,6 @@ fn client(control: Control) -> Result<()> {
         Err(Error::NotRunning(_)) if matches!(control, Control::Hide | Control::Quit) => Ok(()),
         sent => sent,
     }
-}
-
-/// `niri-dash say`: hand a line to the dashboard and to a standalone mascot app, if running.
-fn say(
-    text: Vec<String>,
-    to: Option<String>,
-    outfit: Option<mascots::Outfit>,
-    secs: Option<u64>,
-    show: bool,
-) -> Result<()> {
-    let text = if text == ["-"] {
-        let mut s = String::new();
-        std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(Error::Stdin)?;
-        s
-    } else {
-        text.join(" ")
-    };
-    let say = mascots::Say {
-        text: mascots::clean(&text),
-        to,
-        outfit,
-        secs,
-    };
-    if say.text.is_empty() {
-        return Err(Error::NothingToSay);
-    }
-    say.target().map_err(Error::BadTarget)?;
-    let wire = say.to_wire();
-    let dash = send(&socket_path(), &wire).is_ok();
-    let app = send(&named_socket_path(layout::Kind::Mascot.name()), &wire).is_ok();
-    if !dash && !app {
-        return Err(Error::NobodyListening);
-    }
-    if show && dash {
-        // The line is delivered either way.
-        let _ = send(&socket_path(), Control::Show.as_ref());
-    }
-    Ok(())
 }
 
 /// The command line: parse it, run the command, and report how it went.

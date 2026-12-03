@@ -41,6 +41,7 @@ mod pomodoro;
 mod shell;
 mod state;
 mod theme;
+mod tiles;
 mod timer;
 mod widget_settings;
 mod zones;

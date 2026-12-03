@@ -2,7 +2,7 @@
 
 use super::clock::when_text;
 use super::{App, model, rgba_image};
-use crate::layout::Kind;
+use crate::tiles::Kind;
 use crate::{ClipItem, Clipboard as UiClipboard, Dash};
 use chrono::Local;
 use niri_dash_system::Tell;

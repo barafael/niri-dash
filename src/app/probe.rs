@@ -4,7 +4,8 @@
 //! the minimum, settings the sidebar can show).
 
 use super::testing::Harness;
-use crate::layout::{Kind, Layout, Shape};
+use crate::layout::{Layout, Shape};
+use crate::tiles::Kind;
 use crate::{Nav, NavMode};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model};
@@ -60,7 +61,7 @@ pub fn setting_labels(kind: &str) -> Vec<&'static str> {
 
 /// The UI's name for a kind, by its config name.
 pub fn ui_kind(kind: &str) -> crate::WidgetKind {
-    super::enums::kind_to_ui(Kind::from_str_opt(kind).expect("a widget kind"))
+    crate::tiles::kind_to_ui(Kind::from_str_opt(kind).expect("a widget kind"))
 }
 
 /// The (w, h) a kind may not shrink below, rectangular.

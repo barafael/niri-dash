@@ -1,14 +1,16 @@
 //! Keyboard navigation between widgets: the hint labels `f` shows on each tile, and which tile
 //! Ctrl+h/j/k/l moves to.
 //!
-//! Each kind of widget has a label of its own, two letters ([`crate::layout::KindInfo::hint`]):
+//! Each kind of widget has a label of its own, two letters ([`crate::tiles::KindInfo::hint`]):
 //! `vo` for the volume, `cl` for the clock, `cs` for claude-sessions. As all of them are two
 //! letters and no two are the same, none is the start of another, and a widget keeps its label
 //! wherever it goes and whatever else is on the dashboard. Several widgets of one kind add a
 //! number (`cl1`, `cl2`). A widget can also have one given in config.kdl (`hint="x"`), which
 //! the file's checks keep clear of the others (`crate::layout`).
 
-use crate::layout::{Kind, Rect};
+use crate::layout::Rect;
+
+use crate::tiles::Kind;
 use strum::IntoEnumIterator;
 
 /// `f` shows the hints and, before anything is typed, hides them again (app.slint), so no

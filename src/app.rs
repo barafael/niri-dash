@@ -2,7 +2,9 @@
 //! appears ([`Surface`]): on Wayland ([`wayland`]) or in a browser (`crate::web`). A standalone app
 //! (`niri-dash app <widget>`) is the same, with one widget in a normal window.
 
-use crate::layout::{Kind, Layout, Loaded};
+use crate::layout::{Layout, Loaded};
+
+use crate::tiles::Kind;
 use crate::{Control, Dash, Power as UiPower, Shell as UiShell, Tray as UiTray, WidgetInst, theme};
 use niri_dash_system::{self as sys, Capabilities, Command, Event, IconSrc, System, Tell};
 use slint::{
@@ -49,6 +51,7 @@ pub mod stress;
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub mod testing;
+mod tiles;
 mod timer;
 mod undo;
 #[cfg(not(target_arch = "wasm32"))]

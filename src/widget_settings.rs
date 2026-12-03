@@ -8,14 +8,14 @@
 //! ```
 //!
 //! Only values that differ from the default are written. Each kind of widget has a fixed list of
-//! settings ([`KindInfo::settings`](crate::layout::KindInfo::settings)); the edit sidebar shows
+//! settings ([`KindInfo::settings`](crate::tiles::KindInfo::settings)); the edit sidebar shows
 //! them in that order.
 
 use kdl::KdlValue;
 use strum::{AsRefStr, EnumIter, EnumString, VariantNames};
 
-use crate::layout::Kind;
 use crate::mascots::Character;
+use crate::tiles::Kind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, AsRefStr)]
 #[strum(serialize_all = "kebab-case")]

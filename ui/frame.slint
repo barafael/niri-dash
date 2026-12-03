@@ -1,61 +1,7 @@
 import { Theme, Icons } from "theme.slint";
-import { WidgetInst, WidgetKind, Shape, PointerShape, Nav, NavMode, NavOp, KeyHint } from "data.slint";
+import { WidgetInst, Shape, PointerShape, Nav, NavMode, NavOp, KeyHint } from "data.slint";
 import { Icon, IconButton, KeyFooter } from "common.slint";
-import { ClockWidget, CalendarWidget, WeatherWidget } from "widgets/time.slint";
-import { SystemMonitorWidget, BatteryWidget, VolumeWidget, BrightnessWidget, NightLightWidget, SessionWidget } from "widgets/system.slint";
-import { MemoryWidget, DisksWidget, NetworkWidget, GpuWidget, ClaudeUsageWidget } from "widgets/monitor.slint";
-import { WifiWidget, BluetoothWidget } from "widgets/net.slint";
-import { WindowsWidget, ClaudeSessionsWidget, NotificationsWidget, TrayWidget, MediaWidget } from "widgets/desk.slint";
-import { MascotWidget } from "widgets/mascot.slint";
-import { KeyboardLayoutWidget, ColorPickerWidget, TimerWidget, StopwatchWidget, NotesWidget, ClipboardWidget } from "widgets/tools.slint";
-import { PrivacyWidget, RemovableDrivesWidget, PhoneWidget } from "widgets/devices.slint";
-import { SleepTimerWidget } from "widgets/sleep.slint";
-import { PomodoroWidget } from "widgets/pomodoro.slint";
-import { AboutWidget } from "widgets/about.slint";
-import { NiriDashInfoWidget } from "widgets/info.slint";
-
-// A widget's content, picked by kind; fills its parent.
-export component WidgetBody inherits Rectangle {
-    in property <WidgetInst> inst;
-    in property <bool> round;
-    // Entered with the keyboard: the widget takes the keys (widgets without controls have none).
-    property <bool> nav: Nav.mode == NavMode.widget && Nav.active-id == root.inst.id;
-    if root.inst.kind == WidgetKind.clock: ClockWidget { round: root.round; opts: root.inst.opts; id: root.inst.id; }
-    if root.inst.kind == WidgetKind.calendar: CalendarWidget { round: root.round; opts: root.inst.opts; nav: root.nav; }
-    if root.inst.kind == WidgetKind.system-monitor: SystemMonitorWidget { round: root.round; opts: root.inst.opts; }
-    if root.inst.kind == WidgetKind.windows: WindowsWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.wifi: WifiWidget { round: root.round; nav: root.nav; id: root.inst.id; }
-    if root.inst.kind == WidgetKind.bluetooth: BluetoothWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.battery: BatteryWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.volume: VolumeWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.brightness: BrightnessWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.notifications: NotificationsWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.tray: TrayWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.claude-sessions: ClaudeSessionsWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.clipboard: ClipboardWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.weather: WeatherWidget { round: root.round; }
-    if root.inst.kind == WidgetKind.memory: MemoryWidget { round: root.round; opts: root.inst.opts; }
-    if root.inst.kind == WidgetKind.disks: DisksWidget { round: root.round; opts: root.inst.opts; }
-    if root.inst.kind == WidgetKind.network: NetworkWidget { round: root.round; opts: root.inst.opts; }
-    if root.inst.kind == WidgetKind.gpu: GpuWidget { round: root.round; opts: root.inst.opts; }
-    if root.inst.kind == WidgetKind.claude-usage: ClaudeUsageWidget { round: root.round; }
-    if root.inst.kind == WidgetKind.media: MediaWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.session: SessionWidget { round: root.round; opts: root.inst.opts; nav: root.nav; }
-    if root.inst.kind == WidgetKind.mascot: MascotWidget { opts: root.inst.opts; id: root.inst.id; nav: root.nav; }
-    if root.inst.kind == WidgetKind.keyboard-layout: KeyboardLayoutWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.color-picker: ColorPickerWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.timer: TimerWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.stopwatch: StopwatchWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.notes: NotesWidget { id: root.inst.id; nav: root.nav; }
-    if root.inst.kind == WidgetKind.privacy: PrivacyWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.night-light: NightLightWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.removable-drives: RemovableDrivesWidget { nav: root.nav; }
-    if root.inst.kind == WidgetKind.phone: PhoneWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.sleep-timer: SleepTimerWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.pomodoro: PomodoroWidget { round: root.round; nav: root.nav; }
-    if root.inst.kind == WidgetKind.about: AboutWidget { nav: root.nav; }
-    if root.inst.kind == WidgetKind.niri-dash-info: NiriDashInfoWidget { nav: root.nav; }
-}
+import { WidgetBody } from "tiles/body.slint";
 
 // One placed widget. Positions are grid cells; while dragging, (dx, dy) / (pulled-x, pulled-y)
 // hold the pointer offset and a ghost shows where the widget will land, green if it fits.

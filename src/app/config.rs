@@ -23,7 +23,7 @@ impl App {
     }
 
     pub(super) fn apply_settings(&self) {
-        let weather = self.layout.borrow().weather_config(self.locale.us);
+        let weather = crate::tiles::weather_config(&self.layout.borrow(), self.locale.us);
         self.apply_look(self.visible.get());
         self.tx.tell(weather::Command::Configure(weather));
         self.apply_grid();

@@ -2,10 +2,11 @@
 //! together, and starting it, as a daemon or as a standalone app.
 
 use super::{App, Error, Result, Surface, build, new_ui, stress};
-use crate::layout::{Kind, Layout, Loaded, RendererChoice};
+use crate::layout::{Layout, Loaded, RendererChoice};
 use crate::shell::{Mode, Shell};
+use crate::tiles::Kind;
 use crate::{Clipboard as UiClipboard, Control, named_socket_path, socket_path};
-use niri_dash_system::{self as sys, Event, Feed, System};
+use niri_dash_system::{self as sys, Event, System};
 use slint::ComponentHandle;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
@@ -17,46 +18,6 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::time::Duration;
 
-/// The sources a standalone app of `kind` has to run. Clock and calendar tick on their own, the
-/// clipboard comes from the Wayland side.
-fn feeds(kind: Kind) -> &'static [Feed] {
-    match kind {
-        Kind::Clock | Kind::Calendar | Kind::Clipboard | Kind::Session => &[],
-        Kind::SystemMonitor | Kind::Memory | Kind::Disks | Kind::Network | Kind::Gpu => {
-            &[Feed::Perf]
-        }
-        Kind::Windows => &[Feed::Compositor],
-        Kind::ClaudeSessions => &[Feed::Claude],
-        Kind::ClaudeUsage => &[Feed::ClaudeUsage],
-        Kind::Wifi => &[Feed::Wifi],
-        Kind::Bluetooth => &[Feed::Bluetooth],
-        Kind::Battery => &[Feed::Power, Feed::Inhibit],
-        Kind::Volume => &[Feed::Audio],
-        Kind::Brightness => &[Feed::Brightness],
-        Kind::Notifications => &[Feed::Notifications],
-        Kind::Tray => &[Feed::Tray],
-        Kind::Media => &[Feed::Media],
-        Kind::Weather => &[Feed::Weather],
-        Kind::Mascot => &[],
-        Kind::Privacy => &[Feed::Compositor, Feed::Privacy],
-        Kind::Notes => &[],
-        Kind::Timer => &[Feed::Notifications],
-        Kind::Stopwatch => &[],
-        Kind::ColorPicker => &[],
-        Kind::KeyboardLayout => &[Feed::Compositor],
-        // A standalone night-light app asks the daemon, which holds the gamma control (or the
-        // pause of KWin's night light).
-        Kind::NightLight => &[Feed::NightLight],
-        Kind::RemovableDrives => &[Feed::Drives],
-        Kind::Phone => &[Feed::Phone],
-        // The sleep timer's actor always runs; there is nothing to watch.
-        Kind::SleepTimer => &[],
-        // Its notices are local ones, like the timer's.
-        Kind::Pomodoro => &[Feed::Notifications],
-        Kind::About => &[],
-        Kind::NiriDashInfo => &[],
-    }
-}
 /// The pointer the UI asks for, as a cursor shape.
 fn cursor_from_ui(p: crate::PointerShape) -> smithay_client_toolkit::seat::pointer::CursorIcon {
     use smithay_client_toolkit::seat::pointer::CursorIcon;
@@ -175,12 +136,6 @@ fn control_server(listener: UnixListener, tx: sys::Sink<Input>) {
         .expect("spawning control thread");
 }
 
-/// Whether a standalone app keeps running when its window closes, so the next `niri-dash app`
-/// shows it again with its state. The clipboard does: its history is what it is for.
-fn resident(kind: Kind) -> bool {
-    kind == Kind::Clipboard
-}
-
 pub fn run(initial: Option<Control>) -> Result<()> {
     let path = socket_path();
     if UnixStream::connect(&path).is_ok() {
@@ -259,7 +214,7 @@ pub(super) fn start_system(
     Ok(sys::live(
         events,
         sys::Options {
-            feeds: solo.map(feeds),
+            feeds: solo.map(crate::tiles::feeds),
             wayland,
             // Only the dashboard runs night light; a standalone app asks it.
             hold_night_light: solo.is_none(),
@@ -404,7 +359,7 @@ fn serve(
         shell.set_asked(crate::started());
         app.control(&mut shell, c);
     }
-    let exit_when_closed = solo.is_some_and(|k| !resident(k));
+    let exit_when_closed = solo.is_some_and(|k| !crate::tiles::resident(k));
 
     // NIRI_DASH_BENCH=1 is for development: redraw every frame, to measure what a frame costs.
     let bench = std::env::var_os("NIRI_DASH_BENCH").is_some();

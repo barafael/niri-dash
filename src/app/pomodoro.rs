@@ -2,8 +2,8 @@
 //! and the sound when one ends. Every pomodoro widget shows the same one.
 
 use super::App;
-use crate::layout::Kind;
 use crate::pomodoro::{Phase, Plan, Pomodoro};
+use crate::tiles::Kind;
 use crate::timer::{Run, format_left};
 use crate::widget_settings::{Opt, get_bool, get_int};
 use crate::{Dash, Pomodoro as UiPomodoro};

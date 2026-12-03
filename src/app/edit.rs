@@ -1,11 +1,12 @@
 //! Edit mode: moving, resizing, adding and removing widgets, and the widget settings tab.
 
-use super::enums::{character_to_ui, kind_from_ui, kind_to_ui, shape_to_ui};
+use super::enums::{character_to_ui, shape_to_ui};
 use super::{App, model, set_if_changed};
-use crate::layout::{Group, Kind, Placed};
+use crate::layout::Placed;
 use crate::nav::Dir;
+use crate::tiles::{Group, Kind};
+use crate::tiles::{caveat, kind_from_ui, kind_to_ui};
 use crate::{Dash, PaletteGroup, PaletteItem, WidgetInst};
-use niri_dash_system::{Capabilities, Compositor, Tell, weather};
 use slint::{ComponentHandle, Model};
 use std::rc::Rc;
 use strum::{IntoEnumIterator, VariantArray};
@@ -512,53 +513,7 @@ impl App {
         };
         self.layout_changed();
         self.refresh_settings();
-        if kind == Kind::Weather {
-            let config = self.layout.borrow().weather_config(self.locale.us);
-            self.tx.tell(weather::Command::Configure(config));
-        }
-    }
-}
-
-/// How a widget's description reads here, where the compositor lacks what it needs (None: as
-/// usual), and whether it can't work here at all.
-fn caveat(caps: Capabilities, kind: Kind) -> Option<(String, bool)> {
-    match kind {
-        // KWin offers the list to programs with a desktop entry that asks for it.
-        Kind::Windows if !caps.windows && caps.compositor == Compositor::Kwin => Some((
-            "Open windows (KWin gives no window list: run niri-dash desktop-entries)".into(),
-            true,
-        )),
-        Kind::Windows if !caps.windows => Some((
-            format!("Open windows by workspace ({})", caps.unavailable()),
-            true,
-        )),
-        // There are no workspaces to group them by.
-        Kind::Windows if caps.compositor == Compositor::Kwin => {
-            Some(("Open windows".into(), false))
-        }
-        Kind::ClaudeSessions if !caps.windows => {
-            Some(("Running Claude Code sessions".into(), false))
-        }
-        Kind::Privacy if !caps.screencast => Some((
-            format!(
-                "Who uses the microphone or camera (screen sharing {})",
-                caps.unavailable()
-            ),
-            false,
-        )),
-        Kind::Notifications if !caps.notifications_server => {
-            Some(("Pause Plasma's notification pop-ups".into(), false))
-        }
-        Kind::NightLight if caps.night_light_native => {
-            Some(("Pause or resume Plasma's night light".into(), false))
-        }
-        Kind::KeyboardLayout if !caps.keyboard_layouts => {
-            Some((format!("Keyboard layouts ({})", caps.unavailable()), true))
-        }
-        Kind::ColorPicker if !caps.color_picker => {
-            Some((format!("Color picker ({})", caps.unavailable()), true))
-        }
-        _ => None,
+        self.tile_settings_changed(kind);
     }
 }
 
@@ -887,61 +842,5 @@ impl App {
             None => ui.set_palette_groups(super::model(groups)),
         }
         ui.set_palette_slots(super::model(slots));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn said(compositor: Compositor, kind: Kind) -> Option<(String, bool)> {
-        caveat(Capabilities::for_compositor(compositor, true), kind)
-    }
-
-    /// Where a widget can't work, it says so the same way, naming the platform.
-    #[test]
-    fn caveats_name_the_platform() {
-        assert_eq!(said(Compositor::Niri, Kind::Windows), None);
-        assert_eq!(
-            said(Compositor::Kwin, Kind::Windows),
-            Some((
-                "Open windows (KWin gives no window list: run niri-dash desktop-entries)".into(),
-                true
-            ))
-        );
-        assert_eq!(
-            said(Compositor::Other, Kind::Windows),
-            Some((
-                "Open windows by workspace (not available on this desktop)".into(),
-                true
-            ))
-        );
-        // Once KWin has let us bind the list.
-        let mut granted = Capabilities::for_compositor(Compositor::Kwin, true);
-        granted.windows = true;
-        assert_eq!(
-            caveat(granted, Kind::Windows),
-            Some(("Open windows".into(), false))
-        );
-        assert_eq!(
-            said(Compositor::Kwin, Kind::Privacy),
-            Some((
-                "Who uses the microphone or camera (screen sharing not available on KDE Plasma)"
-                    .into(),
-                false
-            ))
-        );
-        assert_eq!(
-            said(Compositor::Other, Kind::KeyboardLayout),
-            Some((
-                "Keyboard layouts (not available on this desktop)".into(),
-                true
-            ))
-        );
-        assert_eq!(
-            said(Compositor::Other, Kind::ColorPicker),
-            Some(("Color picker (not available on this desktop)".into(), true))
-        );
-        assert_eq!(said(Compositor::Kwin, Kind::ColorPicker), None);
     }
 }

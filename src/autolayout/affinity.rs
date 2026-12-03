@@ -6,11 +6,12 @@
 //! auto-layout ([`crate::autolayout::Algo::Neighbours`]) pulls liked pairs together and pushes
 //! disliked ones apart.
 //!
-//! The matrix is built in layers, so the table below stays short: widgets of one [`Group`] get a
-//! small baseline liking, then each line of [`TABLE`] sets the pairs it lists, later lines over
-//! earlier ones. Tune it by editing the table.
+//! The matrix is built in layers, so the app's table stays short: widgets of one
+//! [`Group`](crate::tiles::Group) get a small baseline liking, then each line of
+//! [`AFFINITIES`](crate::tiles::AFFINITIES) sets the pairs it lists, later lines over earlier
+//! ones. Tune it by editing that table, in src/tiles.
 
-use crate::layout::Kind;
+use crate::tiles::Kind;
 use std::sync::OnceLock;
 use strum::IntoEnumIterator;
 
@@ -19,71 +20,10 @@ const SAME_GROUP: f32 = 0.25;
 /// Two widgets of one kind (two clocks, say).
 const SAME_KIND: f32 = 0.5;
 
-use Kind::*;
-
-/// Kinds that like each other to this degree, every pair among them. A line with two kinds is
-/// one pair; a negative number is a dislike.
-const TABLE: &[(&[Kind], f32)] = &[
-    // Time.
-    (&[Clock, Calendar], 1.0),
-    (&[Clock, Weather], 0.6),
-    (&[Calendar, Weather], 0.5),
-    (&[Timer, Stopwatch], 0.9),
-    (&[Clock, Timer], 0.5),
-    (&[Clock, Stopwatch], 0.4),
-    (&[Pomodoro, Timer], 0.9),
-    (&[Pomodoro, Stopwatch], 0.6),
-    (&[Pomodoro, Clock], 0.4),
-    (&[Pomodoro, Notes], 0.4),
-    (&[SleepTimer, Session], 0.7),
-    (&[SleepTimer, Battery], 0.5),
-    (&[SleepTimer, Timer], 0.4),
-    (&[SleepTimer, Clock], 0.4),
-    // Sliders and switches that change the room.
-    (&[Volume, Brightness], 1.0),
-    (&[Brightness, NightLight], 0.9),
-    (&[Volume, NightLight], 0.4),
-    (&[Volume, Media], 0.7),
-    (&[Volume, Privacy], 0.3),
-    // Radios and what plugs in.
-    (&[Wifi, Bluetooth], 1.0),
-    (&[Wifi, Network], 0.7),
-    (&[Bluetooth, Phone], 0.6),
-    (&[Phone, RemovableDrives], 0.5),
-    (&[Battery, Wifi], 0.3),
-    (&[Battery, Bluetooth], 0.3),
-    // The machine's load.
-    (&[SystemMonitor, Memory, Gpu], 0.9),
-    (&[SystemMonitor, Disks, Network], 0.7),
-    (&[Memory, Disks], 0.5),
-    (&[Gpu, Network], 0.4),
-    (&[Disks, RemovableDrives], 0.7),
-    (&[Battery, SystemMonitor], 0.4),
-    // What is going on.
-    (&[ClaudeSessions, ClaudeUsage], 1.0),
-    (&[ClaudeSessions, Windows], 0.4),
-    (&[Notifications, Tray], 0.6),
-    (&[Notifications, Windows], 0.2),
-    (&[Notes, Clipboard], 0.6),
-    (&[Clipboard, ColorPicker], 0.4),
-    (&[Notes, ClaudeSessions], 0.3),
-    (&[Notes, Timer], 0.2),
-    (&[About, NiriDashInfo], 0.8),
-    // The tray and its neighbours.
-    (&[Tray, KeyboardLayout], 0.5),
-    (&[Tray, Session], 0.3),
-    (&[Session, Battery], 0.4),
-    (&[Media, Mascot], 0.2),
-    // Dislikes: mixing these up is a click away from a mistake, or just noisy.
-    (&[Session, Windows], -0.5),
-    (&[Session, Notifications], -0.2),
-    (&[Session, ClaudeSessions], -0.3),
-];
-
 type Matrix = [[f32; KINDS]; KINDS];
 
 /// How many kinds there are.
-const KINDS: usize = 35;
+const KINDS: usize = <Kind as strum::EnumCount>::COUNT;
 
 fn index(k: Kind) -> usize {
     Kind::iter().position(|o| o == k).unwrap_or(0)
@@ -105,7 +45,7 @@ fn matrix() -> &'static Matrix {
                 };
             }
         }
-        for (set, v) in TABLE {
+        for (set, v) in crate::tiles::AFFINITIES {
             for a in set.iter() {
                 for b in set.iter().filter(|b| *b != a) {
                     m[index(*a)][index(*b)] = *v;
@@ -125,6 +65,7 @@ pub fn affinity(a: Kind, b: Kind) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use Kind::*;
 
     #[test]
     fn symmetric_and_in_range() {
