@@ -260,6 +260,9 @@ struct App {
     toast_timer: Timer,
     /// The blend between two themes under way, stepped once per frame.
     look_blend: RefCell<Option<look::Blend>>,
+    /// The problems loading the theme last toasted: reloading the same theme after any save to
+    /// config.kdl says them again only when they change.
+    look_problems: RefCell<Vec<String>>,
     /// Installed font families for the Style tab (looked up on first use).
     fonts: RefCell<Option<Vec<String>>>,
     /// The surface is up but the entrance animation hasn't started yet.
@@ -660,6 +663,7 @@ fn build(
         menu_address: Default::default(),
         toast_timer: Timer::default(),
         look_blend: Default::default(),
+        look_problems: Default::default(),
         fonts: Default::default(),
         reveal_pending: Cell::new(false),
         warmed: Cell::new(false),

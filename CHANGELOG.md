@@ -102,6 +102,11 @@ All notable changes to niri-dash and niri-dash-system. The format follows
 
 ### Fixed
 
+- **"style.radius-small: no longer used" after every settings change.** The bundled styles
+  written into `styles/` before `radius-small` went away still set it, and every save to
+  config.kdl (a time zone, say) reloaded the theme and toasted the warning again. A style file
+  that is still the old bundled text word for word is replaced by the current one, and a
+  theme's problems are toasted when they change, not on every reload.
 - Brightness on desktops: with nothing in `/sys/class/backlight`, the slider moved but nothing
   changed. On KDE Plasma it now goes through PowerDevil (`org.kde.ScreenBrightness`), which
   covers external monitors (DDC/CI, or KWin dimming an HDR screen). With nothing to control, a

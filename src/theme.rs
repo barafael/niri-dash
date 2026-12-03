@@ -105,6 +105,25 @@ pub const STYLES: &[(&str, &str)] = &[
     ("still", include_str!("../assets/styles/still.kdl")),
 ];
 
+/// Styles as an earlier release bundled them. `install_bundled` wrote these into the user's
+/// styles/; a file still holding one word for word was never edited, so it gets the current text.
+/// Version 1 set `radius-small`, which is gone (inner corners follow radius and padding).
+const RETIRED_STYLES: &[(&str, &str)] = &[
+    (
+        "default",
+        include_str!("../assets/styles/retired/default-1.kdl"),
+    ),
+    (
+        "compact",
+        include_str!("../assets/styles/retired/compact-1.kdl"),
+    ),
+    ("soft", include_str!("../assets/styles/retired/soft-1.kdl")),
+    (
+        "sharp",
+        include_str!("../assets/styles/retired/sharp-1.kdl"),
+    ),
+];
+
 pub const DEFAULT_COLORSCHEME: &str = COLORSCHEMES[0].1;
 pub const DEFAULT_STYLE: &str = STYLES[0].1;
 
@@ -782,12 +801,20 @@ pub fn style_text(name: &str) -> Option<String> {
     load_text(&style_path(name), STYLES, name)
 }
 
-/// Write the bundled color schemes and styles if missing (never overwrites user edits).
+/// Write the bundled color schemes and styles if missing, and replace copies of a retired
+/// bundled version that were never edited (never overwrites user edits).
 pub fn install_bundled() {
-    for (dir, set) in [(colorschemes_dir(), COLORSCHEMES), (styles_dir(), STYLES)] {
+    for (dir, set, retired) in [
+        (colorschemes_dir(), COLORSCHEMES, &[][..]),
+        (styles_dir(), STYLES, RETIRED_STYLES),
+    ] {
         for (name, text) in set {
             let p = dir.join(format!("{name}.kdl"));
-            if !crate::files::exists(&p)
+            let stale = || {
+                crate::files::read(&p)
+                    .is_ok_and(|have| retired.iter().any(|(n, old)| n == name && *old == have))
+            };
+            if (!crate::files::exists(&p) || stale())
                 && let Err(e) = crate::files::write_atomic(&p, text)
             {
                 log::warn!("writing {}: {e}", p.display());
@@ -883,6 +910,18 @@ mod tests {
             Ok(StyleVar::FontWeightDisplay)
         );
         assert!(StyleVar::from_str("nope").is_err());
+    }
+
+    #[test]
+    fn retired_styles_are_upgraded_and_were_bundled() {
+        for (name, old) in RETIRED_STYLES {
+            assert!(STYLES.iter().any(|(n, t)| n == name && t != old), "{name}");
+            let (_, warnings) = resolve(DEFAULT_COLORSCHEME, old);
+            assert!(
+                warnings.iter().any(|w| w.contains("radius-small")),
+                "{name}: {warnings:?}"
+            );
+        }
     }
 
     #[test]
