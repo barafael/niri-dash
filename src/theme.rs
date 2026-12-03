@@ -6,9 +6,9 @@
 //! Both are resolved into a [`Look`]: every value the Slint `Theme` global holds. Switching
 //! themes blends the current look into the new one.
 
-use crate::layout::parse_doc;
 use crate::{Dash, Theme as UiTheme};
 use kdl::{KdlDocument, KdlValue};
+use niri_dash_system::store::doc::{float, parse_doc, whole};
 use slint::{Color, ComponentHandle, SharedString};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -217,7 +217,7 @@ impl Style {
     /// Set a variable from a KDL value, clamped to a sensible range. Errors describe what was
     /// expected.
     pub fn set(&mut self, var: StyleVar, value: &KdlValue) -> Result<(), &'static str> {
-        let num = crate::layout::float(value).map(|n| n as f32);
+        let num = float(value).map(|n| n as f32);
         let need = |n: Option<f32>| n.ok_or("expected a number");
         match var {
             StyleVar::Radius => self.radius = need(num)?.max(0.0),
@@ -231,7 +231,7 @@ impl Style {
             StyleVar::FontBody => self.font_body = need(num)?.clamp(6.0, 40.0),
             StyleVar::FontTitle => self.font_title = need(num)?.clamp(6.0, 60.0),
             StyleVar::FontWeightDisplay => {
-                self.font_weight_display = crate::layout::whole(value)
+                self.font_weight_display = whole(value)
                     .ok_or("expected a whole number")?
                     .clamp(100, 900)
             }

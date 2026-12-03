@@ -26,6 +26,7 @@ pub mod media;
 mod mock;
 pub mod night_light;
 pub mod notifications;
+pub mod paths;
 pub mod perf;
 pub mod phones;
 pub mod power;
@@ -35,6 +36,7 @@ mod sim;
 pub mod sleep;
 #[cfg(not(target_arch = "wasm32"))]
 mod sources;
+pub mod store;
 mod text;
 pub mod tray;
 #[cfg(not(target_arch = "wasm32"))]

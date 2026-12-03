@@ -2996,6 +2996,7 @@ dependencies = [
  "freedesktop-icons",
  "futures-util",
  "gloo-timers",
+ "kdl",
  "log",
  "niri-ipc",
  "nmrs",
