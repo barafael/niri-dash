@@ -5,7 +5,7 @@ use super::{App, model, set_if_changed};
 use crate::layout::{Group, Kind, Placed};
 use crate::nav::Dir;
 use crate::{Dash, PaletteGroup, PaletteItem, WidgetInst};
-use niri_dash_system::{Capabilities, Compositor, Tell, weather};
+use niri_dash_system::{Capabilities, Compositor, Tell, store::StateOp, weather};
 use slint::{ComponentHandle, Model};
 use std::rc::Rc;
 use strum::{IntoEnumIterator, VariantArray};
@@ -826,14 +826,13 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
         let Some(group) = Group::VARIANTS.get(i as usize) else {
             return;
         };
-        a.update_state(|s| {
-            let name = group.name().to_string();
-            if let Some(at) = s.palette_hidden.iter().position(|n| *n == name) {
-                s.palette_hidden.remove(at);
-            } else {
-                s.palette_hidden.push(name);
-            }
-        });
+        let mut hidden = a.state.borrow().palette_hidden.clone();
+        let name = group.name().to_string();
+        match hidden.iter().position(|n| *n == name) {
+            Some(at) => drop(hidden.remove(at)),
+            None => hidden.push(name),
+        }
+        a.save_state(StateOp::PaletteHidden(hidden));
         a.filter_palette();
     });
 }

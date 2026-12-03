@@ -7,7 +7,7 @@ mod state;
 
 pub use file::ConfigFile;
 use kdl::KdlValue;
-pub use state::{NightLight, Pomodoro, State};
+pub use state::{NightLight, Pomodoro, State, StateOp};
 use strum::{AsRefStr, EnumString};
 
 /// A node of config.kdl's `layout` block, the same for as long as the node is there: what

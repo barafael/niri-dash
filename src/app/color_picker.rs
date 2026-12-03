@@ -3,7 +3,7 @@
 
 use super::{App, Surface, model};
 use crate::{Control, Dash};
-use niri_dash_system::{Tell, color};
+use niri_dash_system::{Tell, color, store::StateOp};
 use slint::ComponentHandle;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -23,11 +23,11 @@ impl App {
     pub(super) fn color_picked(&self, rgb: Option<[f64; 3]>) -> Option<Control> {
         if let Some(rgb) = rgb {
             let hex = hex(rgb.map(to_u8));
-            self.update_state(|s| {
-                s.colors.retain(|c| *c != hex);
-                s.colors.insert(0, hex.clone());
-                s.colors.truncate(COLORS);
-            });
+            let mut colors = self.state.borrow().colors.clone();
+            colors.retain(|c| *c != hex);
+            colors.insert(0, hex.clone());
+            colors.truncate(COLORS);
+            self.save_state(StateOp::Colors(colors));
             self.push_colors();
             self.copy_text(&hex);
         }

@@ -366,11 +366,12 @@ impl App {
         );
     }
 
-    /// Change the saved state and write it out.
-    fn update_state(&self, f: impl FnOnce(&mut crate::state::State)) {
+    /// Change what is kept across restarts, and write it out if that changed it.
+    fn save_state(&self, op: sys::store::StateOp) {
         let mut s = self.state.borrow_mut();
-        f(&mut s);
-        crate::state::save(&s);
+        if s.apply(op) {
+            crate::state::save(&s);
+        }
     }
 
     /// Called every loop iteration: starts the entrance once the surface is configured, removes

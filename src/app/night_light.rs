@@ -5,8 +5,8 @@
 
 use super::App;
 use crate::{Dash, NightLight as UiNightLight};
-use niri_dash_system::Tell;
 use niri_dash_system::night_light::{self as nl, Cmd, State};
+use niri_dash_system::{Tell, store::StateOp};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -114,8 +114,7 @@ impl App {
                 on: s.on,
                 kelvin: s.kelvin,
             };
-            if self.state.borrow().night_light != kept {
-                self.state.borrow_mut().night_light = kept;
+            if self.state.borrow_mut().apply(StateOp::NightLight(kept)) {
                 self.night.save.restart();
             }
         }
