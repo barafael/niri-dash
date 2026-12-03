@@ -7,16 +7,13 @@ use super::App;
 use crate::{Dash, NightLight as UiNightLight};
 use niri_dash_system::night_light::{self as nl, Cmd, State};
 use niri_dash_system::{Tell, store::StateOp};
-use slint::{ComponentHandle, Timer, TimerMode};
+use slint::ComponentHandle;
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
 use web_time::Instant;
 
 #[derive(Default)]
 pub(super) struct NightLight {
-    /// Writes the state file once a slider drag settles.
-    save: Timer,
     /// When the slider was last dragged: until it settles, it keeps its value against what the
     /// system reports, which trails it.
     touched: Cell<Option<Instant>>,
@@ -110,13 +107,11 @@ impl App {
         g.set_note(note(s).into());
         // The daemon keeps its own setting across restarts; a desktop's own keeps itself.
         if s.schedule.is_none() && self.solo.is_none() {
-            let kept = crate::state::NightLight {
+            // The store writes it once a slider drag settles.
+            self.save_state(StateOp::NightLight(niri_dash_system::store::NightLight {
                 on: s.on,
                 kelvin: s.kelvin,
-            };
-            if self.state.borrow_mut().apply(StateOp::NightLight(kept)) {
-                self.night.save.restart();
-            }
+            }));
         }
     }
 
@@ -144,17 +139,6 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     g.on_set_warmth(move |w| a.night_light_kelvin(kelvin(w)));
     let a = app.clone();
     g.on_set_kelvin(move |k| a.night_light_kelvin(k.max(0) as u32));
-    let w = Rc::downgrade(app);
-    app.night.save.start(
-        TimerMode::SingleShot,
-        Duration::from_millis(500),
-        move || {
-            if let Some(a) = w.upgrade() {
-                crate::state::save(&a.state.borrow());
-            }
-        },
-    );
-    app.night.save.stop();
     app.restore_night_light();
 }
 

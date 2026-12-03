@@ -21,7 +21,6 @@
 use super::enums::style_var_to_ui;
 use super::snapshot::press_key;
 use super::{App, Error, Result};
-use crate::layout::Loaded;
 use crate::{Control, Nav, NavMode, NavOp, theme};
 use niri_dash_system::Tell;
 use slint::platform::{PointerEventButton, WindowEvent};
@@ -1096,8 +1095,8 @@ pub fn run(args: &Args) -> Result<()> {
 
 /// The config.kdl text in the sandbox (the default layout if there is none), as loaded.
 fn config_text() -> String {
-    let Loaded { text, .. } = crate::layout::Layout::load();
-    text
+    std::fs::read_to_string(crate::layout::Layout::path())
+        .unwrap_or_else(|_| crate::layout::Layout::default_text())
 }
 
 #[cfg(test)]

@@ -2,7 +2,6 @@
 
 use super::enums::{style_var_from_ui, style_var_to_ui};
 use super::{App, model, set_if_changed};
-use crate::layout::Layout;
 use crate::{Dash, theme};
 use niri_dash_system::{Tell, host};
 use slint::{ComponentHandle, Model, VecModel};
@@ -253,16 +252,15 @@ impl App {
     /// the current look over a third of a second (scaled by the new style's motion).
     pub(super) fn apply_look(&self, animate: bool) {
         let (target, problems) = self.current_look();
-        {
+        let files = {
             let l = self.layout.borrow();
-            if let Ok(mut watched) = self.watched.lock() {
-                *watched = Some(vec![
-                    Layout::path(),
-                    theme::colorscheme_path(&l.colorscheme),
-                    theme::style_path(&l.style),
-                ]);
-            }
-        }
+            vec![
+                theme::colorscheme_path(&l.colorscheme),
+                theme::style_path(&l.style),
+            ]
+        };
+        // The store says when one of them changes.
+        self.tx.tell(niri_dash_system::store::Command::Watch(files));
         self.show_look(target, &problems, animate);
     }
 

@@ -27,7 +27,7 @@ pub(super) struct Pomo {
 
 impl Pomo {
     /// The pomodoro as it was saved: where it stood, and its end if it was still running.
-    pub(super) fn restored(state: &crate::state::State) -> Self {
+    pub(super) fn restored(state: &niri_dash_system::store::State) -> Self {
         let saved = state.pomodoro;
         let mut p = Pomodoro::default();
         p.phase = Phase::from_index(saved.phase);
@@ -55,7 +55,7 @@ impl App {
     /// Keep the saved state, the end timer and the ticker in step, and show it.
     fn pomodoro_settled(&self) {
         let p = self.pomo.state.borrow().clone();
-        self.save_state(StateOp::Pomodoro(crate::state::Pomodoro {
+        self.save_state(StateOp::Pomodoro(niri_dash_system::store::Pomodoro {
             phase: p.phase.index(),
             done: p.done,
             end: match p.run {

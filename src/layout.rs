@@ -5,7 +5,7 @@
 
 use kdl::KdlValue;
 use niri_dash_system::store::{
-    ConfigFile, Op, Widget, WidgetId,
+    self, Config, ConfigFile, Op, Paths, Rev, SyntaxError, Widget, WidgetId,
     doc::{child_values, float, grid_of, int, parse_doc, theme_of},
 };
 pub use niri_dash_system::store::{
@@ -676,17 +676,6 @@ pub enum RendererChoice {
     Software,
 }
 
-/// The config as loaded from disk.
-pub struct Loaded {
-    pub layout: Layout,
-    /// What is wrong with the file: unknown widgets, bad values, or why it doesn't parse.
-    pub warnings: Vec<String>,
-    /// The file doesn't parse. The default layout stands in, and the file is left alone.
-    pub broken: bool,
-    /// The file as it was read (or written).
-    pub text: String,
-}
-
 /// What may be a widget's own label (`hint="…"`): letters and digits, lower case, and not
 /// starting with `f` or `q` (the first shows and hides the labels, the second leaves them).
 pub fn hint_ok(hint: &str) -> bool {
@@ -769,9 +758,15 @@ pub struct Layout {
     /// The grid in use: the explicit one, or what fits the screen.
     pub cols: i32,
     pub rows: i32,
-    /// The parsed file, which saving changes only where the layout did.
-    file: ConfigFile,
+    /// The version of config.kdl the layout is from: what changes to it are made on.
+    rev: Rev,
+
     told: Told,
+
+    /// The file, to see what saving writes: the store has the real one.
+    #[cfg(test)]
+    file: ConfigFile,
+
     next_id: u32,
 }
 
@@ -825,11 +820,7 @@ fn default_layout() -> &'static str {
 impl Layout {
     /// Where config.kdl is. Color schemes and styles live in the same directory.
     pub fn path() -> PathBuf {
-        // For development: point at a scratch config instead of the real one.
-        if let Some(p) = std::env::var_os("NIRI_DASH_CONFIG") {
-            return PathBuf::from(p);
-        }
-        crate::files::config_home().join("niri-dash/config.kdl")
+        Paths::from_env().config
     }
 
     pub fn default_text() -> String {
@@ -837,13 +828,29 @@ impl Layout {
     }
 
     /// Parse a config. Unknown widgets and bad values are skipped with a warning.
-    pub fn parse(text: &str) -> Result<(Self, Vec<String>), niri_dash_system::store::SyntaxError> {
-        Ok(Self::from_file(ConfigFile::open(parse_doc(text)?)))
+    pub fn parse(text: &str) -> Result<(Self, Vec<String>), SyntaxError> {
+        Ok(Self::from_config(&Config {
+            rev: Rev::default(),
+            file: ConfigFile::open(parse_doc(text)?),
+        }))
     }
 
-    /// The layout `file` describes, its widgets with the file's ids. Unknown widgets and bad
+    /// The layout config.kdl describes as the store read it, or, where it doesn't parse, the
+    /// default one, with a warning saying why (changes to it aren't saved).
+    pub fn from_saved(config: &Result<Config, SyntaxError>) -> (Self, Vec<String>) {
+        match config {
+            Ok(config) => Self::from_config(config),
+            Err(e) => {
+                let (l, _) = Self::parse(&Self::default_text()).expect("the default parses");
+                (l, vec![format!("config.kdl: {e}")])
+            }
+        }
+    }
+
+    /// The layout `config` describes, its widgets with the file's ids. Unknown widgets and bad
     /// values are skipped with a warning.
-    fn from_file(file: ConfigFile) -> (Self, Vec<String>) {
+    pub fn from_config(config: &Config) -> (Self, Vec<String>) {
+        let file = &config.file;
         let doc = file.doc();
         let mut warnings = Vec::new();
         let grid = grid_of(doc, &mut warnings);
@@ -981,8 +988,10 @@ impl Layout {
             cols: grid.map_or(16, |g| g.0),
             rows: grid.map_or(9, |g| g.1),
             next_id: file.next_id(),
-            file,
+            rev: config.rev,
             told,
+            #[cfg(test)]
+            file: file.clone(),
         };
         let hidden: Vec<String> = layout
             .widgets
@@ -994,41 +1003,15 @@ impl Layout {
         (layout, warnings)
     }
 
-    /// Load the config, writing the default one first if there is none.
-    pub fn load() -> Loaded {
-        Self::load_from_disk(true)
-    }
-
-    /// Load the config; without one, the default config, which isn't written.
-    pub fn read() -> Loaded {
-        Self::load_from_disk(false)
-    }
-
-    fn load_from_disk(create: bool) -> Loaded {
-        let path = Self::path();
-        let text = match crate::files::read(&path) {
-            Ok(t) => t,
-            Err(_) => {
-                let t = Self::default_text();
-                if create && let Err(e) = crate::files::write_atomic(&path, &t) {
-                    log::warn!("writing {}: {e}", path.display());
-                }
-                t
-            }
-        };
-        let (layout, warnings, broken) = match Self::parse(&text) {
-            Ok((l, w)) => (l, w, false),
-            Err(e) => {
-                let (l, _) = Self::parse(&Self::default_text()).expect("default config parses");
-                (l, vec![format!("config.kdl: {e}")], true)
-            }
-        };
-        Loaded {
-            layout,
-            warnings,
-            broken,
-            text,
-        }
+    /// config.kdl as it is now, read without a store (and a missing one not written): the
+    /// default layout where there is none, or it doesn't parse.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn read() -> Self {
+        let text = std::fs::read_to_string(Self::path()).unwrap_or_else(|_| Self::default_text());
+        Self::parse(&text)
+            .or_else(|_| Self::parse(&Self::default_text()))
+            .expect("the default parses")
+            .0
     }
 
     /// What changed since config.kdl was last told ([`Layout::told`]), as ops on the file:
@@ -1095,8 +1078,15 @@ impl Layout {
         ops
     }
 
+    /// What to tell the store about what changed ([`Layout::changes`]), if anything did: call
+    /// [`Layout::mark_told`] once it is on its way.
+    pub fn tell(&self) -> Option<store::Command> {
+        let ops = self.changes();
+        (!ops.is_empty()).then_some(store::Command::Config { rev: self.rev, ops })
+    }
+
     /// The file has been told everything there is: there are no [`Layout::changes`] now.
-    fn mark_told(&mut self) {
+    pub fn mark_told(&mut self) {
         self.told = Told {
             widgets: self.widgets.clone(),
             colorscheme: self.colorscheme.clone(),
@@ -1108,40 +1098,32 @@ impl Layout {
     }
 
     /// The config text for the current layout: the file as it was read, with what changed since
-    /// made in it ([`Layout::changes`]). Everything else is kept as written.
+    /// made in it ([`Layout::changes`]), as the store makes them. Everything else is kept as
+    /// written.
+    #[cfg(test)]
     pub fn render(&mut self) -> String {
         self.file.apply(self.changes());
         self.mark_told();
         self.file.text()
     }
 
-    /// Write the config (on the file writer's thread, see [`crate::files::write_later`]);
-    /// returns what is written.
-    pub fn save(&mut self) -> String {
-        let path = Self::path();
-        let text = self.render();
-        crate::files::write_later(path, text.clone().into_bytes());
-        text
-    }
-
-    /// Replace the widgets with the ones from a freshly parsed file, keeping ids stable for
-    /// widgets that didn't change so the UI doesn't rebuild them. If the file sets a different
-    /// grid, the widgets are fitted into it ([`Layout::refit`]).
-    pub fn replace(&mut self, other: Layout) -> Refit {
-        let mut file = self.file.clone();
-        file.reload(other.file.doc().clone());
-        let (mut other, _) = Layout::from_file(file);
+    /// The layout from config.kdl as someone else changed it (the store kept the ids of widgets
+    /// still there, so the UI doesn't rebuild them), and the warnings about it. If the file sets
+    /// a different grid, the widgets are fitted into it ([`Layout::refit`]).
+    pub fn reload(&mut self, config: &Config) -> (Refit, Vec<String>) {
+        let (mut other, warnings) = Layout::from_config(config);
         other.next_id = other.next_id.max(self.next_id);
         let regrid = other.grid.is_some() && other.grid != self.grid;
         if other.grid.is_none() {
             (other.cols, other.rows) = (self.cols, self.rows);
         }
         *self = other;
-        if regrid {
+        let refit = if regrid {
             self.refit()
         } else {
             Refit::default()
-        }
+        };
+        (refit, warnings)
     }
 
     /// Put the default widgets back. On an explicit grid they are fitted into it.
@@ -3274,18 +3256,21 @@ mod tests {
 
     #[test]
     fn reload_with_another_grid_refits() {
+        let config = |text: &str| Config {
+            rev: Rev::default(),
+            file: ConfigFile::open(parse_doc(text).unwrap()),
+        };
         let mut l = grid();
-        let (same, _) = Layout::parse(&Layout::default_text()).unwrap();
-        assert!(!l.replace(same).changed(), "same file, nothing to fit");
+        let same = config(&Layout::default_text());
+        assert!(!l.reload(&same).0.changed(), "same file, nothing to fit");
         let text = Layout::default_text().replace("layout {", "grid columns=8 rows=5\nlayout {");
-        let (fresh, _) = Layout::parse(&text).unwrap();
-        let refit = l.replace(fresh);
+        let (refit, _) = l.reload(&config(&text));
         assert!(!refit.evicted.is_empty());
         assert_eq!((l.cols, l.rows), (8, 5));
         all_shown(&l);
         // Reading it again changes nothing more.
-        let (again, _) = Layout::parse(&l.render()).unwrap();
-        assert!(!l.replace(again).changed());
+        let written = l.render();
+        assert!(!l.reload(&config(&written)).0.changed());
     }
 
     #[test]

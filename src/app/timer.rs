@@ -24,7 +24,7 @@ pub(super) struct Timers {
 
 impl Timers {
     /// The countdown as it was saved: its length, and its end if it's still running.
-    pub(super) fn restored(state: &crate::state::State) -> Self {
+    pub(super) fn restored(state: &niri_dash_system::store::State) -> Self {
         let mut countdown = Countdown::default();
         if state.timer_secs > 0 {
             countdown.length = Duration::from_secs(state.timer_secs as u64);

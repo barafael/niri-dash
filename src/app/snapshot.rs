@@ -1,8 +1,10 @@
 //! `niri-dash snapshot`: render the dashboard offscreen into a PNG, with live data, without
 //! touching the screen. A development tool.
 
-use super::{Error, Input, Result, build, new_ui, renderer_override, set_platform, start_system};
-use crate::layout::{Kind, Layout, RendererChoice};
+use super::{
+    Error, Result, build, new_ui, open_store, renderer_override, set_platform, start_system,
+};
+use crate::layout::{Kind, RendererChoice};
 use crate::theme;
 use niri_dash_system::{Event, Tell, host};
 use slint::platform::software_renderer::{
@@ -84,10 +86,11 @@ pub struct Args {
 /// Render the snapshot `args` describe, of the dashboard or of the standalone app `solo`.
 pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
     let (events_tx, events) = super::loop_channel::<Event>("the dashboard's events");
+    let (opened, saved) = open_store();
     let system = if args.mock {
-        niri_dash_system::mock(events_tx, None)?
+        niri_dash_system::mock(events_tx, Some(opened))?
     } else {
-        start_system(events_tx, solo, false)?
+        start_system(events_tx, solo, false, Some(opened))?
     };
     system.commands.tell(host::Command::Visible(true));
     // NIRI_DASH_RENDERER=gpu: draw with FemtoVG/OpenGL ES into an offscreen texture instead.
@@ -171,9 +174,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
         g.gl().attach_pbuffer(pw, ph)?;
     }
     let mut event_loop: EventLoop<'static, ()> = EventLoop::try_new()?;
-    // Only the config watcher sends inputs: there is no control socket.
-    let (input_tx, inputs) = super::loop_channel::<Input>("the dashboard's inputs");
-    let app = build(&ui, system, input_tx, solo, Layout::load(), true);
+    let app = build(&ui, system, solo, saved, true);
     if let Some(g) = &gpu {
         super::info::show(&ui, &g.gl().renderer());
     }
@@ -195,15 +196,6 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                 let _ = a.handle_event(e);
                 slow.borrow_mut()
                     .push((t.elapsed().as_secs_f64() * 1000.0, label));
-            }
-        })
-        .map_err(|e| e.error)?;
-    let a = app.clone();
-    event_loop
-        .handle()
-        .insert_source(inputs, move |ev, _, _| {
-            if let channel::Event::Msg(i) = ev {
-                let _ = a.handle_input(i);
             }
         })
         .map_err(|e| e.error)?;

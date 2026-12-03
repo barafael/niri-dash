@@ -39,7 +39,6 @@ mod nav;
 mod pomodoro;
 #[cfg(not(target_arch = "wasm32"))]
 mod shell;
-mod state;
 mod theme;
 mod timer;
 mod widget_settings;

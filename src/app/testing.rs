@@ -10,9 +10,11 @@
 
 use super::a11y::bridge::{Request, TreeSink};
 use super::{App, Input, build};
-use crate::layout::{Layout, Loaded};
 use crate::{Control, Dash};
-use niri_dash_system::{Command, Demo, Event, MockSystem, Receiver, System};
+use niri_dash_system::{
+    Command, Demo, Event, MockSystem, Receiver, Refused, Sink, System,
+    store::{self, Core},
+};
 use slint::platform::software_renderer::PremultipliedRgbaColor;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
@@ -35,6 +37,17 @@ thread_local! {
     /// How far the real clock is behind where a stress run took the other one: time never goes
     /// back.
     static AHEAD: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
+    /// state.json as the last harness left it: the next one starts from it, as a dashboard
+    /// started again would.
+    static STATE: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+impl Drop for Harness {
+    fn drop(&mut self) {
+        self.answer_store();
+        let json = serde_json::to_string(self.store.borrow().0.state()).ok();
+        STATE.with_borrow_mut(|s| *s = json);
+    }
 }
 
 impl Platform for TestPlatform {
@@ -140,6 +153,10 @@ pub struct Harness {
     /// the harness's own thread, whenever the dashboard takes a turn: on a thread of its own it
     /// would answer when the machine let it, and the same keys wouldn't give the same run.
     mock: Option<(MockSystem, Receiver<Command>)>,
+
+    /// The store, in memory: config.kdl and state.json as the dashboard told them, and where
+    /// what it tells waits. No files are written.
+    store: RefCell<(Core, std::sync::mpsc::Receiver<store::Command>)>,
 }
 
 /// The time Slint's timers and animations run on.
@@ -252,16 +269,22 @@ impl Harness {
             .with(|w| w.borrow().clone())
             .expect("the dashboard's window");
         ui.window().set_size(PhysicalSize::new(size.0, size.1));
-        let (layout, warnings) = Layout::parse(config).expect("a config that parses");
-        let loaded = Loaded {
-            layout,
-            warnings,
-            broken: false,
-            text: config.to_string(),
+        let state = STATE.with_borrow(Clone::clone);
+        let (core, saved) = Core::open(Some(config.into()), state, "");
+        assert!(saved.config.is_ok(), "a config that parses");
+        // The store's commands go to the store in memory, the others where they went.
+        let (store_tx, store_rx) = std::sync::mpsc::channel();
+        let others = system.commands;
+        let system = System {
+            commands: Sink::new("the system's commands", move |cmd| match cmd {
+                Command::Store(cmd) => store_tx.send(cmd).map_err(|_| Refused::Closed),
+                cmd => others.send(cmd),
+            }),
+            caps: system.caps,
         };
         let (events, events_rx) = super::loop_channel::<Event>("the dashboard's events");
         let (input_tx, inputs) = super::loop_channel::<Input>("the dashboard's inputs");
-        let app = build(&ui, system, input_tx.clone(), None, loaded, true);
+        let app = build(&ui, system, None, saved, true);
         // As on show: the keyboard goes to the dashboard, nothing entered.
         ui.window()
             .dispatch_event(WindowEvent::WindowActiveChanged(true));
@@ -281,6 +304,7 @@ impl Harness {
             width: size.0 as usize,
             delivered: Default::default(),
             mock: None,
+            store: RefCell::new((core, store_rx)),
         };
         me.listen(events_rx);
         me.listen_inputs(inputs);
@@ -529,8 +553,29 @@ impl Harness {
         self.answer_mock();
         self.app.keep_keyboard();
         self.app.access_sync(false);
-        // What the dashboard saved is on disk, for checks that read the files.
-        crate::files::flush();
+        self.answer_store();
+    }
+
+    /// The store in memory takes what the dashboard told it.
+    fn answer_store(&self) {
+        let (core, commands) = &mut *self.store.borrow_mut();
+        while let Ok(cmd) = commands.try_recv() {
+            match cmd {
+                store::Command::Config { rev, ops } => {
+                    if let Some(refused) = core.change_config(rev, ops) {
+                        let _ = self.events.send(Event::Toast(refused));
+                    }
+                }
+                store::Command::State(op) => core.change_state(op),
+                store::Command::Watch(_) => {}
+            }
+        }
+    }
+
+    /// config.kdl's text as the store has it now, empty if it doesn't parse.
+    pub fn config_text(&self) -> String {
+        self.answer_store();
+        self.store.borrow().0.config_text().unwrap_or_default()
     }
 
     /// The mock system takes the commands that wait for it.
@@ -583,5 +628,5 @@ pub use super::stress::{Failure, Monkey, Sandbox};
 
 /// The text of the default config.kdl (what a first start writes).
 pub fn default_config() -> String {
-    Layout::default_text()
+    crate::layout::Layout::default_text()
 }

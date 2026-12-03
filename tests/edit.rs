@@ -76,9 +76,8 @@ impl Issues {
     }
 }
 
-/// The dashboard on the mock system, started from `config` (written to config.kdl first).
+/// The dashboard on the mock system, started from `config`.
 fn dashboard(config: &str) -> Harness {
-    Harness::seed_config(config);
     Harness::with_mock(config)
 }
 
