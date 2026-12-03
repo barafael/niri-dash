@@ -767,7 +767,7 @@ pub fn style_path(name: &str) -> PathBuf {
 
 /// The text of a color scheme or style: its file, else the bundled copy.
 fn load_text(path: &Path, bundled: &[(&str, &str)], name: &str) -> Option<String> {
-    crate::files::read(path).ok().or_else(|| {
+    niri_dash_system::paths::read(path).or_else(|| {
         bundled
             .iter()
             .find(|(n, _)| *n == name)
@@ -790,8 +790,8 @@ pub fn install_bundled() {
     for (dir, set) in [(colorschemes_dir(), COLORSCHEMES), (styles_dir(), STYLES)] {
         for (name, text) in set {
             let p = dir.join(format!("{name}.kdl"));
-            if !crate::files::exists(&p)
-                && let Err(e) = crate::files::write_atomic(&p, text)
+            if niri_dash_system::paths::read(&p).is_none()
+                && let Err(e) = niri_dash_system::paths::write(&p, text)
             {
                 log::warn!("writing {}: {e}", p.display());
             }
@@ -801,7 +801,7 @@ pub fn install_bundled() {
 
 /// Names of the color schemes or styles in a directory, "default" first.
 pub fn list(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = crate::files::list(dir)
+    let mut names: Vec<String> = niri_dash_system::paths::list(dir)
         .into_iter()
         .filter_map(|p| {
             if p.extension().is_some_and(|x| x == "kdl") {

@@ -53,7 +53,7 @@ fn listed(kind: Kind) -> bool {
 }
 
 fn dir() -> PathBuf {
-    crate::files::data_home().join("applications")
+    niri_dash_system::paths::data_home().join("applications")
 }
 
 /// How the entries start us: this binary, by its full path. KWin gives the window list to a

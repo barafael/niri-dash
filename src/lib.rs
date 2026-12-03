@@ -30,7 +30,6 @@ pub use app::web;
 pub use cli::{main, named_socket_path, socket_path};
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
-mod files;
 #[cfg(not(target_arch = "wasm32"))]
 mod gpu;
 mod layout;

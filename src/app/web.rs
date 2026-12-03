@@ -602,7 +602,7 @@ fn run() -> Result<(), String> {
         .search()
         .is_ok_and(|q| web_sys::UrlSearchParams::new_with_str(&q).is_ok_and(|q| q.has("reset")));
     if wants_reset {
-        crate::files::clear();
+        niri_dash_system::paths::clear();
     }
 
     let adapter = CanvasWindow::new(canvas.clone()).map_err(|e| e.to_string())?;
@@ -619,7 +619,7 @@ fn run() -> Result<(), String> {
     let system = sys::simulated(events_tx, None).map_err(|e| e.to_string())?;
     let has_clipboard = system.caps.clipboard;
     let paths = sys::store::Paths::from_env();
-    let read = |p: &std::path::Path| crate::files::read(p).ok();
+    let read = |p: &std::path::Path| sys::paths::read(p);
     let (_, saved) = sys::store::Core::open(
         read(&paths.config),
         read(&paths.state),

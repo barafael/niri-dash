@@ -210,7 +210,7 @@ fn resolve(path: &Path) -> PathBuf {
 /// Write `path` through a temporary file, off the loop. A write that fails is logged.
 async fn write(path: PathBuf, text: String) {
     let shown = path.display().to_string();
-    match tokio::task::spawn_blocking(move || crate::paths::write_atomic(&path, text)).await {
+    match tokio::task::spawn_blocking(move || crate::paths::write(&path, &text)).await {
         Ok(Ok(())) => {}
         Ok(Err(e)) => log::warn!("writing {shown}: {e}"),
         Err(e) => log::warn!("writing {shown}: {e}"),

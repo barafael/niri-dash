@@ -769,7 +769,7 @@ impl Sandbox {
                 path: src.to_path_buf(),
                 source,
             })?;
-            crate::files::write_atomic(&crate::layout::Layout::path(), text)?;
+            niri_dash_system::paths::write(&crate::layout::Layout::path(), &text)?;
         }
         Ok(dir)
     }

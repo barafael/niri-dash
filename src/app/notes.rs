@@ -59,7 +59,7 @@ impl App {
                     continue;
                 }
                 if reload || !notes.contains_key(name) {
-                    let text = crate::files::read(&note_path(name)).unwrap_or_default();
+                    let text = niri_dash_system::paths::read(&note_path(name)).unwrap_or_default();
                     notes.insert(name.clone(), text);
                 }
             }
@@ -112,7 +112,7 @@ impl App {
         for name in dirty {
             let path = note_path(&name);
             let text = notes.get(&name).map(String::as_str).unwrap_or("");
-            if let Err(e) = crate::files::write_atomic(&path, text) {
+            if let Err(e) = niri_dash_system::paths::write(&path, text) {
                 log::warn!("saving {}: {e}", path.display());
                 self.toast(&format!("Saving note {name}: {e}"));
             }
@@ -143,7 +143,7 @@ fn note_name(raw: &str) -> String {
 }
 
 fn note_path(name: &str) -> std::path::PathBuf {
-    crate::files::data_home()
+    niri_dash_system::paths::data_home()
         .join("niri-dash/notes")
         .join(format!("{name}.md"))
 }
