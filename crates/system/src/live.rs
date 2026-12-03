@@ -4,8 +4,8 @@
 use super::{
     COMMAND_QUEUE, Capabilities, Command, EventSender, Feed, Receiver, Sender, Sink, System, audio,
     bluetooth, brightness, channel, clipboard, color, drives, host, keyboard, mascot, media,
-    night_light, notifications, phones, power, privacy, session, sleep, tray, wayland, weather,
-    wifi, windows,
+    night_light, notifications, phones, power, privacy, session, sleep, store, tray, wayland,
+    weather, wifi, windows,
 };
 use crate::compositor;
 use crate::sources::{
@@ -29,6 +29,10 @@ pub struct Options {
     /// clients can't both hold the gamma tables, and a pause lasts as long as whoever took it); a
     /// standalone app leaves it to the dashboard, and only shows it.
     pub hold_night_light: bool,
+
+    /// The store to run, which keeps config.kdl and state.json ([`store::open`]); without one,
+    /// changes to them go nowhere.
+    pub store: Option<store::Opened>,
 }
 
 /// Start the real system on a thread of its own, reporting to `events`. Returns once it is
@@ -48,6 +52,7 @@ pub fn live(events: EventSender, opts: Options) -> std::io::Result<System> {
             };
             let compositor = compositor::detect(rt.handle());
             let ctx = Ctx::new(events.clone(), rt.handle().clone(), compositor);
+            let store_events = events.clone();
             // A connection of our own: reading Wayland events on the dashboard's would hand it
             // its own (a surface's size, frame callbacks) without waking its loop.
             let conn = opts.wayland.then(Connection::connect_to_env).and_then(|c| {
@@ -77,16 +82,26 @@ pub fn live(events: EventSender, opts: Options) -> std::io::Result<System> {
                 None => ctx,
             };
             let (commands, inbox) = System::inbox();
-            let router = {
+            let (router, store) = {
                 let _in_runtime = rt.enter();
-                start(&ctx, opts.feeds, opts.hold_night_light, wayland)
+                let (store, task) = store::spawn(opts.store, store_events);
+                (
+                    start(&ctx, opts.feeds, opts.hold_night_light, wayland, store),
+                    task,
+                )
             };
             // Before the dashboard first shows, which lays out for it.
             compositor::report_output(&ctx);
             if started_tx.send(Ok(System { commands, caps })).is_err() {
                 return;
             }
-            rt.block_on(router.event_loop(inbox));
+            rt.block_on(async {
+                router.event_loop(inbox).await;
+                // The router is gone, and the store's sender with it: it writes what it has.
+                if let Some(store) = store {
+                    let _ = store.await;
+                }
+            });
         })?;
     started_rx
         .recv()
@@ -109,6 +124,7 @@ fn start(
     feeds: Option<&'static [Feed]>,
     hold_night_light: bool,
     wayland: Option<wayland::Handles>,
+    store: Sender<store::Command>,
 ) -> Router {
     let wants = |f: Feed| feeds.is_none_or(|fs| fs.contains(&f));
     let feed = |f: Feed| ctx.live_if(wants(f));
@@ -180,6 +196,7 @@ fn start(
         }),
         mascot: run(MascotActor { ctx: base() }),
         clipboard: run(ClipboardActor(wayland.map(|w| w.clipboard))),
+        store,
         sleep: run(SleepActor {
             awake: sources::sleep::Awake::start(base()),
             ctx: base(),

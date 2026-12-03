@@ -85,7 +85,7 @@ pub struct Args {
 pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
     let (events_tx, events) = super::loop_channel::<Event>("the dashboard's events");
     let system = if args.mock {
-        niri_dash_system::mock(events_tx)?
+        niri_dash_system::mock(events_tx, None)?
     } else {
         start_system(events_tx, solo, false)?
     };

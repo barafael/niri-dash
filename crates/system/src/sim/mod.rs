@@ -30,10 +30,20 @@ const TICK: Duration = Duration::from_millis(200);
 /// Start a simulated system, reporting to `events`: on a thread of its own on the desktop, on the
 /// page's event loop in a browser.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn simulated(events: EventSender) -> std::io::Result<System> {
+pub fn simulated(
+    events: EventSender,
+    store: Option<crate::store::Opened>,
+) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
-    crate::mock::on_thread("niri-dash-sim", move || {
-        Sim::new(now(), events).event_loop(inbox)
+    crate::mock::on_thread("niri-dash-sim", move || async move {
+        let (store, task) = crate::store::spawn(store, events.clone());
+        let mut sim = Sim::new(now(), events);
+        sim.store = Some(store);
+        // Its sender goes with it, and the store writes what it has.
+        drop(sim.event_loop(inbox).await);
+        if let Some(task) = task {
+            let _ = task.await;
+        }
     })?;
     Ok(System {
         commands,
@@ -47,7 +57,10 @@ pub fn simulated(events: EventSender) -> std::io::Result<System> {
 /// Start a simulated system, reporting to `events`: on a thread of its own on the desktop, on the
 /// page's event loop in a browser.
 #[cfg(target_arch = "wasm32")]
-pub fn simulated(events: EventSender) -> std::io::Result<System> {
+pub fn simulated(
+    events: EventSender,
+    _store: Option<crate::store::Opened>,
+) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
     wasm_bindgen_futures::spawn_local(async move {
         Sim::new(now(), events).event_loop(inbox).await;
@@ -155,6 +168,10 @@ struct Reported {
 /// The simulated system.
 pub struct Sim {
     events: EventSender,
+
+    /// Where the store's commands go, if there is a store.
+    store: Option<crate::Sender<crate::store::Command>>,
+
     /// The time of the last look at the world.
     t: f64,
     visible: bool,
@@ -231,6 +248,7 @@ impl Sim {
             picking: None,
             night_light: (false, night_light::NEUTRAL),
             icons,
+            store: None,
         }
     }
 
@@ -523,6 +541,11 @@ impl Sim {
                 self.send(sleep::Event::Done { mode, error: None });
             }
             R::Sleep(sleep::Command::KeepAwake(_)) => {}
+            R::Store(cmd) => {
+                if let Some(store) = &self.store {
+                    let _ = store.try_send(cmd);
+                }
+            }
             R::Clipboard(clipboard::Command::Set(clip)) => copy(&clip),
             R::Clipboard(clipboard::Command::Record(on)) => {
                 if on && !self.recording {

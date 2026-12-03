@@ -616,7 +616,7 @@ fn run() -> Result<(), String> {
 
     let (events_tx, mut events) =
         sys::EventSender::queue("the dashboard's events", sys::EVENT_QUEUE);
-    let system = sys::simulated(events_tx).map_err(|e| e.to_string())?;
+    let system = sys::simulated(events_tx, None).map_err(|e| e.to_string())?;
     let has_clipboard = system.caps.clipboard;
     let app = build(&ui, system, None, Layout::load(), false);
     ui.global::<UiClipboard>().set_available(has_clipboard);

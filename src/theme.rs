@@ -507,8 +507,11 @@ pub fn preset_changes(style: &str) -> Vec<StyleVar> {
 /// A color scheme or style file, parsed once per text. A look is resolved for every file the
 /// Colors and Style tabs list, and again for the one in use on every change; an edited file is
 /// new text, so it is parsed anew.
-fn parsed(text: &str) -> std::rc::Rc<Result<KdlDocument, String>> {
-    type Cache = std::collections::HashMap<String, std::rc::Rc<Result<KdlDocument, String>>>;
+fn parsed(text: &str) -> std::rc::Rc<Result<KdlDocument, niri_dash_system::store::SyntaxError>> {
+    type Cache = std::collections::HashMap<
+        String,
+        std::rc::Rc<Result<KdlDocument, niri_dash_system::store::SyntaxError>>,
+    >;
     thread_local! {
         static PARSED: std::cell::RefCell<Cache> = Default::default();
     }

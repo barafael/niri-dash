@@ -235,7 +235,7 @@ impl Harness {
     /// moving, as the web version runs on. For soak runs and measuring.
     pub fn with_sim(config: &str, size: (u32, u32)) -> Self {
         let (events, events_rx) = super::loop_channel::<Event>("the dashboard's events");
-        let system = niri_dash_system::simulated(events).expect("the simulated system");
+        let system = niri_dash_system::simulated(events, None).expect("the simulated system");
         let mut me = Self::on(config, system, System::inbox().1, size);
         me.listen(events_rx);
         me.app.set_visible(true);

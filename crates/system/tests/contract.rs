@@ -17,7 +17,10 @@ type Start = fn(EventSender) -> std::io::Result<System>;
 
 /// The systems to check: all of them, as the dashboard runs them.
 fn systems() -> Vec<(&'static str, Start)> {
-    let mut systems: Vec<(&'static str, Start)> = vec![("mock", mock), ("simulated", simulated)];
+    let mut systems: Vec<(&'static str, Start)> = vec![
+        ("mock", |events| mock(events, None)),
+        ("simulated", |events| simulated(events, None)),
+    ];
     if inside::inside() {
         systems.push(("live", |events| {
             live(
@@ -26,6 +29,7 @@ fn systems() -> Vec<(&'static str, Start)> {
                     feeds: None,
                     wayland: false,
                     hold_night_light: false,
+                    store: None,
                 },
             )
         }));

@@ -250,11 +250,11 @@ pub(super) fn start_system(
 ) -> Result<System> {
     if std::env::var_os("NIRI_DASH_SIM").is_some() {
         log::info!("running on the simulated system");
-        return Ok(sys::simulated(events)?);
+        return Ok(sys::simulated(events, None)?);
     }
     if std::env::var_os("NIRI_DASH_MOCK").is_some() {
         log::info!("running on the mock system");
-        return Ok(sys::mock(events)?);
+        return Ok(sys::mock(events, None)?);
     }
     Ok(sys::live(
         events,
@@ -263,6 +263,7 @@ pub(super) fn start_system(
             wayland,
             // Only the dashboard runs night light; a standalone app asks it.
             hold_night_light: solo.is_none(),
+            store: None,
         },
     )?)
 }
@@ -319,7 +320,7 @@ fn serve(
     let conn = Connection::connect_to_env()?;
     let keep = stress.is_some();
     let system = if keep {
-        sys::mock(events_tx)?
+        sys::mock(events_tx, None)?
     } else {
         start_system(events_tx, solo, true)?
     };

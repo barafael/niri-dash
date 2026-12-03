@@ -41,7 +41,7 @@ wayland-protocols-plasma = { version = "0.3", features = ["client"] }
 # data sources
 niri-ipc = "26.4"
 sysinfo = "0.40"
-tokio = { version = "1", features = ["rt-multi-thread", "process", "time", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "process", "time", "io-util", "fs"] }
 futures-util = "0.3"
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 system-tray = "0.8"

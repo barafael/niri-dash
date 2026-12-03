@@ -232,6 +232,7 @@ macro_rules! applets {
             Mascot(mascot),
             Clipboard(clipboard),
             Sleep(sleep),
+            Store(store),
         }
     };
 }
@@ -407,4 +408,5 @@ events! {
     NightLight(night_light),
     Mascot(mascot),
     Sleep(sleep),
+    Store(store),
 }

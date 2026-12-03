@@ -11,12 +11,20 @@ use crate::{
     perf, phones, power, privacy, sleep, tray, weather, wifi, windows,
 };
 
-/// Start a mock system on a thread of its own, reporting to `events`.
+/// Start a mock system on a thread of its own, reporting to `events`, with `store` keeping the
+/// files (its files are real; only the system is made up).
 #[cfg(not(target_arch = "wasm32"))]
-pub fn mock(events: EventSender) -> std::io::Result<System> {
+pub fn mock(events: EventSender, store: Option<crate::store::Opened>) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
-    on_thread("niri-dash-mock", move || {
-        MockSystem::new(Demo::new(), events).event_loop(inbox)
+    on_thread("niri-dash-mock", move || async move {
+        let (store, task) = crate::store::spawn(store, events.clone());
+        let mut mock = MockSystem::new(Demo::new(), events);
+        mock.store = Some(store);
+        // Its sender goes with it, and the store writes what it has.
+        drop(mock.event_loop(inbox).await);
+        if let Some(task) = task {
+            let _ = task.await;
+        }
     })?;
     Ok(System {
         commands,
@@ -45,8 +53,13 @@ pub(crate) fn on_thread<F: Future>(
 /// The mock: what every applet shows, and every command it got, in order.
 pub struct MockSystem {
     pub demo: Demo,
+
     pub received: Vec<Command>,
+
     events: EventSender,
+
+    /// Where the store's commands go: a real store, as the files are real.
+    store: Option<crate::Sender<crate::store::Command>>,
 }
 
 impl MockSystem {
@@ -58,14 +71,24 @@ impl MockSystem {
             demo,
             received: Vec::new(),
             events,
+            store: None,
         }
     }
 
     /// Answer commands until every sender is gone; hands back what it saw.
     pub async fn event_loop(mut self, mut inbox: Receiver<Command>) -> Self {
         while let Some(cmd) = inbox.recv().await {
-            let cmd = self.handle(cmd);
-            self.received.push(cmd);
+            match cmd {
+                Command::Store(cmd) => {
+                    if let Some(store) = &self.store {
+                        let _ = store.send(cmd).await;
+                    }
+                }
+                cmd => {
+                    let cmd = self.handle(cmd);
+                    self.received.push(cmd);
+                }
+            }
         }
         self
     }

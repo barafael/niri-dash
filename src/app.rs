@@ -557,6 +557,8 @@ impl App {
                 self.mascot_output(id, stdout)
             }
             Event::Sleep(e) => self.sleep_event(e),
+            // Not running yet: config.kdl and state.json are still written by `files`.
+            Event::Store(_) => {}
         }
         None
     }

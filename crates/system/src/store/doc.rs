@@ -1,6 +1,7 @@
 //! Reading and editing config.kdl's document: values of the right type, and changes that keep
 //! what was written around them (comments, spacing, the order of things).
 
+use super::SyntaxError;
 use kdl::{KdlDocument, KdlEntry, KdlEntryFormat, KdlNode, KdlNodeFormat, KdlValue};
 
 /// A KDL value as a number: a float, or an integer, which is one too (`radius=8` is 8.0).
@@ -94,22 +95,25 @@ pub fn set_int(node: &mut KdlNode, key: &str, value: i32) {
 }
 
 /// Parse a KDL file; a syntax error names its line.
-pub fn parse_doc(text: &str) -> Result<KdlDocument, String> {
-    KdlDocument::parse(text).map_err(|e| {
-        let detail = e.diagnostics.first().map(|d| {
-            let line = text[..d.span.offset().min(text.len())]
-                .lines()
-                .count()
-                .max(1);
-            format!(
-                "line {line}: {}",
-                d.message
-                    .clone()
-                    .or(d.label.clone())
-                    .unwrap_or_else(|| "syntax error".into())
-            )
-        });
-        detail.unwrap_or_else(|| e.to_string())
+pub fn parse_doc(text: &str) -> Result<KdlDocument, SyntaxError> {
+    KdlDocument::parse(text).map_err(|e| match e.diagnostics.first() {
+        Some(d) => SyntaxError {
+            line: Some(
+                text[..d.span.offset().min(text.len())]
+                    .lines()
+                    .count()
+                    .max(1),
+            ),
+            message: d
+                .message
+                .clone()
+                .or(d.label.clone())
+                .unwrap_or_else(|| "syntax error".into()),
+        },
+        None => SyntaxError {
+            line: None,
+            message: e.to_string(),
+        },
     })
 }
 

@@ -837,7 +837,7 @@ impl Layout {
     }
 
     /// Parse a config. Unknown widgets and bad values are skipped with a warning.
-    pub fn parse(text: &str) -> Result<(Self, Vec<String>), String> {
+    pub fn parse(text: &str) -> Result<(Self, Vec<String>), niri_dash_system::store::SyntaxError> {
         Ok(Self::from_file(ConfigFile::open(parse_doc(text)?)))
     }
 
@@ -2752,7 +2752,7 @@ mod tests {
     #[test]
     fn syntax_error_reports_line() {
         let err = Layout::parse("layout {\n  clock col=0 row=0\n  calendar col=\"\n}").unwrap_err();
-        assert!(err.starts_with("line "), "{err}");
+        assert!(err.to_string().starts_with("line "), "{err}");
     }
 
     #[test]

@@ -1,14 +1,149 @@
 //! The files niri-dash keeps: config.kdl, which the user writes too, and state.json, which only
-//! niri-dash does.
+//! niri-dash does. An actor owns both ([`Command`], [`Event`]): the dashboard tells it what
+//! changed, as [`Op`]s and [`StateOp`]s, and it writes them out a moment later, all at once. It
+//! also watches config.kdl, and the theme's files: when someone else changes config.kdl, that
+//! version wins, and the dashboard is told so ([`Event::Config`]). One that is told nothing more
+//! ends, once it has written what it has.
+//!
+//! [`open`] reads both files before the dashboard starts, so it starts from what the store has.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod actor;
+mod core;
 pub mod doc;
 mod file;
 mod state;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use actor::Store;
+pub use core::Core;
 pub use file::ConfigFile;
 use kdl::KdlValue;
 pub use state::{NightLight, Pomodoro, State, StateOp};
+use std::path::PathBuf;
 use strum::{AsRefStr, EnumString};
+
+/// What the dashboard asks of the store.
+#[derive(Debug)]
+pub enum Command {
+    /// Changes to config.kdl, made on the version of it `rev` is. Dropped if the file was read
+    /// again since (the dashboard is told then, and starts over from it).
+    Config { rev: Rev, ops: Vec<Op> },
+
+    /// A change to state.json.
+    State(StateOp),
+
+    /// Watch these files (the color scheme and style in use) and say when one changes. The newest
+    /// list counts.
+    Watch(Vec<PathBuf>),
+}
+
+/// What the store tells the dashboard.
+#[derive(Debug)]
+pub enum Event {
+    /// config.kdl was changed by someone else, and is this now.
+    Config(Box<Config>),
+
+    /// config.kdl was changed by someone else and doesn't parse: changes aren't written over it
+    /// until it does.
+    Broken(SyntaxError),
+
+    /// A file of the theme in use changed.
+    ThemeFiles,
+}
+
+/// Which version of config.kdl: a new one each time someone else changes it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Rev(u32);
+
+/// config.kdl as the store has it, for the dashboard to lay out.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// What the dashboard's changes are made on ([`Command::Config`]).
+    pub rev: Rev,
+
+    pub file: ConfigFile,
+}
+
+/// config.kdl isn't KDL: where, and what is wrong.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[error("{}{message}", line.map(|l| format!("line {l}: ")).unwrap_or_default())]
+pub struct SyntaxError {
+    pub line: Option<usize>,
+
+    pub message: String,
+}
+
+/// Where the files are.
+#[derive(Debug, Clone)]
+pub struct Paths {
+    pub config: PathBuf,
+
+    pub state: PathBuf,
+}
+
+impl Paths {
+    /// `~/.config/niri-dash/config.kdl` and `~/.local/state/niri-dash/state.json`, or what
+    /// `$NIRI_DASH_CONFIG` and `$NIRI_DASH_STATE` say (for development: a scratch copy).
+    pub fn from_env() -> Self {
+        let var = |name| std::env::var_os(name).map(PathBuf::from);
+        Self {
+            config: var("NIRI_DASH_CONFIG")
+                .unwrap_or_else(|| crate::paths::config_home().join("niri-dash/config.kdl")),
+            state: var("NIRI_DASH_STATE")
+                .unwrap_or_else(|| crate::paths::state_home().join("niri-dash/state.json")),
+        }
+    }
+}
+
+/// What the files held when the store opened them: what the dashboard starts from.
+#[derive(Debug, Clone)]
+pub struct Saved {
+    /// config.kdl, or why it doesn't parse.
+    pub config: Result<Config, SyntaxError>,
+
+    pub state: State,
+}
+
+/// A store that has read its files and is ready to start: hand it to the system.
+#[derive(Debug)]
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(
+        dead_code,
+        reason = "a browser runs no store yet: the page keeps nothing"
+    )
+)]
+pub struct Opened {
+    pub(crate) core: Core,
+
+    pub(crate) paths: Paths,
+}
+
+/// Run the store `opened` on the current runtime, reporting to `events`: where to send it
+/// commands, and its task, which ends (with everything written) once the sender is gone. Without
+/// one, what is sent goes nowhere.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn spawn(
+    opened: Option<Opened>,
+    events: crate::EventSender,
+) -> (
+    crate::Sender<Command>,
+    Option<tokio::task::JoinHandle<Store>>,
+) {
+    let (tx, rx) = crate::channel(crate::COMMAND_QUEUE);
+    let task = opened.map(|opened| tokio::spawn(Store::new(opened, events).event_loop(rx)));
+    (tx, task)
+}
+
+/// Read both files (`default` stands in for a config.kdl that isn't there, and is written once the
+/// store runs). For the dashboard to start from, and the store to start with.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn open(paths: Paths, default: &str) -> (Opened, Saved) {
+    let read = |path: &std::path::Path| std::fs::read_to_string(path).ok();
+    let (core, saved) = Core::open(read(&paths.config), read(&paths.state), default);
+    (Opened { core, paths }, saved)
+}
 
 /// A node of config.kdl's `layout` block, the same for as long as the node is there: what
 /// [`Op`]s name a widget by. The dashboard gives the widgets it adds ids of their own.
