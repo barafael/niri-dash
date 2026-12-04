@@ -164,7 +164,7 @@ mod tests {
     #[ignore = "needs a Konsole to switch the tabs of"]
     async fn tabs_in_a_real_konsole() {
         assert!(
-            std::env::var_os("NIRI_DASH_TEST_KONSOLE").is_some(),
+            crate::env::Var::TestKonsole.is_set(),
             "this switches tabs: set NIRI_DASH_TEST_KONSOLE=1 in a throwaway session"
         );
         let conn = zbus::Connection::session().await.unwrap();

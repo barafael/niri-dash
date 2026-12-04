@@ -246,3 +246,26 @@ fn every_widget_is_on_its_groups_page() {
         );
     }
 }
+
+/// The manual's environment page names every variable niri-dash's users have ([`Var::for_users`]),
+/// and no variable niri-dash doesn't know.
+#[test]
+fn environment_page_lists_the_variables() {
+    use niri_dash_system::env::Var;
+    let page = book_dir().join("environment.md");
+    let text = std::fs::read_to_string(&page).unwrap_or_else(|e| panic!("{}: {e}", page.display()));
+    for var in Var::iter().filter(|v| v.for_users()) {
+        assert!(
+            text.contains(&format!("`{var}`")),
+            "{} should list `{var}`",
+            page.display()
+        );
+    }
+    for word in text.split('`').filter(|w| w.starts_with("NIRI_DASH_")) {
+        assert!(
+            Var::iter().any(|v| v.for_users() && v.name() == word),
+            "{} lists {word}, which isn't a user's variable in niri_dash_system::env::Var",
+            page.display()
+        );
+    }
+}

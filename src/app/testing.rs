@@ -379,7 +379,7 @@ impl Harness {
     /// session's bus by mistake.
     pub fn access_connect_unix(&mut self) {
         assert!(
-            std::env::var_os("NIRI_DASH_PRIVATE_BUS").is_some(),
+            niri_dash_system::env::Var::PrivateBus.is_set(),
             "refusing to use the session's accessibility bus from a test"
         );
         self.app

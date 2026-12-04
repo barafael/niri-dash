@@ -17,6 +17,7 @@ pub mod color;
 #[cfg(not(target_arch = "wasm32"))]
 mod compositor;
 pub mod drives;
+pub mod env;
 pub mod host;
 pub mod keyboard;
 #[cfg(not(target_arch = "wasm32"))]

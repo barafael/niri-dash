@@ -16,6 +16,7 @@ mod state;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
+use crate::env::Var;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use actor::Store;
 pub use core::Core;
@@ -88,11 +89,11 @@ impl Paths {
     /// `~/.config/niri-dash/config.kdl` and `~/.local/state/niri-dash/state.json`, or what
     /// `$NIRI_DASH_CONFIG` and `$NIRI_DASH_STATE` say (for development: a scratch copy).
     pub fn from_env() -> Self {
-        let var = |name| std::env::var_os(name).map(PathBuf::from);
+        let var = |v: Var| v.get().map(PathBuf::from);
         Self {
-            config: var("NIRI_DASH_CONFIG")
+            config: var(Var::Config)
                 .unwrap_or_else(|| crate::paths::config_home().join("niri-dash/config.kdl")),
-            state: var("NIRI_DASH_STATE")
+            state: var(Var::State)
                 .unwrap_or_else(|| crate::paths::state_home().join("niri-dash/state.json")),
         }
     }

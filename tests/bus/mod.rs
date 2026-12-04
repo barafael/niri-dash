@@ -71,7 +71,7 @@ pub fn rerun_privately(name: &str) -> bool {
     let status = session
         .arg("--")
         .arg(exe)
-        .env("NIRI_DASH_PRIVATE_BUS", "1")
+        .env(niri_dash_system::env::Var::PrivateBus.name(), "1")
         .env("XDG_RUNTIME_DIR", &runtime)
         // The accessibility bus is made by a plain dbus-daemon: dbus-broker, where it is the
         // default, wants a systemd user manager that a private session doesn't have.

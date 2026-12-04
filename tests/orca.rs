@@ -37,7 +37,7 @@ fn main() {
         inside::skipped("orca");
         return;
     }
-    if std::env::var_os("NIRI_DASH_PRIVATE_BUS").is_some() {
+    if niri_dash_system::env::Var::PrivateBus.is_set() {
         return inner();
     }
     // The box has what these need, so missing it is a failure, not a reason to skip.

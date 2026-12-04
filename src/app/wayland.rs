@@ -6,7 +6,7 @@ use crate::layout::{Layout, RendererChoice};
 use crate::shell::{Mode, Shell, catch_up_clock};
 use crate::tiles::Kind;
 use crate::{Clipboard as UiClipboard, Control, named_socket_path, socket_path};
-use niri_dash_system::{self as sys, Event, System};
+use niri_dash_system::{self as sys, Event, System, env::Var};
 use slint::ComponentHandle;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
@@ -201,11 +201,11 @@ pub(super) fn start_system(
     wayland: bool,
     store: Option<sys::store::Opened>,
 ) -> Result<System> {
-    if std::env::var_os("NIRI_DASH_SIM").is_some() {
+    if Var::Sim.is_set() {
         log::info!("running on the simulated system");
         return Ok(sys::simulated(events, store)?);
     }
-    if std::env::var_os("NIRI_DASH_MOCK").is_some() {
+    if Var::Mock.is_set() {
         log::info!("running on the mock system");
         return Ok(sys::mock(events, store)?);
     }
@@ -230,9 +230,7 @@ pub(super) fn set_platform(window: Rc<dyn WindowAdapter>) -> Result<()> {
 
 /// The renderer `NIRI_DASH_RENDERER` asks for, overriding the config (for development).
 pub(super) fn renderer_override() -> Option<RendererChoice> {
-    std::env::var("NIRI_DASH_RENDERER")
-        .ok()
-        .and_then(|r| r.parse().ok())
+    Var::Renderer.text().and_then(|r| r.parse().ok())
 }
 
 /// `niri-dash stress` on screen: the whole dashboard in a normal window, on the mock system, with
@@ -361,7 +359,7 @@ fn run_loop(
     super::info::show(&ui, &renderer);
     // A screen reader finds the dashboard on the accessibility bus. Never in a stress run, which
     // is a test: tests keep off the session's bus.
-    if stress.is_none() && std::env::var_os("NIRI_DASH_ATSPI").is_none_or(|v| v != "0") {
+    if stress.is_none() && Var::Atspi.get().is_none_or(|v| v != "0") {
         app.access_attach(super::a11y::bridge::unix(input_tx.clone()));
     }
 

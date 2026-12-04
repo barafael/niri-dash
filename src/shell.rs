@@ -442,7 +442,7 @@ impl Shell {
                 layer.set_exclusive_zone(-1);
                 // NIRI_DASH_NO_KEYBOARD=1 is for development: show without grabbing the keyboard.
                 layer.set_keyboard_interactivity(
-                    if std::env::var_os("NIRI_DASH_NO_KEYBOARD").is_some() {
+                    if niri_dash_system::env::Var::NoKeyboard.is_set() {
                         KeyboardInteractivity::None
                     } else {
                         KeyboardInteractivity::Exclusive

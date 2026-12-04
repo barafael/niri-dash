@@ -625,7 +625,7 @@ impl Actor for MascotActor {
         let mascot::Command::Run { id, name, command } = cmd;
         let c = self.ctx.clone();
         self.ctx.spawn(async move {
-            let env = [("NIRI_DASH_MASCOT", name)];
+            let env = [(crate::env::Var::Mascot.name(), name)];
             let timeout = Some(Duration::from_secs(10));
             let stdout = match sources::run_with("sh", &["-c", &command], &env, timeout).await {
                 Ok(stdout) => Some(stdout),

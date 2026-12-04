@@ -725,7 +725,7 @@ mod tests {
     #[ignore = "needs a KWin to change the focus of"]
     async fn windows_in_a_real_kwin() {
         assert!(
-            std::env::var_os("NIRI_DASH_TEST_KWIN").is_some(),
+            crate::env::Var::TestKwin.is_set(),
             "this moves the focus around: set NIRI_DASH_TEST_KWIN=1 in a throwaway session"
         );
         let conn = zbus::Connection::session().await.unwrap();

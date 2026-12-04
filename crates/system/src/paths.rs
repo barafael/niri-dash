@@ -7,7 +7,9 @@ use std::path::PathBuf;
 /// `$NIRI_DASH_HOME/<sub>` if that is set: one directory for everything niri-dash keeps, so tests
 /// and the stress run stay off the real files.
 fn under_home(sub: &str) -> Option<PathBuf> {
-    std::env::var_os("NIRI_DASH_HOME").map(|home| PathBuf::from(home).join(sub))
+    crate::env::Var::Home
+        .get()
+        .map(|home| PathBuf::from(home).join(sub))
 }
 
 /// A directory from `dirs`, or the current directory where there is none (no home directory).
