@@ -60,11 +60,14 @@ pub fn simulated(
 #[cfg(target_arch = "wasm32")]
 pub fn simulated(
     events: EventSender,
-    _store: Option<crate::store::Opened>,
+    store: Option<crate::store::Opened>,
 ) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
+    let store = crate::store::spawn(store, events.clone());
     wasm_bindgen_futures::spawn_local(async move {
-        Sim::new(now(), events).event_loop(inbox).await;
+        let mut sim = Sim::new(now(), events);
+        sim.store = Some(store);
+        sim.event_loop(inbox).await;
     });
     Ok(System {
         commands,

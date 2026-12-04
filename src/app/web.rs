@@ -616,15 +616,11 @@ fn run() -> Result<(), String> {
 
     let (events_tx, mut events) =
         sys::EventSender::queue("the dashboard's events", sys::EVENT_QUEUE);
-    let system = sys::simulated(events_tx, None).map_err(|e| e.to_string())?;
+    // The page keeps config.kdl and state.json in its localStorage, as a desktop keeps them in
+    // files.
+    let (opened, saved) = sys::store::open(sys::store::Paths::from_env(), &Layout::default_text());
+    let system = sys::simulated(events_tx, Some(opened)).map_err(|e| e.to_string())?;
     let has_clipboard = system.caps.clipboard;
-    let paths = sys::store::Paths::from_env();
-    let read = |p: &std::path::Path| sys::paths::read(p);
-    let (_, saved) = sys::store::Core::open(
-        read(&paths.config),
-        read(&paths.state),
-        &Layout::default_text(),
-    );
     let app = build(&ui, system, None, saved, false);
     ui.global::<UiClipboard>().set_available(has_clipboard);
     super::info::show(

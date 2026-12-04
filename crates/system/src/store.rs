@@ -13,6 +13,8 @@ mod core;
 pub mod doc;
 mod file;
 mod state;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use actor::Store;
@@ -107,13 +109,6 @@ pub struct Saved {
 
 /// A store that has read its files and is ready to start: hand it to the system.
 #[derive(Debug)]
-#[cfg_attr(
-    target_arch = "wasm32",
-    allow(
-        dead_code,
-        reason = "a browser runs no store yet: the page keeps nothing"
-    )
-)]
 pub struct Opened {
     pub(crate) core: Core,
 
@@ -136,11 +131,21 @@ pub(crate) fn spawn(
     (tx, task)
 }
 
+/// Run the store `opened` on the page's event loop, reporting to `events`: where to send it
+/// commands. Without one, what is sent goes nowhere.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn spawn(opened: Option<Opened>, events: crate::EventSender) -> crate::Sender<Command> {
+    let (tx, rx) = crate::channel(crate::COMMAND_QUEUE);
+    if let Some(opened) = opened {
+        wasm_bindgen_futures::spawn_local(web::run(opened, events, rx));
+    }
+    tx
+}
+
 /// Read both files (`default` stands in for a config.kdl that isn't there, and is written once the
 /// store runs). For the dashboard to start from, and the store to start with.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn open(paths: Paths, default: &str) -> (Opened, Saved) {
-    let read = |path: &std::path::Path| std::fs::read_to_string(path).ok();
+    let read = crate::paths::read;
     let (core, saved) = Core::open(read(&paths.config), read(&paths.state), default);
     (Opened { core, paths }, saved)
 }
