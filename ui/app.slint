@@ -9,7 +9,7 @@ import { Segment, SegmentBar } from "controls/segments.slint";
 import { Muted, SectionLabel } from "labels.slint";
 import { SideList } from "lists.slint";
 import { HintLabel, TrayMenu } from "overlays.slint";
-import { RowKind, SettingControl, SettingRow } from "settings-card.slint";
+import { RowKind, SettingControl, SettingRow, SettingsCard } from "settings-card.slint";
 import { ColorsTab, SchemeItem, StyleItem, StyleKey, StyleRow, StyleTab } from "sidebar.slint";
 import { ArrangeTab } from "edit/arrange.slint";
 import { WidgetsTab } from "edit/palette.slint";
@@ -603,9 +603,6 @@ export component Dash inherits Window {
     }
     // The category under the keyboard cursor, on the categories' stop.
     in-out property <int> filter-cursor;
-    function cfg-on(i: int) -> bool {
-        root.cfg-open && root.side-keys && root.side-cursor == i
-    }
     changed settings-id => {
         // Other rows: start at the top, and a text field of the one that went lets go.
         self.side-cursor = self.settings-id == 0 && self.side-restore >= 0 ? self.side-restore : 0;
@@ -1490,99 +1487,19 @@ export component Dash inherits Window {
         // leaves), with everything else faded back. A click outside, or Escape, closes it. It steps
         // aside while the keys are on the widgets (sizing, moving) or the hints are up, so the
         // widgets can be seen.
-        card-layer := Rectangle {
-            property <bool> up: root.cfg-open && (!root.canvas-keys || root.side-keys) && Nav.mode != NavMode.hints;
-            property <float> shift: self.up ? 1 : 0;
-            animate shift { duration: 180ms * Theme.motion; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
-            visible: self.shift > 0.001;
-            z: 300;
-            opacity: self.shift;
-            Rectangle {
-                background: Theme.backdrop.with-alpha(0.6);
-                TouchArea {
-                    clicked => { root.close-card(); }
-                }
-            }
-            card := Rectangle {
-                property <length> pad: 18px;
-                property <length> head-h: 40px;
-                property <length> foot-h: 30px;
-                width: min(480px, parent.width - 48px);
-                // As tall as the rows, up to the screen less some room around.
-                property <length> body-h: min(settings-list.preferred-height, max(120px, root.height - 220px));
-                height: self.pad * 2 + self.head-h + 8px + self.body-h + 8px + self.foot-h;
-                x: (root.avail-w - self.width) / 2;
-                y: (root.height - self.height) / 2 + (1 - card-layer.shift) * 18px;
-                border-radius: Theme.radius;
-                background: Theme.panel;
-                border-width: 1px;
-                border-color: Theme.border;
-                drop-shadow-blur: 30px;
-                drop-shadow-color: Theme.shadow;
-                accessible-role: tab-panel;
-                accessible-label: root.settings-title + " settings";
-                TouchArea { }
-                VerticalLayout {
-                    padding: card.pad;
-                    spacing: 8px;
-                    HorizontalLayout {
-                        height: card.head-h;
-                        spacing: 8px;
-                        Text {
-                            text: root.settings-title;
-                            color: Theme.text;
-                            font-size: Theme.font-title;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                        }
-                        IconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: Icons.close;
-                            accessible-label: "Close settings";
-                            size: 32px;
-                            tint: Theme.dim;
-                            clicked => { root.close-card(); }
-                        }
-                    }
-                    cfg-side := SideList {
-                        height: card.body-h;
-                        content-height: settings-list.preferred-height;
-                        settings-list := VerticalLayout {
-                            width: parent.width;
-                            spacing: 6px;
-                            for v[i] in root.setting-rows: SettingControl {
-                                live: card-layer.up;
-                                kfocus: root.cfg-on(i);
-                                edit-tick: root.side-edit-tick;
-                                revealed(y, h) => { cfg-side.reveal(y, h); }
-                                kind: v.kind;
-                                label: v.label;
-                                value: v.value;
-                                on: v.on;
-                                modified: v.changed;
-                                can-dec: v.can-dec;
-                                can-inc: v.can-inc;
-                                placeholder: v.placeholder;
-                                step(d) => { root.setting-step(v.index, d); }
-                                reset => { root.setting-reset(v.index); }
-                                text-entered(text) => {
-                                    root.setting-text(v.index, text);
-                                    keys.focus();
-                                }
-                            }
-                        }
-                    }
-                    Text {
-                        height: card.foot-h;
-                        text: "j k h l Enter · Backspace resets · Ctrl+h j k l next widget · Esc closes";
-                        color: Theme.dim;
-                        font-size: Theme.font-small;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
+        card-layer := SettingsCard {
+            up: root.cfg-open && (!root.canvas-keys || root.side-keys) && Nav.mode != NavMode.hints;
+            avail-w: root.avail-w;
+            settings-title: root.settings-title;
+            setting-rows: root.setting-rows;
+            cursor: root.cfg-open && root.side-keys ? root.side-cursor : -1;
+            edit-tick: root.side-edit-tick;
+            close => { root.close-card(); }
+            setting-step(i, d) => { root.setting-step(i, d); }
+            setting-reset(i) => { root.setting-reset(i); }
+            setting-text(i, text) => {
+                root.setting-text(i, text);
+                keys.focus();
             }
         }
 

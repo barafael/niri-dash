@@ -1,8 +1,9 @@
-// A widget's settings, as the card in the middle of the screen shows them.
+// A widget's settings: the card in the middle of the screen, and its rows.
 import { Icons, Theme } from "theme.slint";
 import { IconButton } from "controls/buttons.slint";
 import { Switch } from "controls/switch.slint";
 import { TextField } from "controls/text-field.slint";
+import { SideList } from "lists.slint";
 
 export enum RowKind { stepper, toggle, text }
 
@@ -164,6 +165,116 @@ export component SettingControl inherits Rectangle {
                 }
                 placeholder-text: root.placeholder;
                 accepted(text) => { root.text-entered(text); }
+            }
+        }
+    }
+}
+
+// A widget's settings, in a card in the middle of the screen (over the space the sidebar
+// leaves), with everything else faded back. A click outside, or Escape, closes it. It steps
+// aside while the keys are on the widgets (sizing, moving) or the hints are up, so the
+// widgets can be seen.
+export component SettingsCard inherits Rectangle {
+    // Up, or stepped aside (and fading out).
+    in property <bool> up;
+    // The width the sidebar leaves: the card sits in the middle of it.
+    in property <length> avail-w;
+    in property <string> settings-title;
+    in property <[SettingRow]> setting-rows;
+    // Which row the keyboard cursor is on (-1: none), and a change that puts the keyboard in
+    // that row's text field.
+    in property <int> cursor: -1;
+    in property <int> edit-tick;
+    callback close();
+    callback setting-step(int, int);
+    callback setting-reset(int);
+    callback setting-text(int, string);
+    property <float> shift: self.up ? 1 : 0;
+    animate shift { duration: 180ms * Theme.motion; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
+    visible: self.shift > 0.001;
+    z: 300;
+    opacity: self.shift;
+    Rectangle {
+        background: Theme.backdrop.with-alpha(0.6);
+        TouchArea {
+            clicked => { root.close(); }
+        }
+    }
+    card := Rectangle {
+        property <length> pad: 18px;
+        property <length> head-h: 40px;
+        property <length> foot-h: 30px;
+        width: min(480px, parent.width - 48px);
+        // As tall as the rows, up to the screen less some room around.
+        property <length> body-h: min(settings-list.preferred-height, max(120px, root.height - 220px));
+        height: self.pad * 2 + self.head-h + 8px + self.body-h + 8px + self.foot-h;
+        x: (root.avail-w - self.width) / 2;
+        y: (root.height - self.height) / 2 + (1 - root.shift) * 18px;
+        border-radius: Theme.radius;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: Theme.shadow;
+        accessible-role: tab-panel;
+        accessible-label: root.settings-title + " settings";
+        TouchArea { }
+        VerticalLayout {
+            padding: card.pad;
+            spacing: 8px;
+            HorizontalLayout {
+                height: card.head-h;
+                spacing: 8px;
+                Text {
+                    text: root.settings-title;
+                    color: Theme.text;
+                    font-size: Theme.font-title;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.close;
+                    accessible-label: "Close settings";
+                    size: 32px;
+                    tint: Theme.dim;
+                    clicked => { root.close(); }
+                }
+            }
+            cfg-side := SideList {
+                height: card.body-h;
+                content-height: settings-list.preferred-height;
+                settings-list := VerticalLayout {
+                    width: parent.width;
+                    spacing: 6px;
+                    for v[i] in root.setting-rows: SettingControl {
+                        live: root.up;
+                        kfocus: root.cursor == i;
+                        edit-tick: root.edit-tick;
+                        revealed(y, h) => { cfg-side.reveal(y, h); }
+                        kind: v.kind;
+                        label: v.label;
+                        value: v.value;
+                        on: v.on;
+                        modified: v.changed;
+                        can-dec: v.can-dec;
+                        can-inc: v.can-inc;
+                        placeholder: v.placeholder;
+                        step(d) => { root.setting-step(v.index, d); }
+                        reset => { root.setting-reset(v.index); }
+                        text-entered(text) => { root.setting-text(v.index, text); }
+                    }
+                }
+            }
+            Text {
+                height: card.foot-h;
+                text: "j k h l Enter · Backspace resets · Ctrl+h j k l next widget · Esc closes";
+                color: Theme.dim;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
             }
         }
     }
