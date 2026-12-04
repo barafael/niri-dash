@@ -610,7 +610,7 @@ fn kind_name(app: &App) -> String {
             .iter()
             .find(|w| w.id == id)
             .map_or(format!("widget {id}"), |w| {
-                super::enums::kind_from_ui(w.kind).name().to_string()
+                crate::tiles::kind_from_ui(w.kind).name().to_string()
             }),
         Place::Edit => "edit mode".into(),
         Place::Hints => "hints".into(),

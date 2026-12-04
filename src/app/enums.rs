@@ -1,56 +1,10 @@
 //! The sources', the layout's and the theme's enums as the Slint ones, and back: `x_to_ui` and
 //! `x_from_ui`.
 
-use crate::layout::{self, Kind};
-use crate::{WidgetKind, theme};
+use crate::layout;
+
+use crate::theme;
 use niri_dash_system::{power, tray, weather};
-use strum::IntoEnumIterator;
-
-pub(super) fn kind_to_ui(k: Kind) -> WidgetKind {
-    match k {
-        Kind::Clock => WidgetKind::Clock,
-        Kind::Calendar => WidgetKind::Calendar,
-        Kind::SystemMonitor => WidgetKind::SystemMonitor,
-        Kind::Windows => WidgetKind::Windows,
-        Kind::Wifi => WidgetKind::Wifi,
-        Kind::Bluetooth => WidgetKind::Bluetooth,
-        Kind::Battery => WidgetKind::Battery,
-        Kind::Volume => WidgetKind::Volume,
-        Kind::Brightness => WidgetKind::Brightness,
-        Kind::Notifications => WidgetKind::Notifications,
-        Kind::Tray => WidgetKind::Tray,
-        Kind::ClaudeSessions => WidgetKind::ClaudeSessions,
-        Kind::Clipboard => WidgetKind::Clipboard,
-        Kind::Weather => WidgetKind::Weather,
-        Kind::Memory => WidgetKind::Memory,
-        Kind::Disks => WidgetKind::Disks,
-        Kind::Network => WidgetKind::Network,
-        Kind::Gpu => WidgetKind::Gpu,
-        Kind::ClaudeUsage => WidgetKind::ClaudeUsage,
-        Kind::Media => WidgetKind::Media,
-        Kind::Session => WidgetKind::Session,
-        Kind::Mascot => WidgetKind::Mascot,
-        Kind::Privacy => WidgetKind::Privacy,
-        Kind::NightLight => WidgetKind::NightLight,
-        Kind::RemovableDrives => WidgetKind::RemovableDrives,
-        Kind::Phone => WidgetKind::Phone,
-        Kind::Notes => WidgetKind::Notes,
-        Kind::Timer => WidgetKind::Timer,
-        Kind::Stopwatch => WidgetKind::Stopwatch,
-        Kind::ColorPicker => WidgetKind::ColorPicker,
-        Kind::KeyboardLayout => WidgetKind::KeyboardLayout,
-        Kind::SleepTimer => WidgetKind::SleepTimer,
-        Kind::Pomodoro => WidgetKind::Pomodoro,
-        Kind::About => WidgetKind::About,
-        Kind::NiriDashInfo => WidgetKind::NiriDashInfo,
-    }
-}
-
-pub(super) fn kind_from_ui(k: WidgetKind) -> Kind {
-    Kind::iter()
-        .find(|&x| kind_to_ui(x) == k)
-        .expect("every widget kind is a kind")
-}
 
 pub(super) fn shape_to_ui(s: layout::Shape) -> crate::Shape {
     match s {
@@ -169,50 +123,5 @@ pub(super) fn device_kind_to_ui(k: power::DeviceKind) -> crate::DeviceKind {
         K::Gamepad => crate::DeviceKind::Gamepad,
         K::Phone => crate::DeviceKind::Phone,
         K::Other => crate::DeviceKind::Other,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The values of `export enum <name> { ... }` in a Slint file.
-    fn slint_enum<'a>(src: &'a str, name: &str) -> Vec<&'a str> {
-        let head = format!("export enum {name} {{");
-        let start = src.find(&head).expect("the enum is declared") + head.len();
-        let end = start + src[start..].find('}').expect("the enum is closed");
-        src[start..end]
-            .split(',')
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .collect()
-    }
-
-    /// Every kind has a Slint `WidgetKind` value spelled like its config name, Rust maps it to
-    /// that value, and frame.slint shows a widget for it.
-    #[test]
-    fn every_kind_has_a_slint_widget() {
-        let data = include_str!("../../ui/data.slint");
-        let frame = include_str!("../../ui/frame.slint");
-        let values = slint_enum(data, "WidgetKind");
-        for kind in Kind::iter() {
-            let name = kind.name();
-            assert!(
-                values.contains(&name),
-                "ui/data.slint: WidgetKind has no `{name}`"
-            );
-            assert_eq!(
-                format!("{:?}", kind_to_ui(kind)),
-                format!("{kind:?}"),
-                "kind_to_ui maps {kind:?} to the wrong WidgetKind"
-            );
-            let arm = format!("if root.inst.kind == WidgetKind.{name}:");
-            assert!(frame.contains(&arm), "ui/frame.slint has no `{arm}` arm");
-        }
-        assert_eq!(
-            values.len(),
-            Kind::iter().count(),
-            "WidgetKind has values that are no Kind: {values:?}"
-        );
     }
 }

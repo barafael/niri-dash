@@ -2,8 +2,10 @@
 //! appears ([`Surface`]): on Wayland ([`wayland`]) or in a browser (`crate::web`). A standalone app
 //! (`niri-dash app <widget>`) is the same, with one widget in a normal window.
 
-use crate::layout::{Kind, Layout};
-use crate::{Control, Dash, Power as UiPower, Shell as UiShell, Tray as UiTray, WidgetInst, theme};
+use crate::{
+    Control, Dash, Power as UiPower, Shell as UiShell, Tray as UiTray, WidgetInst, layout::Layout,
+    theme, tiles::Kind,
+};
 use niri_dash_system::{self as sys, Capabilities, Command, Event, IconSrc, System, Tell};
 use slint::{
     ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode,
@@ -49,6 +51,7 @@ pub mod stress;
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub mod testing;
+mod tiles;
 mod timer;
 mod undo;
 #[cfg(not(target_arch = "wasm32"))]
@@ -253,6 +256,9 @@ struct App {
     toast_timer: Timer,
     /// The blend between two themes under way, stepped once per frame.
     look_blend: RefCell<Option<look::Blend>>,
+    /// The problems loading the theme last toasted: reloading the same theme after any save to
+    /// config.kdl says them again only when they change.
+    look_problems: RefCell<Vec<String>>,
     /// Installed font families for the Style tab (looked up on first use).
     fonts: RefCell<Option<Vec<String>>>,
     /// The surface is up but the entrance animation hasn't started yet.
@@ -640,6 +646,7 @@ fn build(
         menu_address: Default::default(),
         toast_timer: Timer::default(),
         look_blend: Default::default(),
+        look_problems: Default::default(),
         fonts: Default::default(),
         reveal_pending: Cell::new(false),
         warmed: Cell::new(false),

@@ -1,7 +1,7 @@
 //! The clock and calendar widgets, and the clock's other time zones.
 
 use super::{App, model, set_if_changed};
-use crate::layout::Kind;
+use crate::tiles::Kind;
 use crate::{CalDay, Calendar, Clock, Dash};
 use chrono::{Datelike, Local, Months, NaiveDate, Timelike};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};

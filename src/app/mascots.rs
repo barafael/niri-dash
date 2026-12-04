@@ -4,7 +4,7 @@ use super::edit::character;
 use super::enums::outfit_to_ui;
 use super::{App, set_if_changed};
 use crate::Dash;
-use crate::layout::Kind;
+use crate::tiles::Kind;
 use niri_dash_system::{Tell, mascot};
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::RefCell;

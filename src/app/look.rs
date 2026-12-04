@@ -270,10 +270,14 @@ impl App {
         theme::load_look(&l.colorscheme, &l.style, &l.style_overrides)
     }
 
-    /// Show `target` (blending over to it with `animate`), toasting any `problems` loading it.
+    /// Show `target` (blending over to it with `animate`), toasting any `problems` loading it
+    /// that weren't the last ones toasted.
     pub(super) fn show_look(&self, target: theme::Look, problems: &[String], animate: bool) {
-        if !problems.is_empty() {
-            self.toast(&format!("Theme: {}", problems.join("; ")));
+        if *self.look_problems.borrow() != problems {
+            *self.look_problems.borrow_mut() = problems.to_vec();
+            if !problems.is_empty() {
+                self.toast(&format!("Theme: {}", problems.join("; ")));
+            }
         }
         let ui = self.ui();
         let from = theme::current(&ui);

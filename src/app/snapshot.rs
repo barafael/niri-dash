@@ -4,8 +4,9 @@
 use super::{
     Error, Result, build, new_ui, open_store, renderer_override, set_platform, start_system,
 };
-use crate::layout::{Kind, RendererChoice};
+use crate::layout::RendererChoice;
 use crate::theme;
+use crate::tiles::Kind;
 use niri_dash_system::{Event, Tell, host};
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
@@ -40,7 +41,7 @@ pub struct Args {
     edit: bool,
     /// Render a standalone app (a widget name) instead of the dashboard.
     #[arg(long, value_enum)]
-    pub app: Option<crate::layout::Kind>,
+    pub app: Option<crate::tiles::Kind>,
     /// Open this sidebar tab.
     #[arg(long, value_enum, requires = "edit")]
     tab: Option<Tab>,

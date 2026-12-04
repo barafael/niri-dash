@@ -3,7 +3,7 @@
 
 use super::{App, set_if_changed};
 use crate::Dash;
-use crate::layout::Kind;
+use crate::tiles::Kind;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

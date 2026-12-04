@@ -4,7 +4,7 @@
 //! Plasma the entries also let niri-dash see the window list: KWin gives that only to programs
 //! whose desktop file asks for it.
 
-use crate::layout::Kind;
+use crate::tiles::Kind;
 use std::path::{Path, PathBuf};
 use strum::IntoEnumIterator;
 
@@ -44,12 +44,6 @@ pub fn app_id(kind: Kind) -> String {
 /// The window title and the launcher name.
 pub fn name(kind: Kind) -> String {
     format!("{} (niri-dash)", kind.info().title)
-}
-
-/// Whether a kind gets an entry. Notifications don't: while the dashboard runs it owns the
-/// notification history, and a separate app would show an empty list.
-fn listed(kind: Kind) -> bool {
-    kind != Kind::Notifications
 }
 
 fn dir() -> PathBuf {
@@ -130,7 +124,7 @@ pub fn entries(remove: bool) -> Result<()> {
     std::fs::create_dir_all(&dir).map_err(io_err("creating", &dir))?;
     let exec = exec();
     let mut n = 0;
-    for kind in Kind::iter().filter(|&k| listed(k)) {
+    for kind in Kind::iter().filter(|&k| crate::tiles::listed(k)) {
         let path = dir.join(format!("{}.desktop", app_id(kind)));
         std::fs::write(&path, entry(kind, &exec)).map_err(io_err("writing", &path))?;
         n += 1;

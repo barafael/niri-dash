@@ -1,7 +1,7 @@
 //! Laying out the dashboard by itself.
 //!
 //! Given the widgets and the grid, [`arrange`] decides where every widget goes and how big it
-//! is. Each widget has a size it looks best at ([`crate::layout::KindInfo::default_size`]), a
+//! is. Each widget has a size it looks best at ([`crate::tiles::KindInfo::default_size`]), a
 //! smallest and a largest size, and a [`Group`] it belongs with. A layout is good when every
 //! widget is close to its preferred size and shape, the grid is full, and a group stays together.
 //!
@@ -25,7 +25,9 @@
 //! A [`Params`] reads from and writes to a line of config.kdl (`autolayout algo="guillotine" …`),
 //! so a set that works can be copied out of edit mode and kept.
 
-use crate::layout::{Group, Kind, Layout, ROUND_MAX, ROUND_SIZE, Rect};
+use crate::layout::{Layout, ROUND_MAX, ROUND_SIZE, Rect};
+
+use crate::tiles::{Group, Kind};
 use kdl::{KdlNode, KdlValue};
 use strum::{AsRefStr, EnumIter, EnumString, IntoEnumIterator};
 use web_time::Instant;

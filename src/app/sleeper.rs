@@ -3,7 +3,7 @@
 //! handed to the system.
 
 use super::{App, set_if_changed};
-use crate::layout::Kind;
+use crate::tiles::Kind;
 use crate::widget_settings::{Opt, get_bool, get_str};
 use crate::{Dash, Sleep as UiSleep, SleepMode, SleepStatus};
 use chrono::Local;
