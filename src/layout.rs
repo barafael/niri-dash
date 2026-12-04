@@ -2450,6 +2450,7 @@ mod tests {
                 "night-light",
                 "removable-drives",
                 "phone",
+                "audio-devices",
                 "sleep-timer",
                 "pomodoro",
                 "about",

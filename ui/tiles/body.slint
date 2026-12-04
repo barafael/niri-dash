@@ -11,6 +11,7 @@ import { WindowsWidget, ClaudeSessionsWidget, NotificationsWidget, TrayWidget, M
 import { MascotWidget } from "../widgets/mascot.slint";
 import { KeyboardLayoutWidget, ColorPickerWidget, TimerWidget, StopwatchWidget, NotesWidget, ClipboardWidget } from "../widgets/tools.slint";
 import { PrivacyWidget, RemovableDrivesWidget, PhoneWidget } from "../widgets/devices.slint";
+import { AudioDevicesWidget } from "../widgets/sound.slint";
 import { SleepTimerWidget } from "../widgets/sleep.slint";
 import { PomodoroWidget } from "../widgets/pomodoro.slint";
 import { AboutWidget } from "../widgets/about.slint";
@@ -53,6 +54,7 @@ export component WidgetBody inherits Rectangle {
     if root.inst.kind == WidgetKind.night-light: NightLightWidget { round: root.round; nav: root.nav; }
     if root.inst.kind == WidgetKind.removable-drives: RemovableDrivesWidget { nav: root.nav; }
     if root.inst.kind == WidgetKind.phone: PhoneWidget { round: root.round; nav: root.nav; }
+    if root.inst.kind == WidgetKind.audio-devices: AudioDevicesWidget { nav: root.nav; }
     if root.inst.kind == WidgetKind.sleep-timer: SleepTimerWidget { round: root.round; nav: root.nav; }
     if root.inst.kind == WidgetKind.pomodoro: PomodoroWidget { round: root.round; nav: root.nav; }
     if root.inst.kind == WidgetKind.about: AboutWidget { nav: root.nav; }

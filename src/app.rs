@@ -46,6 +46,7 @@ mod privacy;
 mod sleeper;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod snapshot;
+mod sound;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod stress;
 #[cfg(not(target_arch = "wasm32"))]
@@ -308,6 +309,7 @@ struct App {
     clipboard: clipboard::History,
     arrange: arrange::Arrange,
     mixer: audio::Mixer,
+    sound: sound::Sound,
     /// The media player's cover as last shown, and its image.
     media_art: RefCell<Option<(IconSrc, Option<Image>)>>,
     /// Where the dashboard would appear, as the system last said: the surface lays out for it
@@ -611,6 +613,7 @@ fn wire(app: &Rc<App>, ui: &Dash) {
     privacy::wire(app, ui);
     night_light::wire(app, ui);
     devices::wire(app, ui);
+    sound::wire(app, ui);
     info::wire(app, ui);
     mascots::wire(app, ui);
     sleeper::wire(app, ui);
@@ -692,6 +695,7 @@ fn build(
         config_broken: Cell::new(broken),
         watched,
         mixer: Default::default(),
+        sound: Default::default(),
         media_art: Default::default(),
         output: Cell::new(None),
         clock: Default::default(),

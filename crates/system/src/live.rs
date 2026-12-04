@@ -399,6 +399,11 @@ impl Actor for AudioActor {
             SetStreamVolume(id, v) => a.set_stream_volume(id, v),
             ToggleStreamMute(id) => a.toggle_stream_mute(id),
             SetDefaultSink(id) => a.set_default_sink(id),
+            SetDefault(direction, device) => a.set_default(direction, device),
+            SetDeviceVolume(direction, device, v) => a.set_device_volume(direction, device, v),
+            ToggleDeviceMute(direction, device) => a.toggle_device_mute(direction, device),
+            SetPort(direction, device, port) => a.set_port(direction, device, port),
+            SetProfile(card, profile) => a.set_profile(card, profile),
         }
     }
 }

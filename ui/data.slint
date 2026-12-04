@@ -614,6 +614,49 @@ export global Audio {
     callback toggle-mic-mute();
 }
 
+// The audio devices widget, as KDE's audio settings: a tab each for the outputs, the inputs and
+// the cards, each a list of rows the app builds.
+export enum AudioDirection { output, input }
+export enum AudioTab { output, input, cards }
+// A device (the default is picked here), its volume, one of its ports, a card (a heading), one
+// of the card's profiles.
+export enum AudioRowKind { device, level, port, card, profile }
+export enum AudioIcon { speaker, headphones, headset, screen, mic, line }
+
+export struct AudioRow {
+    kind: AudioRowKind,
+    icon: AudioIcon,
+    // What it is called ("Speakers", "Analog Stereo Duplex").
+    label: string,
+    // Under or beside it: the port in use, "unplugged".
+    detail: string,
+    // A device that is the default; the port or profile in use.
+    on: bool,
+    // A port with nothing plugged in.
+    unavailable: bool,
+    volume: float,
+    muted: bool,
+    direction: AudioDirection,
+    // What it acts on: the device (device, level, port) or the card (card, profile).
+    target: string,
+    // What it picks: the port or the profile.
+    value: string,
+    // The first and the last of a run of choices, for their corners.
+    first: bool,
+    last: bool,
+}
+
+export global AudioDevices {
+    in property <[AudioRow]> outputs;
+    in property <[AudioRow]> inputs;
+    in property <[AudioRow]> cards;
+    callback set-default(AudioDirection, string);
+    callback set-volume(AudioDirection, string, float);
+    callback toggle-mute(AudioDirection, string);
+    callback set-port(AudioDirection, string, string);
+    callback set-profile(string, string);
+}
+
 export global Brightness {
     in property <bool> available;
     in-out property <float> level;

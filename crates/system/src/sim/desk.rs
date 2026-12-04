@@ -499,58 +499,103 @@ const MUSIC: u32 = 61;
 const BROWSER: u32 = 62;
 const CALL: u32 = 63;
 
-/// The mixer: everything in it is set by hand, but who plays comes and goes.
+/// The mixer: everything in it is set by hand, but who plays comes and goes, and so do the
+/// earbuds.
 pub struct Mixer {
-    volume: f32,
-    muted: bool,
-    mic: (f32, bool),
     /// The output picked by hand; otherwise the headphones while connected.
     chosen: Option<u32>,
+
+    /// Whether the earbuds were connected when last asked: which output the default was then.
+    headphones: bool,
+
     streams: HashMap<u32, (f32, bool)>,
+
+    /// Every device with its own volume; the earbuds and their card show only while connected.
+    devices: audio::Devices,
+}
+
+/// The outputs' ids for the volume widget, and their names for the devices widget.
+const OUTPUTS: [(u32, &str); 3] = [
+    (HEADPHONES, audio::DEMO_BUDS),
+    (SPEAKERS, audio::DEMO_SPEAKERS),
+    (HDMI, audio::DEMO_HDMI),
+];
+
+fn output_name(id: u32) -> &'static str {
+    OUTPUTS
+        .iter()
+        .find(|(o, _)| *o == id)
+        .map_or(audio::DEMO_SPEAKERS, |(_, name)| name)
 }
 
 impl Mixer {
     pub fn new() -> Self {
         Self {
-            volume: 0.55,
-            muted: false,
-            mic: (0.7, false),
             chosen: None,
+            headphones: false,
             streams: HashMap::new(),
+            devices: audio::Devices::demo(),
         }
+    }
+
+    /// The default output: the one picked, while it is there.
+    fn default_output(&self) -> u32 {
+        self.chosen
+            .filter(|&id| id != HEADPHONES || self.headphones)
+            .unwrap_or(if self.headphones {
+                HEADPHONES
+            } else {
+                SPEAKERS
+            })
     }
 
     pub fn handle(&mut self, cmd: audio::Command) {
-        use audio::Command as C;
-        match cmd {
-            C::SetVolume(v) => self.volume = v,
-            C::ToggleMute => self.muted = !self.muted,
-            C::SetMicVolume(v) => self.mic.0 = v,
-            C::ToggleMicMute => self.mic.1 = !self.mic.1,
-            C::SetStreamVolume(id, v) => self.streams.entry(id).or_insert((0.8, false)).0 = v,
+        use audio::{Command as C, Direction};
+        let out = output_name(self.default_output()).to_string();
+        let device = match cmd {
+            C::SetVolume(v) => C::SetDeviceVolume(Direction::Output, out, v),
+            C::ToggleMute => C::ToggleDeviceMute(Direction::Output, out),
+            C::SetMicVolume(v) => C::SetDeviceVolume(Direction::Input, audio::DEMO_MIC.into(), v),
+            C::ToggleMicMute => C::ToggleDeviceMute(Direction::Input, audio::DEMO_MIC.into()),
+            C::SetStreamVolume(id, v) => {
+                self.streams.entry(id).or_insert((0.8, false)).0 = v;
+                return;
+            }
             C::ToggleStreamMute(id) => {
                 let s = self.streams.entry(id).or_insert((0.8, false));
                 s.1 = !s.1;
+                return;
             }
-            C::SetDefaultSink(id) => self.chosen = Some(id),
-        }
+            C::SetDefaultSink(id) => {
+                self.chosen = Some(id);
+                return;
+            }
+            C::SetDefault(Direction::Output, name) => {
+                self.chosen = OUTPUTS.iter().find(|(_, n)| *n == name).map(|(id, _)| *id);
+                return;
+            }
+            other => other,
+        };
+        self.devices.apply(&device);
     }
 
     pub fn state(
-        &self,
+        &mut self,
         t: f64,
         playing: bool,
         headphones: bool,
         icons: &mut Icons,
     ) -> audio::State {
-        let mut outputs = vec![(SPEAKERS, "Speakers"), (HDMI, "HDMI (LG UltraFine)")];
-        if headphones {
-            outputs.insert(0, (HEADPHONES, "Fairbuds"));
+        self.headphones = headphones;
+        let default = output_name(self.default_output());
+        let mut devices = self.devices.clone();
+        if !headphones {
+            devices.outputs.retain(|d| d.name != audio::DEMO_BUDS);
+            devices.cards.retain(|c| c.name != audio::DEMO_BUDS_CARD);
         }
-        let default = self
-            .chosen
-            .filter(|id| outputs.iter().any(|(o, _)| o == id))
-            .unwrap_or(if headphones { HEADPHONES } else { SPEAKERS });
+        for d in &mut devices.outputs {
+            d.default = d.name == default;
+        }
         let stream = |id: u32, app: &str, icons: &mut Icons| {
             let (volume, muted) = self.streams.get(&id).copied().unwrap_or((0.8, false));
             audio::Stream {
@@ -571,24 +616,26 @@ impl Mixer {
         if scene(t) == Scene::Call {
             streams.push(stream(CALL, "Video call", icons));
         }
+        let out = devices.outputs.iter().find(|d| d.default);
+        let mic = devices.inputs.iter().find(|d| d.default);
         audio::State {
-            volume: self.volume,
-            muted: self.muted,
-            mic: Some(self.mic),
-            sink_name: outputs
+            volume: out.map_or(0.0, |d| d.volume),
+            muted: out.is_some_and(|d| d.muted),
+            mic: mic.map(|d| (d.volume, d.muted)),
+            sink_name: out.map(|d| d.description.clone()).unwrap_or_default(),
+            sinks: OUTPUTS
                 .iter()
-                .find(|(id, _)| *id == default)
-                .map_or("Speakers", |(_, name)| name)
-                .to_string(),
-            sinks: outputs
-                .iter()
-                .map(|(id, name)| audio::Sink {
-                    id: *id,
-                    name: (*name).into(),
-                    default: *id == default,
+                .filter_map(|&(id, name)| {
+                    let d = devices.outputs.iter().find(|d| d.name == name)?;
+                    Some(audio::Sink {
+                        id,
+                        name: d.description.clone(),
+                        default: d.default,
+                    })
                 })
                 .collect(),
             streams,
+            devices,
         }
     }
 }

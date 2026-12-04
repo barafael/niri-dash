@@ -31,6 +31,7 @@ impl App {
         a.set_mic_muted(s.mic.is_none_or(|(_, m)| m));
         a.set_sink_name(s.sink_name.as_str().into());
         self.sync_mixer(&s);
+        self.show_sound(&s.devices);
     }
 
     fn sync_mixer(&self, s: &State) {

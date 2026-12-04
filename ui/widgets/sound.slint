@@ -1,0 +1,276 @@
+// Audio devices, as KDE's audio settings show them: which output and input is the default, their
+// volume and port, and the cards' profiles (which decide what outputs and inputs there are).
+import { Theme, Icons } from "../theme.slint";
+import { AudioDevices, AudioDirection, AudioTab, AudioRow, AudioRowKind, AudioIcon } from "../data.slint";
+import { Icon, Header, Muted, Empty, ScrollList, Row, SliderRow, SegmentBar, Segment, SectionLabel, NavScope } from "../common.slint";
+
+global AudioLook {
+    public pure function icon(i: AudioIcon) -> image {
+        i == AudioIcon.headphones ? Icons.headphones
+            : i == AudioIcon.headset ? Icons.headphones
+            : i == AudioIcon.screen ? Icons.monitor
+            : i == AudioIcon.mic ? Icons.mic
+            : i == AudioIcon.line ? Icons.volume
+            : Icons.speaker
+    }
+}
+
+// A device: the dot says it is the default, a click makes it so.
+component DeviceRow inherits Row {
+    in property <AudioRow> item;
+    accessible-label: root.item.label;
+    accessible-value: (root.item.on ? "default" : "") + (root.item.on && root.item.muted ? ", " : "") + (root.item.muted ? "muted" : "");
+    height: 40px;
+    selected: root.item.on;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        // The radio button.
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            border-width: 2px;
+            border-color: root.item.on ? Theme.accent : Theme.faint;
+            Rectangle {
+                visible: root.item.on;
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.accent;
+            }
+        }
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: AudioLook.icon(root.item.icon);
+            size: 18px;
+            tint: root.item.on ? Theme.text : Theme.dim;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.item.label;
+                font-size: Theme.font-body;
+                font-weight: root.item.on ? 600 : 400;
+                color: Theme.text;
+                overflow: elide;
+            }
+            if root.item.detail != "": Muted {
+                text: root.item.detail;
+            }
+        }
+    }
+}
+
+// One of a device's ports or a card's profiles: a tick on the one in use.
+component ChoiceRow inherits Row {
+    in property <AudioRow> item;
+    accessible-label: root.item.label;
+    accessible-value: (root.item.on ? "in use" : "") + (root.item.on && root.item.detail != "" ? ", " : "") + root.item.detail;
+    height: 30px;
+    HorizontalLayout {
+        padding-left: 30px;
+        padding-right: 8px;
+        spacing: 6px;
+        Rectangle {
+            width: 16px;
+            if root.item.on: Icon {
+                source: Icons.check;
+                size: 14px;
+                tint: Theme.accent;
+            }
+        }
+        Text {
+            text: root.item.label;
+            font-size: Theme.font-small;
+            color: root.item.on ? Theme.text : root.item.unavailable ? Theme.faint : Theme.dim;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.item.detail != "": Text {
+            text: root.item.detail;
+            font-size: Theme.font-small;
+            color: Theme.faint;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component AudioDevicesWidget inherits Rectangle {
+    in property <bool> nav;
+    in-out property <AudioTab> tab: AudioTab.output;
+    property <[AudioRow]> rows: root.tab == AudioTab.output ? AudioDevices.outputs
+        : root.tab == AudioTab.input ? AudioDevices.inputs : AudioDevices.cards;
+    property <string> empty-text: root.tab == AudioTab.output ? "No outputs"
+        : root.tab == AudioTab.input ? "No inputs: a card's profile may turn a microphone on (Cards)"
+        : "No sound cards";
+    // Out of range reads as an empty row.
+    property <AudioRow> here: root.rows[keys.cursor];
+    property <bool> on-level: root.rows.length > 0 && root.here.kind == AudioRowKind.level;
+    property <bool> on-device: root.rows.length > 0 && (root.here.kind == AudioRowKind.device || root.here.kind == AudioRowKind.level || root.here.kind == AudioRowKind.port);
+    function show(t: AudioTab) {
+        root.tab = t;
+        keys.move-to(0);
+    }
+    function use(r: AudioRow) {
+        if (r.kind == AudioRowKind.device) {
+            AudioDevices.set-default(r.direction, r.target);
+        } else if (r.kind == AudioRowKind.level) {
+            AudioDevices.toggle-mute(r.direction, r.target);
+        } else if (r.kind == AudioRowKind.port) {
+            AudioDevices.set-port(r.direction, r.target, r.value);
+        } else if (r.kind == AudioRowKind.profile) {
+            AudioDevices.set-profile(r.target, r.value);
+        }
+    }
+    // Set (v in 0..1) or step (by d, v = -1) the volume on row i.
+    function set-level(i: int, v: float, d: float) {
+        let r = root.rows[i];
+        if (r.kind == AudioRowKind.level) {
+            AudioDevices.set-volume(r.direction, r.target, clamp(v >= 0 ? v : r.volume + d, 0, 1));
+        }
+    }
+    VerticalLayout {
+        padding: Theme.pad;
+        spacing: 6px;
+        Header {
+            icon: Icons.speaker;
+            title: "Audio devices";
+        }
+        SegmentBar {
+            Segment {
+                label: "Output";
+                accessible-role: radio-button;
+                active: root.tab == AudioTab.output;
+                first: true;
+                last: false;
+                clicked => { root.show(AudioTab.output); }
+            }
+            Segment {
+                label: "Input";
+                accessible-role: radio-button;
+                active: root.tab == AudioTab.input;
+                first: false;
+                last: false;
+                clicked => { root.show(AudioTab.input); }
+            }
+            Segment {
+                label: "Cards";
+                accessible-role: radio-button;
+                active: root.tab == AudioTab.cards;
+                first: false;
+                last: true;
+                clicked => { root.show(AudioTab.cards); }
+            }
+        }
+        if root.rows.length == 0: Empty {
+            vertical-stretch: 1;
+            text: root.empty-text;
+        }
+        if root.rows.length > 0: list := ScrollList {
+            vertical-stretch: 1;
+            cursor-keys: keys.on;
+            for r[i] in root.rows: VerticalLayout {
+                property <bool> kfocus: keys.on && keys.cursor == i;
+                // A little air above each device but the first, and each card.
+                padding-top: i > 0 && (r.kind == AudioRowKind.device || r.kind == AudioRowKind.card) ? 8px : 0px;
+                if r.kind == AudioRowKind.device: DeviceRow {
+                    item: r;
+                    kfocus: parent.kfocus;
+                    revealed(y, h) => { list.reveal(y, h); }
+                    clicked => { root.use(r); }
+                }
+                if r.kind == AudioRowKind.level: Rectangle {
+                    height: 32px;
+                    changed kfocus => {
+                        if (self.kfocus) {
+                            list.reveal(self.absolute-position.y, self.height);
+                        }
+                    }
+                    property <bool> kfocus: parent.kfocus;
+                    SliderRow {
+                        x: 22px;
+                        width: parent.width - 22px;
+                        value <=> r.volume;
+                        label: (r.direction == AudioDirection.input ? "Input volume" : "Volume") + (r.muted ? ", muted" : "");
+                        icon-label: (r.muted ? "Unmute " : "Mute ") + r.label;
+                        icon: r.direction == AudioDirection.input ? (r.muted ? Icons.mic-off : Icons.mic) : (r.muted ? Icons.volume-mute : Icons.volume);
+                        icon-tint: r.muted ? Theme.faint : Theme.text;
+                        icon-box: 28px;
+                        tint: r.muted ? Theme.faint : r.direction == AudioDirection.input ? Theme.good : Theme.accent;
+                        kfocus: parent.kfocus;
+                        changed(v) => { AudioDevices.set-volume(r.direction, r.target, v); }
+                        icon-clicked => { AudioDevices.toggle-mute(r.direction, r.target); }
+                    }
+                }
+                if r.kind == AudioRowKind.port || r.kind == AudioRowKind.profile: ChoiceRow {
+                    item: r;
+                    first: r.first;
+                    last: r.last;
+                    kfocus: parent.kfocus;
+                    revealed(y, h) => { list.reveal(y, h); }
+                    clicked => { root.use(r); }
+                }
+                if r.kind == AudioRowKind.card: SectionLabel {
+                    height: 20px;
+                    text: r.label;
+                }
+            }
+        }
+    }
+    // o, i and c show the outputs, the inputs and the cards. j/k walk the rows: Enter makes a
+    // device the default, picks a port or a profile, or mutes on a volume; h/l and the digits set
+    // the volume, m mutes the device the cursor is in.
+    keys := NavScope {
+        accessible-label: "Audio devices";
+        active: root.nav;
+        count: root.rows.length;
+        hl-does: root.on-level ? "quieter, louder" : "";
+        enter-does: root.rows.length == 0 ? ""
+            : root.here.kind == AudioRowKind.device ? (root.here.on ? "" : "make it the default")
+            : root.here.kind == AudioRowKind.level ? (root.here.muted ? "unmute" : "mute")
+            : root.here.kind == AudioRowKind.port ? (root.here.on ? "" : "use this port")
+            : root.here.kind == AudioRowKind.profile ? (root.here.on ? "" : "use this profile") : "";
+        binds: [
+            { key: "o", does: "outputs", on: root.tab != AudioTab.output },
+            { key: "i", does: "inputs", on: root.tab != AudioTab.input },
+            { key: "c", does: "cards", on: root.tab != AudioTab.cards },
+            { key: "m", does: root.here.muted ? "unmute" : "mute", on: root.on-device },
+            { key: "0-9", does: "0 to 90 %", on: root.on-level },
+        ];
+        // Card names are headings.
+        skip(i) => { return i < root.rows.length && root.rows[i].kind == AudioRowKind.card; }
+        activate(i) => {
+            if (i < root.rows.length) {
+                root.use(root.rows[i]);
+            }
+        }
+        adjust(i, d) => {
+            if (i < root.rows.length && root.rows[i].kind == AudioRowKind.level) {
+                root.set-level(i, -1, d * 0.05);
+                return true;
+            }
+            false
+        }
+        letter(t, i) => {
+            if (t == "o" || t == "i" || t == "c") {
+                root.show(t == "o" ? AudioTab.output : t == "i" ? AudioTab.input : AudioTab.cards);
+                return true;
+            }
+            if (t == "m" && root.on-device) {
+                AudioDevices.toggle-mute(root.here.direction, root.here.target);
+                return true;
+            }
+            if (t.is-float() && t.character-count == 1 && root.on-level) {
+                // 0 is silence, as on the volume widget.
+                root.set-level(i, t.to-float() / 10, 0);
+                return true;
+            }
+            false
+        }
+    }
+}

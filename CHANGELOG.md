@@ -22,6 +22,10 @@ All notable changes to niri-dash and niri-dash-system. The format follows
   notifications, clipboard, Wi-Fi, Bluetooth, Claude sessions, keyboard layouts, build info).
 - **A widget's own hint label:** `hint="x"` in config.kdl. Lower-case letters and digits, not
   starting with `f` or `q`, and not clashing with a kind's label or another widget's.
+- **An audio devices widget** (`audio-devices`, hint `au`), like the audio page of KDE's System
+  Settings: the outputs and inputs with the default, each one's volume and mute, and its port
+  (speakers or headphones; an unplugged jack is greyed out), and the sound cards' profiles. It
+  goes through PipeWire's PulseAudio server (`pactl`). `o` `i` `c` switch its tabs.
 - The build info widget says which graphics API and GPU draw the dashboard
   ("FemtoVG, OpenGL ES 3.2 Mesa …" and the device), not only "OpenGL ES".
 

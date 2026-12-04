@@ -28,7 +28,7 @@ The browser version is the same dashboard on a simulated system.
 | **Activity** | Windows by workspace, notifications, clipboard history, sticky notes, Claude Code sessions and usage, a mascot, an About card |
 | **Media** | Now playing (MPRIS) |
 | **System** | CPU, memory, disks, network and GPU, battery and power profiles, privacy (who uses the microphone, camera or screen) |
-| **Devices** | Wi-Fi, Bluetooth, removable drives, phone (KDE Connect) |
+| **Devices** | Wi-Fi, Bluetooth, removable drives, phone (KDE Connect), audio devices (outputs, inputs, ports, card profiles) |
 | **Controls** | Volume, brightness, night light, system tray, session (lock, suspend, log out, …), keyboard layout, color picker |
 
 Sizes and settings of each are in the [widget reference](https://barafael.github.io/niri-dash/manual/reference/widgets/index.html).

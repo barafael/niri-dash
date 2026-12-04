@@ -31,6 +31,7 @@
 | [`bluetooth`](devices.md#bluetooth) | `bt` | Devices | Devices, connect, adapter on/off | 3×3 | rectangular, round |
 | [`removable-drives`](devices.md#removable-drives) | `rd` | Devices | USB drives and SD cards: mount, open, eject | 3×2 | rectangular |
 | [`phone`](devices.md#phone) | `ph` | Devices | KDE Connect: battery, ring to find it, send files | 3×2 | rectangular, round |
+| [`audio-devices`](devices.md#audio-devices) | `au` | Devices | Outputs and inputs: the default, volume, port; the cards' profiles | 4×5 | rectangular |
 | [`volume`](controls.md#volume) | `vo` | Controls | Speaker and microphone; outputs and apps when bigger | 3×3 | rectangular, round |
 | [`brightness`](controls.md#brightness) | `br` | Controls | Screen backlight | 3×1 | rectangular, round |
 | [`tray`](controls.md#tray) | `tr` | Controls | Status icons and their menus | 4×1 | rectangular |
@@ -584,6 +585,22 @@
 
 </div>
 <!-- ANCHOR_END: phone -->
+
+<!-- ANCHOR: audio-devices -->
+<div class="widget-facts">
+
+| Name in `config.kdl` | `audio-devices` |
+|---|---|
+| Title | Audio devices |
+| Label (`f`) | `au` |
+| Shows | Outputs and inputs: the default, volume, port; the cards' profiles |
+| Group | Devices |
+| Size in cells | 4×5 by default, 3×3 at least, 6×8 at most |
+| Shapes | rectangular |
+| Settings | none |
+
+</div>
+<!-- ANCHOR_END: audio-devices -->
 
 <!-- ANCHOR: sleep-timer -->
 <div class="widget-facts">

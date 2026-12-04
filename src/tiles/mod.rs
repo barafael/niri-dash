@@ -53,6 +53,7 @@ pub enum Kind {
     NightLight,
     RemovableDrives,
     Phone,
+    AudioDevices,
     SleepTimer,
     Pomodoro,
     About,
@@ -477,6 +478,19 @@ impl Kind {
                 settings: &[],
                 icon: "smartphone",
             },
+            Kind::AudioDevices => &KindInfo {
+                title: "Audio devices",
+                hint: "au",
+                description: "Outputs and inputs: the default, volume, port; the cards' profiles",
+                default_size: (4, 5),
+                min_size: (3, 3),
+                max_size: (6, 8),
+                group: Group::Devices,
+                can_be_round: false,
+                starts_round: false,
+                settings: &[],
+                icon: "audio-card",
+            },
             Kind::SleepTimer => &KindInfo {
                 title: "Sleep timer",
                 hint: "sl",
@@ -620,6 +634,8 @@ pub const AFFINITIES: &[(&[Kind], f32)] = {
         (&[Wifi, Network], 0.7),
         (&[Bluetooth, Phone], 0.6),
         (&[Phone, RemovableDrives], 0.5),
+        (&[AudioDevices, Volume], 0.8),
+        (&[AudioDevices, Bluetooth], 0.5),
         (&[Battery, Wifi], 0.3),
         (&[Battery, Bluetooth], 0.3),
         // The machine's load.
@@ -727,6 +743,7 @@ pub fn feeds(kind: Kind) -> &'static [Feed] {
         Kind::NightLight => &[Feed::NightLight],
         Kind::RemovableDrives => &[Feed::Drives],
         Kind::Phone => &[Feed::Phone],
+        Kind::AudioDevices => &[Feed::Audio],
         // The sleep timer's actor always runs; there is nothing to watch.
         Kind::SleepTimer => &[],
         // Its notices are local ones, like the timer's.
@@ -798,6 +815,7 @@ pub fn kind_to_ui(k: Kind) -> WidgetKind {
         Kind::NightLight => WidgetKind::NightLight,
         Kind::RemovableDrives => WidgetKind::RemovableDrives,
         Kind::Phone => WidgetKind::Phone,
+        Kind::AudioDevices => WidgetKind::AudioDevices,
         Kind::Notes => WidgetKind::Notes,
         Kind::Timer => WidgetKind::Timer,
         Kind::Stopwatch => WidgetKind::Stopwatch,

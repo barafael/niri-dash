@@ -21,6 +21,7 @@ pub mod perf;
 pub mod pipewire;
 pub mod power;
 pub mod privacy;
+pub mod pulse;
 pub mod session;
 pub mod sleep;
 pub mod tray;

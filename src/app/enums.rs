@@ -4,7 +4,7 @@
 use crate::layout;
 
 use crate::theme;
-use niri_dash_system::{power, tray, weather};
+use niri_dash_system::{audio, power, tray, weather};
 
 pub(super) fn shape_to_ui(s: layout::Shape) -> crate::Shape {
     match s {
@@ -123,5 +123,31 @@ pub(super) fn device_kind_to_ui(k: power::DeviceKind) -> crate::DeviceKind {
         K::Gamepad => crate::DeviceKind::Gamepad,
         K::Phone => crate::DeviceKind::Phone,
         K::Other => crate::DeviceKind::Other,
+    }
+}
+
+pub(super) fn direction_to_ui(d: audio::Direction) -> crate::AudioDirection {
+    match d {
+        audio::Direction::Output => crate::AudioDirection::Output,
+        audio::Direction::Input => crate::AudioDirection::Input,
+    }
+}
+
+pub(super) fn direction_from_ui(d: crate::AudioDirection) -> audio::Direction {
+    match d {
+        crate::AudioDirection::Output => audio::Direction::Output,
+        crate::AudioDirection::Input => audio::Direction::Input,
+    }
+}
+
+pub(super) fn port_kind_to_ui(k: audio::PortKind) -> crate::AudioIcon {
+    use audio::PortKind as K;
+    match k {
+        K::Speaker => crate::AudioIcon::Speaker,
+        K::Headphones => crate::AudioIcon::Headphones,
+        K::Headset => crate::AudioIcon::Headset,
+        K::Screen => crate::AudioIcon::Screen,
+        K::Mic => crate::AudioIcon::Mic,
+        K::Line => crate::AudioIcon::Line,
     }
 }

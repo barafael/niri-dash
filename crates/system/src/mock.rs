@@ -182,7 +182,9 @@ impl MockSystem {
                         a.mic = a.mic.map(|(_, muted)| (v, muted));
                     }
                     audio::Command::ToggleMicMute => a.mic = a.mic.map(|(v, m)| (v, !m)),
-                    _ => {}
+                    ref c => {
+                        a.devices.apply(c);
+                    }
                 }
                 self.send(audio::Event::State(self.demo.audio.clone()));
             }
@@ -544,6 +546,7 @@ fn demo_audio() -> audio::State {
         sink_name: "Speakers".into(),
         sinks: Vec::new(),
         streams: Vec::new(),
+        devices: audio::Devices::demo(),
     }
 }
 

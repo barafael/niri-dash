@@ -1,9 +1,9 @@
 //! Default speaker and microphone through PipeWire's `wpctl`; per-app volume and the outputs
-//! from the PipeWire graph (`pw-dump`).
+//! from the PipeWire graph (`pw-dump`); the devices, their ports and the cards' profiles from its
+//! PulseAudio server (`pactl`).
 
-use super::icons::Icons;
-use super::{Ctx, Dedup, IconSrc, Trigger, pipewire, run};
-pub use crate::audio::{Sink, State, Stream};
+use super::{Ctx, Dedup, IconSrc, Trigger, icons::Icons, pipewire, pulse, run};
+pub use crate::audio::{Direction, Sink, State, Stream};
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -83,6 +83,10 @@ async fn fetch(icons: &mut Icons) -> State {
             Default::default()
         }
     };
+    let devices = pulse::devices().await.unwrap_or_else(|e| {
+        log::debug!("pactl list: {e}");
+        Default::default()
+    });
     State {
         volume,
         muted,
@@ -90,6 +94,7 @@ async fn fetch(icons: &mut Icons) -> State {
         sink_name,
         sinks,
         streams,
+        devices,
     }
 }
 
@@ -100,6 +105,9 @@ pub struct Audio {
     source: watch::Sender<Option<f32>>,
     /// Per-app volume: (node id, volume).
     stream: watch::Sender<Option<(u32, f32)>>,
+
+    /// A device's volume: (its direction, its name, volume).
+    device: watch::Sender<Option<(Direction, String, f32)>>,
 }
 
 /// Set the volume of a node: its id, or a default device like `@DEFAULT_AUDIO_SINK@`.
@@ -113,9 +121,9 @@ async fn set_node_volume(node: &str, v: f32) {
 impl Audio {
     pub fn start(ctx: Ctx) -> Self {
         let c = ctx.clone();
-        // PipeWire's pulse server reports device and default changes, and playing apps
-        // (sink-input) for the per-app mixer. Recording streams (source-output) are left to the
-        // privacy widget.
+        // PipeWire's pulse server reports device and default changes, profile changes (card),
+        // and playing apps (sink-input) for the per-app mixer. Recording streams (source-output)
+        // are left to the privacy widget.
         let trigger = Trigger::default();
         ctx.on_command_lines(
             "pactl",
@@ -124,6 +132,7 @@ impl Audio {
                 l.contains(" on sink #")
                     || l.contains(" on source #")
                     || l.contains(" on server")
+                    || l.contains(" on card #")
                     || l.contains(" on sink-input #")
             },
             trigger.clone(),
@@ -148,6 +157,13 @@ impl Audio {
             stream: ctx.latest(|(id, v): (u32, f32)| async move {
                 set_node_volume(&id.to_string(), v).await
             }),
+            device: ctx.latest(
+                |(direction, name, v): (Direction, String, f32)| async move {
+                    if let Err(e) = pulse::set_volume(direction, &name, v).await {
+                        log::debug!("pactl set volume of {name}: {e}");
+                    }
+                },
+            ),
             ctx,
         }
     }
@@ -185,6 +201,39 @@ impl Audio {
             run("wpctl", &["set-default", &id.to_string()])
                 .await
                 .map(|_| ())
+        });
+    }
+
+    pub fn set_default(&self, direction: Direction, device: String) {
+        let what = match direction {
+            Direction::Output => "Output",
+            Direction::Input => "Input",
+        };
+        self.ctx.act(
+            what,
+            async move { pulse::set_default(direction, &device).await },
+        );
+    }
+
+    pub fn set_device_volume(&self, direction: Direction, device: String, v: f32) {
+        let _ = self.device.send(Some((direction, device, v)));
+    }
+
+    pub fn toggle_device_mute(&self, direction: Direction, device: String) {
+        self.ctx.act("Mute", async move {
+            pulse::toggle_mute(direction, &device).await
+        });
+    }
+
+    pub fn set_port(&self, direction: Direction, device: String, port: String) {
+        self.ctx.act("Port", async move {
+            pulse::set_port(direction, &device, &port).await
+        });
+    }
+
+    pub fn set_profile(&self, card: String, profile: String) {
+        self.ctx.act("Profile", async move {
+            pulse::set_profile(&card, &profile).await
         });
     }
 
