@@ -37,8 +37,6 @@ impl From<zbus::Error> for Error {
     }
 }
 
-pub type Result<T, E = Error> = std::result::Result<T, E>;
-
 const KWIN: &str = "org.kde.KWin";
 
 /// Whether KWin is on the session bus (a Plasma session that doesn't say so in its environment).
@@ -86,7 +84,7 @@ fn layouts(list: Vec<(String, String, String)>, current: u32) -> keyboard::Layou
     }
 }
 
-async fn fetch_layouts(ctx: &Ctx) -> Result<keyboard::Layouts> {
+async fn fetch_layouts(ctx: &Ctx) -> Result<keyboard::Layouts, Error> {
     let (dest, path, iface) = KEYBOARD;
     let conn = ctx.bus(false).await?;
     let list: Vec<(String, String, String)> = conn
@@ -185,7 +183,7 @@ fn script_source(me: &str, report: &str, body: &str) -> String {
 /// KWin has no call for its windows, only scripts can get at them: run `body` in one, and return
 /// its answer. KWin reads the script from a file, so the file goes in the runtime directory, which
 /// only we can write to: anything that could put one there would be running code inside KWin.
-async fn run_script(conn: &zbus::Connection, body: &str) -> Result<String> {
+async fn run_script(conn: &zbus::Connection, body: &str) -> Result<String, Error> {
     let dir = dirs::runtime_dir()
         .or_else(dirs::cache_dir)
         .ok_or(Error::NoScriptDir)?;
@@ -278,7 +276,7 @@ const WINDOW_KEY: &str =
 
 /// Every ordinary window (not a panel or a dialog's shadow) by the pid of its process. A process
 /// with several keeps one of them.
-async fn list_windows(conn: &zbus::Connection) -> Result<HashMap<i32, u64>> {
+async fn list_windows(conn: &zbus::Connection) -> Result<HashMap<i32, u64>, Error> {
     let answer = run_script(
         conn,
         "return workspace.windowList()\
@@ -294,13 +292,13 @@ async fn list_windows(conn: &zbus::Connection) -> Result<HashMap<i32, u64>> {
         .collect())
 }
 
-pub async fn windows_by_pid(ctx: &Ctx) -> Result<HashMap<i32, u64>> {
+pub async fn windows_by_pid(ctx: &Ctx) -> Result<HashMap<i32, u64>, Error> {
     list_windows(&ctx.bus(false).await?).await
 }
 
 /// Bring up the first window `pick` (script code about `w`) holds for: from another desktop, and
 /// out of being minimized, too. If there is none it has gone, and there is nothing to do.
-async fn activate(conn: &zbus::Connection, pick: &str) -> Result<()> {
+async fn activate(conn: &zbus::Connection, pick: &str) -> Result<(), Error> {
     run_script(
         conn,
         &format!(
@@ -313,7 +311,7 @@ async fn activate(conn: &zbus::Connection, pick: &str) -> Result<()> {
     .map(|_| ())
 }
 
-async fn activate_window(conn: &zbus::Connection, id: u64) -> Result<()> {
+async fn activate_window(conn: &zbus::Connection, id: u64) -> Result<(), Error> {
     activate(conn, &format!(r#"{WINDOW_KEY} === "{id:016x}""#)).await
 }
 
@@ -336,7 +334,7 @@ pub fn focus_pid(ctx: &Ctx, pid: i32) {
 // Session.
 
 /// Plasma's logout screen, which asks before it logs out (as niri's dialog does).
-pub async fn logout(ctx: &Ctx) -> Result<()> {
+pub async fn logout(ctx: &Ctx) -> Result<(), Error> {
     ctx.bus(false)
         .await?
         .call_method(
@@ -358,7 +356,7 @@ fn argb_to_rgb(argb: u32) -> [f64; 3] {
 }
 
 /// Let the user click a pixel anywhere with KWin's color picker; `None` if they cancelled.
-pub async fn pick_color(ctx: &Ctx) -> Result<Option<[f64; 3]>> {
+pub async fn pick_color(ctx: &Ctx) -> Result<Option<[f64; 3]>, Error> {
     let conn = ctx.bus(false).await?;
     let reply = conn
         .call_method(
@@ -388,7 +386,7 @@ pub async fn pick_color(ctx: &Ctx) -> Result<Option<[f64; 3]>> {
 // On-screen messages.
 
 /// Show `text` in Plasma's on-screen display, with an icon name from the icon theme.
-pub async fn show_osd(ctx: &Ctx, text: &str, icon: &str) -> Result<()> {
+pub async fn show_osd(ctx: &Ctx, text: &str, icon: &str) -> Result<(), Error> {
     ctx.bus(false)
         .await?
         .call_method(
@@ -472,14 +470,14 @@ type Props = HashMap<String, OwnedValue>;
 /// What the night light's tasks tell it.
 pub enum NightLightInner {
     /// KWin's state, for the widget.
-    Read(Result<Props>),
+    Read(Result<Props, Error>),
     /// Whether we hold a pause now.
     Held(bool),
     /// KWin's state, to decide what a command means.
     Decide {
         cmd: crate::night_light::Cmd,
         announce: bool,
-        read: Result<Props>,
+        read: Result<Props, Error>,
     },
 }
 
@@ -527,7 +525,7 @@ fn decide(cmd: crate::night_light::Cmd, s: NightLightState) -> Decision {
 }
 
 /// KWin's night light right now.
-async fn read_props(ctx: &Ctx) -> Result<Props> {
+async fn read_props(ctx: &Ctx) -> Result<Props, Error> {
     let (dest, path, iface) = NIGHT_LIGHT;
     let conn = ctx.bus(false).await?;
     let p = zbus::fdo::PropertiesProxy::builder(&conn)
@@ -675,7 +673,7 @@ impl NightLight {
     }
 }
 
-async fn take_pause(ctx: &Ctx) -> Result<Pause> {
+async fn take_pause(ctx: &Ctx) -> Result<Pause, Error> {
     let (dest, path, iface) = NIGHT_LIGHT;
     let conn = ctx.bus(false).await?;
     let cookie: u32 = conn
@@ -687,7 +685,7 @@ async fn take_pause(ctx: &Ctx) -> Result<Pause> {
     Ok(Pause { conn, cookie })
 }
 
-async fn release_pause(p: Pause) -> Result<()> {
+async fn release_pause(p: Pause) -> Result<(), Error> {
     let (dest, path, iface) = NIGHT_LIGHT;
     p.conn
         .call_method(Some(dest), path, Some(iface), "uninhibit", &(p.cookie,))

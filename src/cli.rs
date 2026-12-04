@@ -33,8 +33,6 @@ enum Error {
     Desktop(#[from] desktop::Error),
 }
 
-type Result<T, E = Error> = std::result::Result<T, E>;
-
 /// The part of `niri-dash --help` for Plasma users.
 const PLASMA_HELP: &str = "\
 On KDE Plasma (6):
@@ -158,13 +156,13 @@ pub fn named_socket_path(suffix: &str) -> PathBuf {
 }
 
 /// Write `line` to the control socket at `path`: `Error::NotRunning` if nothing listens there.
-fn send(path: &Path, line: &str) -> Result<()> {
+fn send(path: &Path, line: &str) -> Result<(), Error> {
     let mut s = UnixStream::connect(path).map_err(Error::NotRunning)?;
     writeln!(s, "{line}").map_err(Error::Send)
 }
 
 /// `niri-dash app <widget>`: hand the request to a running instance, or become it.
-fn app_client(kind: crate::tiles::Kind, toggle: bool, quit: bool) -> Result<()> {
+fn app_client(kind: crate::tiles::Kind, toggle: bool, quit: bool) -> Result<(), Error> {
     let control = if quit {
         Control::Quit
     } else if toggle {
@@ -180,7 +178,7 @@ fn app_client(kind: crate::tiles::Kind, toggle: bool, quit: bool) -> Result<()> 
 }
 
 /// Send `control` to the dashboard.
-fn client(control: Control) -> Result<()> {
+fn client(control: Control) -> Result<(), Error> {
     match send(&socket_path(), control.as_ref()) {
         Err(Error::NotRunning(_))
             if matches!(control, Control::Toggle | Control::Show | Control::Edit) =>
@@ -211,7 +209,7 @@ pub fn main() -> std::process::ExitCode {
     }
 }
 
-fn run() -> Result<()> {
+fn run() -> Result<(), Error> {
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("info,zbus=warn,system_tray=warn"),
     )

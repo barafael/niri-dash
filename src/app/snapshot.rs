@@ -1,9 +1,7 @@
 //! `niri-dash snapshot`: render the dashboard offscreen into a PNG, with live data, without
 //! touching the screen. A development tool.
 
-use super::{
-    Error, Result, build, new_ui, open_store, renderer_override, set_platform, start_system,
-};
+use super::{Error, build, new_ui, open_store, renderer_override, set_platform, start_system};
 use crate::layout::RendererChoice;
 use crate::theme;
 use crate::tiles::Kind;
@@ -102,7 +100,7 @@ pub struct Args {
 }
 
 /// Render the snapshot `args` describe, of the dashboard or of the standalone app `solo`.
-pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
+pub fn run(args: &Args, solo: Option<Kind>) -> Result<(), Error> {
     let (events_tx, events) = super::loop_channel::<Event>("the dashboard's events");
     let (opened, saved) = open_store();
     let system = if args.mock {
@@ -648,7 +646,7 @@ fn write_png(
     w: u32,
     h: u32,
     pixels: &[PremultipliedRgbaColor],
-) -> Result<()> {
+) -> Result<(), Error> {
     let file = std::fs::File::create(out).map_err(|source| Error::Create {
         path: out.to_path_buf(),
         source,

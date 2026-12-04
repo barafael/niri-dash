@@ -31,8 +31,6 @@ pub enum Error {
     Name(#[from] zbus::names::Error),
 }
 
-type Result<T, E = Error> = std::result::Result<T, E>;
-
 fn device_path(id: &str) -> String {
     format!("{BASE}/devices/{id}")
 }
@@ -41,7 +39,7 @@ async fn props(
     conn: &Connection,
     path: String,
     iface: &'static str,
-) -> Result<HashMap<String, OwnedValue>> {
+) -> Result<HashMap<String, OwnedValue>, Error> {
     let p = PropertiesProxy::builder(conn)
         .destination(DEST)?
         .path(path)?
@@ -50,7 +48,7 @@ async fn props(
     Ok(p.get_all(InterfaceName::from_static_str(iface)?).await?)
 }
 
-async fn fetch(conn: &Connection) -> Result<Vec<Phone>> {
+async fn fetch(conn: &Connection) -> Result<Vec<Phone>, Error> {
     let daemon = zbus::Proxy::new(conn, DEST, BASE, "org.kde.kdeconnect.daemon").await?;
     let ids: Vec<String> = daemon
         .call("devices", &(false, true))

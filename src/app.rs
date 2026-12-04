@@ -160,8 +160,6 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
-pub type Result<T, E = Error> = std::result::Result<T, E>;
-
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
 }
@@ -763,7 +761,7 @@ fn open_store() -> (sys::store::Opened, sys::store::Saved) {
 }
 
 /// The dashboard UI, shown on the platform's window.
-fn new_ui() -> Result<Dash> {
+fn new_ui() -> Result<Dash, Error> {
     let ui = Dash::new().map_err(Error::NewUi)?;
     ui.show().map_err(Error::ShowUi)?;
     Ok(ui)

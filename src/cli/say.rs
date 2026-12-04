@@ -1,7 +1,7 @@
 //! `niri-dash say`: the mascots' own command, so the app's side of the line. It names the
 //! mascot widget's kind for the standalone app's socket.
 
-use super::{Error, Result, named_socket_path, send, socket_path};
+use super::{Error, named_socket_path, send, socket_path};
 use crate::tiles::Kind;
 use crate::{Control, mascots};
 
@@ -12,7 +12,7 @@ pub(super) fn say(
     outfit: Option<mascots::Outfit>,
     secs: Option<u64>,
     show: bool,
-) -> Result<()> {
+) -> Result<(), Error> {
     let text = if text == ["-"] {
         let mut s = String::new();
         std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(Error::Stdin)?;

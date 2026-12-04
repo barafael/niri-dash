@@ -32,8 +32,6 @@ impl From<zbus::Error> for Error {
     }
 }
 
-type Result<T, E = Error> = std::result::Result<T, E>;
-
 const WHO: &str = "niri-dash";
 const WHY: &str = "Blocked manually from the dashboard";
 
@@ -60,7 +58,7 @@ impl Cookie {
     async fn take(
         conn: &Connection,
         target: (&'static str, &'static str, &'static str),
-    ) -> Result<Self> {
+    ) -> Result<Self, Error> {
         let (dest, path, iface) = target;
         let cookie: u32 = conn
             .call_method(Some(dest), path, Some(iface), "Inhibit", &(WHO, WHY))
@@ -124,7 +122,7 @@ async fn has_owner(conn: &Connection, name: &str) -> bool {
     dbus.name_has_owner(name).await.unwrap_or(false)
 }
 
-async fn logind_inhibit(ctx: &Ctx) -> Result<OwnedFd> {
+async fn logind_inhibit(ctx: &Ctx) -> Result<OwnedFd, Error> {
     let fd: OwnedFd = ctx
         .bus(true)
         .await?

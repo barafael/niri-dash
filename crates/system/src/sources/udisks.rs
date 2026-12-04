@@ -38,8 +38,6 @@ fn refused(e: zbus::Error) -> Error {
     }
 }
 
-type Result<T, E = Error> = std::result::Result<T, E>;
-
 /// What matters of a UDisks drive object.
 #[derive(Debug, Clone, Default)]
 struct DriveInfo {
@@ -161,7 +159,7 @@ fn assemble(drives: Vec<DriveInfo>, blocks: Vec<BlockInfo>) -> Vec<Drive> {
     out
 }
 
-async fn fetch(conn: &Connection) -> Result<Vec<Drive>> {
+async fn fetch(conn: &Connection) -> Result<Vec<Drive>, Error> {
     let om = ObjectManagerProxy::builder(conn)
         .destination(DEST)?
         .path("/org/freedesktop/UDisks2")?
@@ -227,7 +225,7 @@ fn no_options() -> HashMap<&'static str, Value<'static>> {
     HashMap::new()
 }
 
-async fn call(conn: &Connection, path: &str, iface: &str, method: &str) -> Result<()> {
+async fn call(conn: &Connection, path: &str, iface: &str, method: &str) -> Result<(), Error> {
     let proxy = zbus::Proxy::new(conn, DEST, path.to_string(), iface.to_string()).await?;
     proxy
         .call_method(method, &(no_options(),))

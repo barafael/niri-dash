@@ -20,7 +20,7 @@
 
 use super::enums::style_var_to_ui;
 use super::snapshot::press_key;
-use super::{App, Error, Result};
+use super::{App, Error};
 use crate::{Control, Nav, NavMode, NavOp, theme};
 use niri_dash_system::Tell;
 use slint::platform::{PointerEventButton, WindowEvent};
@@ -744,7 +744,7 @@ impl Sandbox {
     /// Point the dashboard's config, state, data and cache directories at a fresh directory, with
     /// a copy of `config` (or nothing: the default layout) as config.kdl. Call before anything
     /// reads them, and before any other thread runs.
-    pub fn enter(config: Option<&std::path::Path>) -> Result<Self> {
+    pub fn enter(config: Option<&std::path::Path>) -> Result<Self, Error> {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos());
@@ -1061,7 +1061,7 @@ impl Run {
 }
 
 /// `niri-dash stress`.
-pub fn run(args: &Args) -> Result<()> {
+pub fn run(args: &Args) -> Result<(), Error> {
     let sandbox = Sandbox::enter(args.config.as_deref())?;
     let seed = args.seed.unwrap_or_else(|| {
         std::time::SystemTime::now()

@@ -18,15 +18,14 @@ pub struct Error {
     source: std::io::Error,
 }
 
-pub type Result<T, E = Error> = std::result::Result<T, E>;
-
-/// Wraps an io error with what was being done to which file.
-fn io_err(action: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> Error {
-    let path = path.to_path_buf();
-    move |source| Error {
-        action,
-        path,
-        source,
+impl Error {
+    /// `source`, from doing `action` to the file at `path`.
+    fn new(action: &'static str, path: &Path, source: std::io::Error) -> Self {
+        Self {
+            action,
+            path: path.to_path_buf(),
+            source,
+        }
     }
 }
 
@@ -93,7 +92,7 @@ fn entry(kind: Kind, exec: &str) -> String {
 }
 
 /// Remove the entries we wrote earlier; returns how many.
-fn remove_ours() -> Result<usize> {
+fn remove_ours() -> Result<usize, Error> {
     let Ok(read) = std::fs::read_dir(dir()) else {
         return Ok(0);
     };
@@ -106,7 +105,7 @@ fn remove_ours() -> Result<usize> {
             .is_some_and(|f| f.starts_with("niri-dash-") && f.ends_with(".desktop"))
             && std::fs::read_to_string(&path).is_ok_and(|t| t.contains(MARKER));
         if ours {
-            std::fs::remove_file(&path).map_err(io_err("removing", &path))?;
+            std::fs::remove_file(&path).map_err(|e| Error::new("removing", &path, e))?;
             n += 1;
         }
     }
@@ -114,19 +113,19 @@ fn remove_ours() -> Result<usize> {
 }
 
 /// `niri-dash desktop-entries [--remove]`.
-pub fn entries(remove: bool) -> Result<()> {
+pub fn entries(remove: bool) -> Result<(), Error> {
     let removed = remove_ours()?;
     if remove {
         println!("removed {removed} desktop entries from {}", dir().display());
         return Ok(());
     }
     let dir = dir();
-    std::fs::create_dir_all(&dir).map_err(io_err("creating", &dir))?;
+    std::fs::create_dir_all(&dir).map_err(|e| Error::new("creating", &dir, e))?;
     let exec = exec();
     let mut n = 0;
     for kind in Kind::iter().filter(|&k| crate::tiles::listed(k)) {
         let path = dir.join(format!("{}.desktop", app_id(kind)));
-        std::fs::write(&path, entry(kind, &exec)).map_err(io_err("writing", &path))?;
+        std::fs::write(&path, entry(kind, &exec)).map_err(|e| Error::new("writing", &path, e))?;
         n += 1;
     }
     println!(
@@ -188,7 +187,7 @@ window-rule {{
 }
 
 /// `niri-dash window-rules [-o FILE]`.
-pub fn window_rules(output: Option<&Path>) -> Result<()> {
+pub fn window_rules(output: Option<&Path>) -> Result<(), Error> {
     if niri_dash_system::guess_compositor() != niri_dash_system::Compositor::Niri {
         eprintln!(
             "niri-dash: these rules are for niri's config; on KDE Plasma, set up window rules in \
@@ -199,7 +198,7 @@ pub fn window_rules(output: Option<&Path>) -> Result<()> {
     match output {
         None => print!("{text}"),
         Some(path) => {
-            std::fs::write(path, text).map_err(io_err("writing", path))?;
+            std::fs::write(path, text).map_err(|e| Error::new("writing", path, e))?;
             eprintln!(
                 "wrote {}; add `include \"{}\"` to your niri config",
                 path.display(),

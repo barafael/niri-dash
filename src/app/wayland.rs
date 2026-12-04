@@ -1,7 +1,7 @@
 //! The dashboard on Wayland: the event loop that ties the shell, the system and the control socket
 //! together, and starting it, as a daemon or as a standalone app.
 
-use super::{App, Error, Result, Surface, build, new_ui, open_store, stress};
+use super::{App, Error, Surface, build, new_ui, open_store, stress};
 use crate::layout::{Layout, RendererChoice};
 use crate::shell::{Mode, Shell, catch_up_clock};
 use crate::tiles::Kind;
@@ -133,7 +133,7 @@ fn control_server(listener: UnixListener, tx: sys::Sink<Input>) {
         .expect("spawning control thread");
 }
 
-pub fn run(initial: Option<Control>) -> Result<()> {
+pub fn run(initial: Option<Control>) -> Result<(), Error> {
     let path = socket_path();
     if UnixStream::connect(&path).is_ok() {
         return Err(Error::AlreadyRunning(path));
@@ -156,7 +156,7 @@ pub fn run(initial: Option<Control>) -> Result<()> {
 
 /// Run one widget as a standalone app in a normal window, with a control socket of its own (so a
 /// second `niri-dash app` shows this one instead of starting another).
-pub fn run_app(kind: Kind) -> Result<()> {
+pub fn run_app(kind: Kind) -> Result<(), Error> {
     let path = named_socket_path(kind.name());
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).map_err(|source| Error::Bind {
@@ -200,7 +200,7 @@ pub(super) fn start_system(
     solo: Option<Kind>,
     wayland: bool,
     store: Option<sys::store::Opened>,
-) -> Result<System> {
+) -> Result<System, Error> {
     if Var::Sim.is_set() {
         log::info!("running on the simulated system");
         return Ok(sys::simulated(events, store)?);
@@ -222,7 +222,7 @@ pub(super) fn start_system(
 }
 
 /// Have Slint draw into `window`.
-pub(super) fn set_platform(window: Rc<dyn WindowAdapter>) -> Result<()> {
+pub(super) fn set_platform(window: Rc<dyn WindowAdapter>) -> Result<(), Error> {
     Ok(slint::platform::set_platform(Box::new(LayerPlatform {
         window,
     }))?)
@@ -235,7 +235,7 @@ pub(super) fn renderer_override() -> Option<RendererChoice> {
 
 /// `niri-dash stress` on screen: the whole dashboard in a normal window, on the mock system, with
 /// no control socket. Ends when the keys run out or the window is closed.
-pub(super) fn stress_window(mut run: stress::Run) -> Result<stress::Monkey> {
+pub(super) fn stress_window(mut run: stress::Run) -> Result<stress::Monkey, Error> {
     let mode = Mode::App {
         app_id: "niri-dash-stress".into(),
         title: "niri-dash stress run".into(),
@@ -265,7 +265,7 @@ fn serve(
     initial: Option<Control>,
     (opened, saved): (sys::store::Opened, sys::store::Saved),
     stress: Option<&mut stress::Run>,
-) -> Result<()> {
+) -> Result<(), Error> {
     let (events_tx, events) = super::loop_channel::<Event>("the dashboard's events");
     let mut system = if stress.is_some() {
         sys::mock(events_tx, Some(opened))?
@@ -314,7 +314,7 @@ fn run_loop(
     saved: sys::store::Saved,
     mut stress: Option<&mut stress::Run>,
     (system, events): (System, channel::Channel<Event>),
-) -> Result<()> {
+) -> Result<(), Error> {
     let (input_tx, inputs) = super::loop_channel::<Input>("the dashboard's inputs");
     let conn = Connection::connect_to_env()?;
     let keep = stress.is_some();

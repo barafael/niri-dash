@@ -18,12 +18,10 @@ enum Error {
     NoPlayer,
 }
 
-type Result<T, E = Error> = std::result::Result<T, E>;
-
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const OBJ: &str = "/org/mpris/MediaPlayer2";
 
-async fn player_proxy<'a>(conn: &Connection, name: &'a str) -> Result<zbus::Proxy<'a>> {
+async fn player_proxy<'a>(conn: &Connection, name: &'a str) -> Result<zbus::Proxy<'a>, Error> {
     Ok(zbus::Proxy::new(conn, name.to_string(), OBJ, "org.mpris.MediaPlayer2.Player").await?)
 }
 
@@ -40,7 +38,7 @@ fn meta_len(m: &HashMap<String, OwnedValue>) -> Option<i64> {
     prop::<i64>(m, "mpris:length").or_else(|| prop::<u64>(m, "mpris:length").map(|u| u as i64))
 }
 
-async fn read_player(conn: &Connection, name: &str) -> Result<State> {
+async fn read_player(conn: &Connection, name: &str) -> Result<State, Error> {
     let p = player_proxy(conn, name).await?;
     let status: String = p.get_property("PlaybackStatus").await?;
     let meta: HashMap<String, OwnedValue> = p.get_property("Metadata").await.unwrap_or_default();
@@ -71,7 +69,7 @@ async fn read_player(conn: &Connection, name: &str) -> Result<State> {
     })
 }
 
-async fn fetch(conn: &Connection) -> Result<Option<State>> {
+async fn fetch(conn: &Connection) -> Result<Option<State>, Error> {
     let names = zbus::fdo::DBusProxy::new(conn).await?.list_names().await?;
     let mut players = Vec::new();
     for n in names

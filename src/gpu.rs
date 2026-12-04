@@ -39,8 +39,6 @@ pub enum GpuError {
     Renderer(#[source] slint::PlatformError),
 }
 
-type Result<T, E = GpuError> = std::result::Result<T, E>;
-
 /// EGL display, config and context, plus the window surface while one is attached.
 pub struct Gl {
     egl: egl::DynamicInstance<egl::EGL1_5>,
@@ -58,14 +56,14 @@ struct Target {
 
 impl Gl {
     /// A context for drawing onto surfaces of `conn`.
-    pub fn new(conn: &Connection) -> Result<Self> {
+    pub fn new(conn: &Connection) -> Result<Self, GpuError> {
         let display_ptr = conn.backend().display_ptr() as *mut c_void;
         // SAFETY: the pointer is the live wl_display of `conn`, matching the Wayland platform.
         unsafe { Self::with_platform(EGL_PLATFORM_WAYLAND_KHR, display_ptr, egl::WINDOW_BIT) }
     }
 
     /// A context without any display server, for offscreen rendering (`snapshot`).
-    pub fn offscreen() -> Result<Self> {
+    pub fn offscreen() -> Result<Self, GpuError> {
         // SAFETY: the surfaceless platform takes no native display.
         unsafe {
             Self::with_platform(
@@ -85,7 +83,7 @@ impl Gl {
         platform: egl::Enum,
         native_display: *mut c_void,
         surface_type: egl::Int,
-    ) -> Result<Self> {
+    ) -> Result<Self, GpuError> {
         // SAFETY: loads the system libEGL, which implements the EGL ABI.
         let egl = unsafe { egl::DynamicInstance::<egl::EGL1_5>::load_required() }
             .map_err(GpuError::Load)?;
@@ -158,7 +156,7 @@ impl Gl {
     }
 
     /// Render into `surface` from now on, at `width`×`height` buffer pixels.
-    pub fn attach(&self, surface: &WlSurface, width: u32, height: u32) -> Result<()> {
+    pub fn attach(&self, surface: &WlSurface, width: u32, height: u32) -> Result<(), GpuError> {
         self.detach();
         let native = WlEglSurface::new(surface.id(), width as i32, height as i32)?;
         // SAFETY: `native` is a wl_egl_window on the same Wayland display as `self.display`.
@@ -190,7 +188,7 @@ impl Gl {
 
     /// Render into an offscreen pbuffer of `width`×`height` from now on: frames are drawn as on
     /// screen, without being read back (`snapshot --bench`).
-    pub fn attach_pbuffer(&self, width: u32, height: u32) -> Result<()> {
+    pub fn attach_pbuffer(&self, width: u32, height: u32) -> Result<(), GpuError> {
         self.detach();
         let surface = self
             .egl
@@ -349,7 +347,7 @@ pub struct GpuWindow {
 
 impl GpuWindow {
     /// A window drawn with `gl`. Slint holds a window adapter by `Rc`, hence the `Rc` here.
-    pub fn new(gl: Gl) -> Result<Rc<Self>> {
+    pub fn new(gl: Gl) -> Result<Rc<Self>, GpuError> {
         let gl = Rc::new(gl);
         let renderer = FemtoVGRenderer::new(GlHandle(gl.clone())).map_err(GpuError::Renderer)?;
         Ok(Rc::new_cyclic(|w: &Weak<Self>| Self {

@@ -24,20 +24,18 @@ pub enum Error {
     Task(#[from] tokio::task::JoinError),
 }
 
-pub type Result<T, E = Error> = std::result::Result<T, E>;
-
-pub fn request(req: Request) -> Result<Response> {
+pub fn request(req: Request) -> Result<Response, Error> {
     let mut socket = Socket::connect().map_err(Error::Connect)?;
     let reply: Reply = socket.send(req)?;
     reply.map_err(Error::Refused)
 }
 
 /// Run an action on a blocking thread (the socket is synchronous).
-pub async fn action_async(a: Action) -> Result<()> {
+pub async fn action_async(a: Action) -> Result<(), Error> {
     tokio::task::spawn_blocking(move || action(a)).await?
 }
 
-pub fn action(a: Action) -> Result<()> {
+pub fn action(a: Action) -> Result<(), Error> {
     request(Request::Action(a)).map(|_| ())
 }
 
@@ -176,7 +174,7 @@ pub fn start(ctx: Ctx) {
         .expect("spawning niri thread");
 }
 
-fn stream(ctx: &Ctx, sent: &mut Sent, icons: &mut Icons) -> Result<()> {
+fn stream(ctx: &Ctx, sent: &mut Sent, icons: &mut Icons) -> Result<(), Error> {
     let mut socket = Socket::connect().map_err(Error::Connect)?;
     let reply = socket.send(Request::EventStream)?;
     reply.map_err(Error::Refused)?;
@@ -294,7 +292,7 @@ pub fn stop_cast(ctx: &Ctx, session_id: u64) {
 }
 
 /// Let the user click a pixel anywhere; `None` if they cancelled. Blocks until then.
-pub fn pick_color() -> Result<Option<[f64; 3]>> {
+pub fn pick_color() -> Result<Option<[f64; 3]>, Error> {
     match request(Request::PickColor)? {
         Response::PickedColor(c) => Ok(c.map(|c| c.rgb)),
         other => {
