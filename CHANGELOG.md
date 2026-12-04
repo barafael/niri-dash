@@ -112,6 +112,11 @@ All notable changes to niri-dash and niri-dash-system. The format follows
 
 ### Fixed
 
+- **The sidebar slid in only sometimes:** often it was just there, or came in halfway. An
+  animation started at the time of the dashboard's last wake-up, up to a second earlier while
+  it sat idle, and so had already run out by its first frame. Every key, click and command now
+  brings the animation clock up to date first, so every animation (not only the sidebar's)
+  starts from the start.
 - **"style.radius-small: no longer used" after every settings change.** The bundled styles
   written into `styles/` before `radius-small` went away still set it, and every save to
   config.kdl (a time zone, say) reloaded the theme and toasted the warning again. A style file

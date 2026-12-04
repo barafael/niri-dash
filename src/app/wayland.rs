@@ -3,7 +3,7 @@
 
 use super::{App, Error, Result, Surface, build, new_ui, open_store, stress};
 use crate::layout::{Layout, RendererChoice};
-use crate::shell::{Mode, Shell};
+use crate::shell::{Mode, Shell, catch_up_clock};
 use crate::tiles::Kind;
 use crate::{Clipboard as UiClipboard, Control, named_socket_path, socket_path};
 use niri_dash_system::{self as sys, Event, System};
@@ -342,8 +342,15 @@ fn run_loop(
         backend,
         mode,
     )?;
-    WaylandSource::new(conn.clone(), queue)
-        .insert(event_loop.handle())
+    // Every source brings Slint's clock up to date before its events touch the UI (see
+    // `catch_up_clock`).
+    let wayland = WaylandSource::new(conn.clone(), queue);
+    event_loop
+        .handle()
+        .insert_source(wayland, |_, queue, shell| {
+            catch_up_clock();
+            queue.dispatch_pending(shell)
+        })
         .map_err(|e| e.error)?;
 
     let ui = new_ui()?;
@@ -366,9 +373,9 @@ fn run_loop(
     event_loop
         .handle()
         .insert_source(events, move |ev, _, shell| {
-            if let channel::Event::Msg(e) = ev
-                && let Some(c) = a.handle_event(e)
-            {
+            let channel::Event::Msg(e) = ev else { return };
+            catch_up_clock();
+            if let Some(c) = a.handle_event(e) {
                 route(&a, shell, c);
             }
         })
@@ -378,6 +385,7 @@ fn run_loop(
         .handle()
         .insert_source(inputs, move |ev, _, shell| {
             let channel::Event::Msg(i) = ev else { return };
+            catch_up_clock();
             if let Input::Control(_, at) = &i {
                 shell.set_asked(*at);
             }

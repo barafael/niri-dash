@@ -794,6 +794,15 @@ impl Backend {
     }
 }
 
+/// Bring Slint's clock up to now: the first thing on waking for an event, before it changes the
+/// UI. An animation starts at the time the clock shows when its property changes, and the clock
+/// only moves when it is brought up to date: after the event loop slept (up to a second while
+/// shown and idle), a change started its animation in the past, and the next frame found it
+/// already done. The sidebar came up whole, or halfway, depending on how long the loop had slept.
+pub fn catch_up_clock() {
+    slint::platform::update_timers_and_animations();
+}
+
 /// Render a frame into `pixels` if Slint has something new. With `full`, the buffer's contents are
 /// treated as garbage and everything is repainted; otherwise only what changed since the last
 /// render into this same buffer. Returns the repainted area.
@@ -1016,6 +1025,7 @@ impl SeatHandler for Shell {
                 None,
                 self.loop_handle.clone(),
                 Box::new(|shell: &mut Shell, _, ev| {
+                    catch_up_clock();
                     if let Some(text) = key_text(&ev) {
                         shell
                             .window
