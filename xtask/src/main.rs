@@ -35,7 +35,8 @@ enum Action {
     Test {
         phases: Vec<Phase>,
 
-        /// Only the scenarios of the `system` phase's `live` test with this in their name.
+        /// Only the scenarios with this in their name: given to each test program as its filter,
+        /// as `cargo test -- <filter>` does.
         #[arg(long)]
         only: Option<String>,
     },
@@ -371,12 +372,9 @@ fn run_phases(root: &Path, phases: Vec<Phase>, only: Option<String>) -> Result<b
         for test in phase.tests() {
             println!("\n== {phase} / {test}");
             let mut run = test_boxed(&stage);
-            if let Some(only) = &only {
-                // TODO: all the NIRI_DASH_... should perhaps become part of niri-dash-locations crate, all env vars in one place?
-                run.args(["-e", &format!("NIRI_DASH_SYSTEM_ONLY={only}")]);
-            }
             run.arg(IMAGE).arg(stage.program(test));
             test.args(&mut run);
+            run.args(&only);
             if run.status().map_err(Error::Podman)?.success() {
                 passed += 1;
             } else {

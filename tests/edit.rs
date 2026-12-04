@@ -2740,7 +2740,7 @@ fn main() {
         ),
         ("filter: the widget picker's categories", palette_filter),
     ];
-    let only = std::env::var("NIRI_DASH_EDIT_ONLY").unwrap_or_default();
+    let only = testing::filter().unwrap_or_default();
     let scenarios: Vec<_> = scenarios
         .iter()
         .filter(|(n, _)| n.contains(only.as_str()))

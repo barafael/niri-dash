@@ -11,7 +11,7 @@ of the `xtask` package.
 ```sh
 cargo testbox test                    # every phase
 cargo testbox test atspi orca         # some
-cargo testbox test system --only wifi # the `live` scenarios with "wifi" in their name
+cargo testbox test system --only wifi # the scenarios and tests with "wifi" in their name
 cargo testbox shell                   # a shell in the box, the test programs in /test
 cargo test -p xtask -- --ignored      # every phase, as a test
 ```

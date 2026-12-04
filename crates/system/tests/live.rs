@@ -1274,6 +1274,31 @@ fn quick_taps_on_a_radio() -> Result<(), String> {
     })
 }
 
+/// What a test program is to run only part of, as libtest takes it: its first argument that is
+/// not a flag, so `cargo test --test live -- wifi` runs the scenarios with `wifi` in their name,
+/// and `cargo test -- --nocapture` still runs all of them. The value of a libtest flag that takes
+/// one (`--test-threads 1`) is skipped with it.
+// (niri_dash::testing::filter's twin: this crate can't reach the dashboard's.)
+fn filter() -> Option<String> {
+    const WITH_VALUE: [&str; 6] = [
+        "--test-threads",
+        "--skip",
+        "--logfile",
+        "--color",
+        "--format",
+        "-Z",
+    ];
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if WITH_VALUE.contains(&arg.as_str()) {
+            args.next();
+        } else if !arg.starts_with('-') {
+            return Some(arg);
+        }
+    }
+    None
+}
+
 fn main() {
     if !inside::inside() {
         inside::skipped("live");
@@ -1303,14 +1328,13 @@ fn main() {
         ),
         ("radios: quick taps", quick_taps_on_a_radio),
     ];
-    let only = std::env::var("NIRI_DASH_SYSTEM_ONLY")
-        .ok()
-        .filter(|o| !o.is_empty());
-    let mut failed = 0;
+    let only = filter().filter(|o| !o.is_empty());
+    let (mut ran, mut failed) = (0, 0);
     for (name, run) in scenarios {
         if only.as_deref().is_some_and(|o| !name.contains(o)) {
             continue;
         }
+        ran += 1;
         match run() {
             Ok(()) => println!("test {name} ... ok"),
             Err(why) => {
@@ -1322,7 +1346,7 @@ fn main() {
     println!(
         "\ntest result: {}. {} passed; {failed} failed",
         if failed == 0 { "ok" } else { "FAILED" },
-        scenarios.len() - failed
+        ran - failed
     );
     if failed > 0 {
         std::process::exit(1);

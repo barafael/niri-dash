@@ -639,6 +639,30 @@ pub use super::a11y::{Element, Spoken};
 pub use super::probe::{Tile, can_be_round, kind_names, min_size, setting_labels, ui_kind};
 pub use super::stress::{Failure, Monkey, Sandbox};
 
+/// What a test program is to run only part of, as libtest takes it: its first argument that is
+/// not a flag, so `cargo test --test edit -- grid` runs the scenarios with `grid` in their name,
+/// and `cargo test -- --nocapture` still runs all of them. The value of a libtest flag that takes
+/// one (`--test-threads 1`) is skipped with it.
+pub fn filter() -> Option<String> {
+    const WITH_VALUE: [&str; 6] = [
+        "--test-threads",
+        "--skip",
+        "--logfile",
+        "--color",
+        "--format",
+        "-Z",
+    ];
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if WITH_VALUE.contains(&arg.as_str()) {
+            args.next();
+        } else if !arg.starts_with('-') {
+            return Some(arg);
+        }
+    }
+    None
+}
+
 /// The text of the default config.kdl (what a first start writes).
 pub fn default_config() -> String {
     crate::layout::Layout::default_text()

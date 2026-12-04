@@ -25,6 +25,16 @@ pub enum Tab {
     Arrange,
 }
 
+/// A part of `--bench`.
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum BenchPart {
+    Open,
+    Show,
+    Edit,
+    Expand,
+    Styles,
+}
+
 #[derive(clap::Args, Clone)]
 pub struct Args {
     out: PathBuf,
@@ -72,13 +82,20 @@ pub struct Args {
     /// Time frames and print the figures: the open animation, a still frame, showing the
     /// dashboard again and again, edit mode in and out, and style presets one after another.
     /// `NIRI_DASH_RENDERER=gpu` draws into an offscreen buffer as on screen, without reading it
-    /// back. `NIRI_DASH_BENCH_ONLY=open|show|edit|styles|expand` runs one part;
-    /// `NIRI_DASH_BENCH_TURNS=1` says when the late turns of edit mode and the presets came, and
-    /// lists the expand fade's frames; `NIRI_DASH_BENCH_SPLIT=1` splits each GPU frame into the
-    /// CPU's part (drawing the commands) and the GPU's (waiting for it to finish).
-    /// Choosing presets saves config.kdl: point XDG_CONFIG_HOME at a copy.
+    /// back. Choosing presets saves config.kdl: point XDG_CONFIG_HOME at a copy.
     #[arg(long)]
     bench: bool,
+    /// Run only this part of the bench.
+    #[arg(long, value_enum, requires = "bench")]
+    only: Option<BenchPart>,
+    /// Say when the late turns of edit mode and the presets came, and list the expand fade's
+    /// frames.
+    #[arg(long, requires = "bench")]
+    turns: bool,
+    /// Split each GPU frame into the CPU's part (drawing the commands) and the GPU's (waiting for
+    /// it to finish).
+    #[arg(long, requires = "bench")]
+    split: bool,
     /// Show the mock system's made-up data instead of the live system's.
     #[arg(long)]
     mock: bool,
@@ -149,7 +166,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                 }
                 let t1 = Instant::now();
                 g.gl().finish();
-                if std::env::var_os("NIRI_DASH_BENCH_SPLIT").is_some() {
+                if args.split {
                     eprintln!(
                         "SPLIT cpu {:.1} gpu {:.1}",
                         (t1 - t0).as_secs_f64() * 1000.0,
@@ -309,9 +326,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                 render_into(pixels, pw as usize, full)
             }
         };
-        // NIRI_DASH_BENCH_ONLY=open, show or styles: only that part.
-        let only = std::env::var("NIRI_DASH_BENCH_ONLY").unwrap_or_default();
-        let part = |name: &str| only.is_empty() || only == name;
+        let part = |p: BenchPart| args.only.is_none_or(|only| only == p);
         const PERIOD: Duration = Duration::from_micros(6060);
         let report = |label: &str, mut times: Vec<f64>| {
             times.sort_by(|a, b| a.total_cmp(b));
@@ -324,7 +339,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                 times.get(n - 1).unwrap_or(&0.0)
             );
         };
-        if part("open") {
+        if part(BenchPart::Open) {
             ui.set_shown(false);
             let t = Instant::now();
             while t.elapsed() < Duration::from_millis(300) {
@@ -360,7 +375,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
             }
             report("still, full frame", still);
         }
-        if part("show") {
+        if part(BenchPart::Show) {
             // As the daemon runs: shown and hidden again and again (each show refreshes every
             // source), events handled between frames, one frame per refresh at 165 Hz. A turn of
             // the loop that takes longer than a refresh is a frame shown late.
@@ -404,7 +419,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
             report("  handling events, per turn", handling);
             report("  update + frame, per turn", drawing);
         }
-        if part("edit") {
+        if part(BenchPart::Edit) {
             // Into edit mode and out again: the drawer slides in and the grid makes room.
             let mut turns_all = Vec::new();
             let mut late = 0;
@@ -432,7 +447,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                     std::thread::sleep(PERIOD.saturating_sub(took));
                 }
                 let _ = first;
-                if std::env::var_os("NIRI_DASH_BENCH_TURNS").is_some() {
+                if args.turns {
                     // When (ms after the switch) the late turns came, and how long they took.
                     println!(
                         "  {}: late turns {moved_late:?}",
@@ -455,7 +470,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
             );
             report("  turn of the loop", turns_all);
         }
-        if part("expand") {
+        if part(BenchPart::Expand) {
             // A widget expanded, the others behind it fading back (and blurred, where the renderer
             // blurs): the fade, then still frames expanded and after shrinking it again.
             let mut settle = |ms: u64,
@@ -489,7 +504,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
             press_key(window, "e");
             let mut fade = Vec::new();
             settle(300, &mut pixels, Some(&mut fade));
-            if std::env::var_os("NIRI_DASH_BENCH_TURNS").is_some() {
+            if args.turns {
                 // The fade's frames in order: which of them are slow.
                 println!(
                     "  fade frames: {:?}",
@@ -504,7 +519,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
             press_key(window, "e");
             settle(300, &mut pixels, None);
         }
-        if part("styles") {
+        if part(BenchPart::Styles) {
             // Switching style presets back and forth, as in the Style tab.
             app.refresh_looks();
             let styles: Vec<String> = slint::Model::iter(&ui.get_styles())
@@ -540,7 +555,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<()> {
                     drawing.push(took.as_secs_f64() * 1000.0);
                     std::thread::sleep(PERIOD.saturating_sub(took));
                 }
-                if std::env::var_os("NIRI_DASH_BENCH_TURNS").is_some() {
+                if args.turns {
                     // When (ms after the click) the late turns came, and how long they took.
                     println!("  {}: late turns {late_at:?}", styles[i % styles.len()]);
                 }

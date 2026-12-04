@@ -10,7 +10,8 @@
 //! and every widget at its minimum size has little room: that is where lists stop following the
 //! cursor and buttons end up past a widget's edge.
 //!
-//! `NIRI_DASH_STRESS_SEEDS=1,2,3` picks the seeds, `NIRI_DASH_STRESS_OPS=2000` the keys per seed.
+//! `NIRI_DASH_STRESS_SEEDS=1,2,3` picks the seeds, `NIRI_DASH_STRESS_OPS=2000` the keys per seed,
+//! and `cargo test --test stress -- small` runs only on one of the screens.
 
 use niri_dash::testing::{Harness, Monkey, Sandbox, default_config};
 use std::panic::AssertUnwindSafe;
@@ -34,7 +35,7 @@ fn main() {
     let config = default_config();
     let mut failed = 0;
     let screens: [(&str, (u32, u32)); 2] = [("large", (1706, 1066)), ("small", (1280, 800))];
-    let only_screen = std::env::var("NIRI_DASH_STRESS_SCREEN").ok();
+    let only_screen = niri_dash::testing::filter();
     let verbose = std::env::var_os("NIRI_DASH_STRESS_LOG").is_some();
     let runs: Vec<(u64, &str, (u32, u32))> = seeds
         .iter()

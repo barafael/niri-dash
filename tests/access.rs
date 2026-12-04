@@ -374,7 +374,7 @@ fn main() {
         ),
         ("access: leaving and coming back", leaving_and_coming_back),
     ];
-    let only = std::env::var("NIRI_DASH_ACCESS_ONLY").unwrap_or_default();
+    let only = niri_dash::testing::filter().unwrap_or_default();
     let mut failed = 0;
     let mut run = 0;
     for (name, scenario) in scenarios.iter().filter(|(n, _)| n.contains(only.as_str())) {

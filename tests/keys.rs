@@ -2,8 +2,8 @@
 //! its shapes, on the mock system's data. Entered, a widget's tips have to fit on their line, and
 //! a key they don't list must do nothing: not move the cursor, not change what the widget says.
 //!
-//! `NIRI_DASH_KEYS_KIND=wifi` limits it to one kind; what each widget's tips say goes to standard
-//! output.
+//! `cargo test --test keys -- wifi` limits it to one kind; what each widget's tips say goes to
+//! standard output.
 
 use niri_dash::testing::{Harness, Sandbox, can_be_round, kind_names, min_size};
 use slint::{ComponentHandle, Model};
@@ -96,7 +96,7 @@ fn main() {
     let _sandbox = Sandbox::enter(None).expect("a temporary directory for the dashboard's files");
     // SAFETY: nothing else runs yet that could read the environment.
     unsafe { std::env::set_var("LC_ALL", "C") };
-    let only = std::env::var("NIRI_DASH_KEYS_KIND").ok();
+    let only = niri_dash::testing::filter();
     let (mut bad, mut total) = (0, 0);
     for kind in kind_names() {
         if only.as_deref().is_some_and(|o| o != kind) {

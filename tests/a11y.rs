@@ -2,7 +2,7 @@
 //! its shapes, on the mock system's data, with the keyboard walked over all its stops and their
 //! parts. Every stop has to have a name, and the cursor has to be on exactly one thing.
 //!
-//! `NIRI_DASH_A11Y_KIND=wifi` limits it to one kind; the transcript goes to standard output.
+//! `cargo test --test a11y -- wifi` limits it to one kind; the transcript goes to standard output.
 
 use accesskit::{Action, NodeId, Role, TreeUpdate};
 use accesskit_consumer::Tree;
@@ -208,7 +208,7 @@ fn main() {
     let _sandbox = Sandbox::enter(None).expect("a temporary directory for the dashboard's files");
     // SAFETY: nothing else runs yet that could read the environment.
     unsafe { std::env::set_var("LC_ALL", "C") };
-    let only = std::env::var("NIRI_DASH_A11Y_KIND").ok();
+    let only = niri_dash::testing::filter();
     let mut bad = 0;
     let mut total = 0;
     for kind in kind_names() {
