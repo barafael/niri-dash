@@ -842,6 +842,7 @@ export component WifiWidget inherits Rectangle {
                     if Wifi.detail.known: TextButton {
                         accessible-label: Wifi.revealed ? "Hide password" : "Share network";
                         text: Wifi.revealed ? "Hide" : "Share";
+                        widest: "Share";
                         kfocus: root.kf(1, root.k-share);
                         clicked => {
                             if (Wifi.revealed) {

@@ -826,11 +826,26 @@ component SessionButton inherits Rectangle {
         }
         if !root.compact && root.height > 54px: Text {
             text: root.armed ? "Confirm" : root.label;
+            // As wide as the wider of the two, so arming the button doesn't move its neighbours.
+            preferred-width: max(label-m.preferred-width, root.danger ? confirm-m.preferred-width : 0px);
             horizontal-alignment: center;
             overflow: elide;
             font-size: Theme.font-small;
             color: root.armed ? Theme.bad : Theme.dim;
         }
+    }
+    // Only measured, never drawn.
+    label-m := Text {
+        accessible-role: none;
+        visible: false;
+        text: root.label;
+        font-size: Theme.font-small;
+    }
+    confirm-m := Text {
+        accessible-role: none;
+        visible: false;
+        text: "Confirm";
+        font-size: Theme.font-small;
     }
     disarm := Timer {
         interval: 3s;

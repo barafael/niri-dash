@@ -123,6 +123,9 @@ All notable changes to niri-dash and niri-dash-system. The format follows
 - While typing a hint label, Backspace takes back the last letter instead of all of them.
 - The tips' lower line leaves out keys that do nothing just now (`u` with nothing to undo
   showed as a bare key cap).
+- Buttons that change their text when pressed keep their width: Restart and Power off turning
+  into "Confirm" no longer push the buttons beside them, nor does Wi-Fi's Share turning into
+  Hide.
 
 ## 1.0.0-rc.1 - 2026-11-16
 

@@ -448,6 +448,23 @@ fn a11y_lock_button() {
     ));
 }
 
+/// Arming a button that asks first ("Power off" becomes "Confirm") leaves it, and the buttons
+/// beside it, as wide as they were.
+fn armed_button_keeps_its_width() {
+    let mut h = testing::Harness::new("layout {\n    session col=0 row=0 width=5 height=2\n}\n");
+    let names = ["Lock", "Suspend", "Log out", "Restart", "Power off"];
+    let widths = |h: &Harness| names.map(|n| element(h, n, "button").bounds().2);
+    h.render();
+    let before = widths(&h);
+    element(&h, "Power off", "button").activate();
+    h.render();
+    assert_eq!(
+        element(&h, "Power off", "button").spoken().value,
+        "Press again to confirm"
+    );
+    assert_eq!(widths(&h), before);
+}
+
 /// A typed password is in no label or value a screen reader could read out, and yet is what gets
 /// answered.
 fn a11y_password_stays_secret() {
@@ -1580,6 +1597,10 @@ fn main() {
             brightness_drag_outlasts_stale_level,
         ),
         ("session: lock hides first", session_lock_hides_first),
+        (
+            "session: an armed button keeps its width",
+            armed_button_keeps_its_width,
+        ),
         ("tray: activate", tray_activate),
         ("color picker: pick", color_pick),
         ("volume: j and k", volume_keys),

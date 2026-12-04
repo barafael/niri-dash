@@ -178,6 +178,18 @@ impl Element {
     pub fn increment(&self) {
         self.0.accessible_action(&AccessibilityAction::Increment);
     }
+
+    /// Where it is in the window, and its size: x, y, width, height in logical pixels.
+    pub fn bounds(&self) -> (f32, f32, f32, f32) {
+        let geometry = self.0.geometry();
+        let origin = self.0.map_to_window(geometry.origin);
+        (
+            origin.x,
+            origin.y,
+            geometry.size.width,
+            geometry.size.height,
+        )
+    }
 }
 
 impl App {
