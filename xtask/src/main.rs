@@ -7,6 +7,7 @@
 //! capabilities and a read-only root, and sees nothing of the host but those binaries.
 
 use clap::{Parser, Subcommand, ValueEnum};
+use serde::Deserialize;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -19,7 +20,7 @@ const IMAGE: &str = "localhost/niri-dash-testbox";
 /// Runs the tests that run system code in a Podman container, and not on this machine.
 ///
 /// The box has no network, drops every capability, and mounts only the test binaries. Needs
-/// podman (CONTAINER_ENGINE picks another) and cargo.
+/// podman and cargo.
 #[derive(Parser)]
 #[command(bin_name = "cargo testbox")]
 struct Cli {
@@ -124,13 +125,11 @@ enum Error {
     #[error("no repository above the xtask")]
     NoRoot,
 
-    #[error("running {program}: {source}")]
-    Run {
-        // TODO: but if it has to be a string, then keep it. And store the full command invocation.
-        program: String,
-        #[source]
-        source: std::io::Error,
-    },
+    #[error("running podman: {0}")]
+    Podman(#[source] std::io::Error),
+
+    #[error("running cargo: {0}")]
+    Cargo(#[source] std::io::Error),
 
     #[error("building the image: {0}")]
     Image(ExitStatus),
@@ -155,29 +154,6 @@ enum Error {
     NoFileName(PathBuf),
 }
 
-impl Error {
-    /// Running `program` failed: `map_err(Error::run(program))`.
-    // TODO: returning a function like this is not required here.
-    // And similar.
-    fn run(program: &str) -> impl FnOnce(std::io::Error) -> Error {
-        move |source| Error::Run {
-            program: program.to_string(),
-            source,
-        }
-    }
-
-    /// Something done to the file at `path` failed: `map_err(Error::file(path))`.
-    fn file(path: &Path) -> impl FnOnce(std::io::Error) -> Error {
-        move |source| Error::File {
-            path: path.to_path_buf(),
-            source,
-        }
-    }
-}
-
-// TODO: type aliases like this hurt local reasoning. Better to unfold them.
-type Result<T, E = Error> = std::result::Result<T, E>;
-
 fn main() -> ExitCode {
     match run(Cli::parse().command) {
         Ok(true) => ExitCode::SUCCESS,
@@ -189,38 +165,52 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(command: Action) -> Result<bool> {
+fn run(command: Action) -> Result<bool, Error> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .ok_or(Error::NoRoot)?
-        .to_path_buf();
-    // TODO: also extract these constants for env vars.
-    let engine = std::env::var("CONTAINER_ENGINE").unwrap_or_else(|_| "podman".into());
+        .ok_or(Error::NoRoot)?;
     match command {
         Action::Build => {
-            build_image(&engine, &root)?;
+            build_image(root)?;
             Ok(true)
         }
-        Action::Test { phases, only } => test(&engine, &root, phases, only),
-        Action::Shell => shell(&engine, &root),
+        Action::Test { phases, only } => run_phases(root, phases, only),
+        Action::Shell => shell(root),
     }
 }
 
-fn build_image(engine: &str, root: &Path) -> Result<()> {
+fn build_image(root: &Path) -> Result<(), Error> {
     let dir = root.join("testbox");
-    let status = Command::new(engine)
+    let status = Command::new("podman")
         .args(["build", "-q", "-t", IMAGE, "-f"])
         .arg(dir.join("Containerfile"))
         .arg(&dir)
         .stdout(Stdio::null())
         .status()
-        .map_err(Error::run(engine))?;
+        .map_err(Error::Podman)?;
     status.success().then_some(()).ok_or(Error::Image(status))
 }
 
+/// What cargo tells of an artifact it built (`--message-format=json`), when it is a program.
+#[derive(Deserialize)]
+struct Artifact {
+    target: Target,
+    executable: PathBuf,
+}
+
+#[derive(Deserialize)]
+struct Target {
+    name: String,
+    kind: Vec<String>,
+}
+
 /// Builds `package`'s `tests`, and where each program is.
-fn build_tests(root: &Path, package: Package, tests: &[Test]) -> Result<Vec<(Test, PathBuf)>> {
-    let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+fn build_tests(
+    root: &Path,
+    package: Package,
+    tests: &[Test],
+) -> Result<HashMap<Test, PathBuf>, Error> {
+    let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     cargo.current_dir(root).args([
         "test",
         "--locked",
@@ -235,41 +225,29 @@ fn build_tests(root: &Path, package: Package, tests: &[Test]) -> Result<Vec<(Tes
     let output = cargo
         .stderr(Stdio::inherit())
         .output()
-        // TODO: perhaps, introduce error enum constants; we don't run that many subprograms.
-        // And it is not that useful to abstract over the program where the run errored at.
-        // The container engine is fine to be hardcoded to `podman`, not overridable via env vars.
-        .map_err(Error::run("cargo"))?;
+        .map_err(Error::Cargo)?;
     if !output.status.success() {
         return Err(Error::Tests {
             package,
             status: output.status,
         });
     }
-    let mut found = Vec::new();
+    let mut built = HashMap::new();
     for line in String::from_utf8_lossy(&output.stdout).lines() {
-        let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else {
+        let Ok(Artifact { target, executable }) = serde_json::from_str(line) else {
             continue;
         };
-        let (Some(name), Some(path)) = (
-            message["target"]["name"].as_str(),
-            message["executable"].as_str(),
-        ) else {
-            continue;
-        };
-        let is_test = message["target"]["kind"]
-            .as_array()
-            .is_some_and(|k| k.iter().any(|k| k == "test"));
-        if let Ok(test) = name.parse::<Test>()
-            && is_test
+        if let Ok(test) = target.name.parse::<Test>()
+            && target.kind == ["test"]
             && tests.contains(&test)
         {
-            found.push((test, PathBuf::from(path)));
+            built.insert(test, executable);
         }
     }
-    if let Some(&missing) = tests.iter().find(|t| !found.iter().any(|(f, _)| f == *t)) {
-        return Err(Error::NotBuilt(missing));
+    match tests.iter().find(|t| !built.contains_key(t)) {
+        Some(&missing) => Err(Error::NotBuilt(missing)),
+        None => Ok(built),
     }
-    Ok(found)
 }
 
 /// The directory the box mounts: the test programs, and the files they read beside themselves.
@@ -281,18 +259,60 @@ struct Stage {
 }
 
 impl Stage {
-    fn new(root: &Path) -> Result<Self> {
+    /// Builds the `phases`' tests and copies them, and the files they read, into a new stage.
+    fn new(root: &Path, phases: &[Phase]) -> Result<Self, Error> {
         let target =
             std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
-        let dir = target.join("testbox-stage");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).map_err(Error::file(&dir))?;
-        // The box's user isn't this one: it needs to read and run what is here.
-        set_mode(&dir, 0o755)?;
-        Ok(Self {
-            dir,
+        let mut stage = Self {
+            dir: target.join("testbox-stage"),
             programs: HashMap::new(),
-        })
+        };
+        let _ = std::fs::remove_dir_all(&stage.dir);
+        std::fs::create_dir_all(&stage.dir).map_err(|source| Error::File {
+            path: stage.dir.clone(),
+            source,
+        })?;
+        // The box's user isn't this one: it needs to read and run what is here.
+        set_mode(&stage.dir, 0o755)?;
+
+        let tests: Vec<Test> = phases.iter().flat_map(|p| p.tests()).collect();
+        for package in Package::iter() {
+            let mine: Vec<Test> = tests
+                .iter()
+                .copied()
+                .filter(|t| t.package() == package)
+                .collect();
+            if mine.is_empty() {
+                continue;
+            }
+            for (test, path) in build_tests(root, package, &mine)? {
+                // Under the name cargo gave it (`orca-<hash>`), not the test's own: Orca won't
+                // start beside another process called `orca` (`pgrep -x orca`), and this would
+                // be one.
+                let staged = stage.copy(&path, 0o755)?;
+                stage.programs.insert(test, staged);
+            }
+        }
+        for file in tests.iter().filter_map(|t| t.file()) {
+            stage.copy(&root.join(file), 0o644)?;
+        }
+        Ok(stage)
+    }
+
+    /// Copies `from` into the stage under its own name, which it returns, with `mode`.
+    fn copy(&self, from: &Path, mode: u32) -> Result<String, Error> {
+        let name = from
+            .file_name()
+            .ok_or_else(|| Error::NoFileName(from.to_path_buf()))?
+            .to_string_lossy()
+            .into_owned();
+        let to = self.dir.join(&name);
+        std::fs::copy(from, &to).map_err(|source| Error::File {
+            path: from.to_path_buf(),
+            source,
+        })?;
+        set_mode(&to, mode)?;
+        Ok(name)
     }
 
     /// Where a test's program is in the box.
@@ -307,53 +327,21 @@ impl Drop for Stage {
     }
 }
 
-fn set_mode(path: &Path, mode: u32) -> Result<()> {
+fn set_mode(path: &Path, mode: u32) -> Result<(), Error> {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).map_err(Error::file(path))
-}
-
-fn stage_tests(root: &Path, phases: &[Phase]) -> Result<Stage> {
-    let mut stage = Stage::new(root)?;
-    let tests: Vec<Test> = phases.iter().flat_map(|p| p.tests()).collect();
-    for package in Package::iter() {
-        let mine: Vec<Test> = tests
-            .iter()
-            .copied()
-            .filter(|t| t.package() == package)
-            .collect();
-        if mine.is_empty() {
-            continue;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).map_err(|source| {
+        Error::File {
+            path: path.to_path_buf(),
+            source,
         }
-        for (test, path) in build_tests(root, package, &mine)? {
-            // Under the name cargo gave it (`orca-<hash>`), not the test's own: Orca won't start
-            // beside another process called `orca` (`pgrep -x orca`), and this would be one.
-            let staged = path
-                .file_name()
-                .map_or_else(|| test.to_string(), |n| n.to_string_lossy().into_owned());
-            let to = stage.dir.join(&staged);
-            std::fs::copy(&path, &to).map_err(Error::file(&path))?;
-            set_mode(&to, 0o755)?;
-            stage.programs.insert(test, staged);
-        }
-    }
-    for file in tests.iter().filter_map(|t| t.file()) {
-        let from = root.join(file);
-        let to = stage.dir.join(
-            from.file_name()
-                .ok_or_else(|| Error::NoFileName(from.clone()))?,
-        );
-        std::fs::copy(&from, &to).map_err(Error::file(&from))?;
-        set_mode(&to, 0o644)?;
-    }
-    Ok(stage)
+    })
 }
 
 /// `podman run` as every box is run: no network, no capabilities, no new privileges, a read-only
 /// root with a scratch home, and the test programs mounted read-only.
-fn test_boxed(engine: &str, stage: &Stage) -> Command {
-    let mut run = Command::new(engine);
+fn test_boxed(stage: &Stage) -> Command {
+    let mut run = Command::new("podman");
     run.args([
-        // TODO: here, string literals are fine.
         "run",
         "--rm",
         "--network=none",
@@ -367,29 +355,29 @@ fn test_boxed(engine: &str, stage: &Stage) -> Command {
     run
 }
 
-// TODO: rename: test is too generic.
-fn test(engine: &str, root: &Path, phases: Vec<Phase>, only: Option<String>) -> Result<bool> {
+/// Runs each of the `phases`' tests in a box of its own (every phase if none is named), and
+/// tells which failed.
+fn run_phases(root: &Path, phases: Vec<Phase>, only: Option<String>) -> Result<bool, Error> {
     let phases = if phases.is_empty() {
         Phase::value_variants().to_vec()
     } else {
         phases
     };
-    build_image(engine, root)?;
-    let stage = stage_tests(root, &phases)?;
+    build_image(root)?;
+    let stage = Stage::new(root, &phases)?;
     let mut failed = Vec::new();
     let mut passed = 0;
     for phase in &phases {
         for test in phase.tests() {
             println!("\n== {phase} / {test}");
-            let mut run = test_boxed(engine, &stage);
+            let mut run = test_boxed(&stage);
             if let Some(only) = &only {
                 // TODO: all the NIRI_DASH_... should perhaps become part of niri-dash-locations crate, all env vars in one place?
                 run.args(["-e", &format!("NIRI_DASH_SYSTEM_ONLY={only}")]);
             }
             run.arg(IMAGE).arg(stage.program(test));
             test.args(&mut run);
-            let status = run.status().map_err(Error::run(engine))?;
-            if status.success() {
+            if run.status().map_err(Error::Podman)?.success() {
                 passed += 1;
             } else {
                 failed.push(format!("{phase} / {test}"));
@@ -403,10 +391,10 @@ fn test(engine: &str, root: &Path, phases: Vec<Phase>, only: Option<String>) -> 
     Ok(failed.is_empty())
 }
 
-fn shell(engine: &str, root: &Path) -> Result<bool> {
-    build_image(engine, root)?;
-    let stage = stage_tests(root, Phase::value_variants())?;
-    let status = test_boxed(engine, &stage)
+fn shell(root: &Path) -> Result<bool, Error> {
+    build_image(root)?;
+    let stage = Stage::new(root, Phase::value_variants())?;
+    let status = test_boxed(&stage)
         .args([
             "-it",
             "--entrypoint",
@@ -415,6 +403,6 @@ fn shell(engine: &str, root: &Path) -> Result<bool> {
             "bash",
         ])
         .status()
-        .map_err(Error::run(engine))?;
+        .map_err(Error::Podman)?;
     Ok(status.success())
 }

@@ -57,9 +57,8 @@ the kernel refuses to start a program that has one.
 
 ## What it needs
 
-Podman, rootless (`CONTAINER_ENGINE` picks another engine), and network while the image builds
-(the first time, and when the Containerfile changes). The image is not pinned to a digest; `Arch`
-moves, and the host's glibc moves with it.
+Podman, rootless, and network while the image builds (the first time, and when the Containerfile
+changes). The image is not pinned to a digest; `Arch` moves, and the host's glibc moves with it.
 
 ## Layout
 
