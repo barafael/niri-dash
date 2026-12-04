@@ -258,6 +258,9 @@ struct App {
     tray_items: RefCell<Vec<sys::tray::Item>>,
     menu_address: RefCell<String>,
     toast_timer: Timer,
+    /// Toasts that came while the dashboard was away, shown when it next comes up: a session
+    /// button hides the dashboard before its command runs, so its failure would go unseen.
+    held_toasts: RefCell<Vec<String>>,
     /// The blend between two themes under way, stepped once per frame.
     look_blend: RefCell<Option<look::Blend>>,
     /// The problems loading the theme last toasted: reloading the same theme after any save to
@@ -356,6 +359,13 @@ impl App {
     }
 
     fn toast(&self, text: &str) {
+        if !self.visible.get() || self.hide_at.get().is_some() {
+            let mut held = self.held_toasts.borrow_mut();
+            if !held.iter().any(|t| t == text) {
+                held.push(text.to_owned());
+            }
+            return;
+        }
         let ui = self.ui();
         ui.set_toast(text.into());
         ui.set_toast_shown(true);
@@ -449,6 +459,10 @@ impl App {
         }
         if edit && self.solo.is_none() {
             self.set_editing(true);
+        }
+        let held = std::mem::take(&mut *self.held_toasts.borrow_mut());
+        if !held.is_empty() {
+            self.toast(&held.join("  ·  "));
         }
     }
 
@@ -662,6 +676,7 @@ fn build(
         tray_items: Default::default(),
         menu_address: Default::default(),
         toast_timer: Timer::default(),
+        held_toasts: Default::default(),
         look_blend: Default::default(),
         look_problems: Default::default(),
         fonts: Default::default(),

@@ -126,6 +126,9 @@ All notable changes to niri-dash and niri-dash-system. The format follows
 - Buttons that change their text when pressed keep their width: Restart and Power off turning
   into "Confirm" no longer push the buttons beside them, nor does Wi-Fi's Share turning into
   Hide.
+- A failure that comes while the dashboard is away is toasted when it next comes up. Lock, Log
+  out and the others hide the dashboard before their command runs, so a missing screen locker
+  went unnoticed.
 
 ## 1.0.0-rc.1 - 2026-11-16
 
