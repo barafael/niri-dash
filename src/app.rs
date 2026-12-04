@@ -223,85 +223,131 @@ fn rgba_image(width: u32, height: u32, rgba: Vec<u8>, max: u32) -> Image {
 
 struct App {
     ui: slint::Weak<Dash>,
+
     /// Set in a standalone app: the one widget it shows.
     solo: Option<Kind>,
+
     /// Where to send the system's commands.
     tx: sys::Sink<Command>,
+
     /// What the system can do here.
     caps: Capabilities,
+
     /// Whether the dashboard is up, as last told to the system.
     visible: Cell<bool>,
+
     layout: RefCell<Layout>,
+
     widgets: Rc<VecModel<WidgetInst>>,
+
     /// The Columns and Rows steppers of edit mode.
     grid_controls: Rc<VecModel<crate::SettingRow>>,
+
     /// Icons, album art and notification images by path, with when each was last used: art and
     /// notification images come and go with every track and screenshot, so the least recently
     /// used are dropped past `IMAGE_CACHE`.
     images: RefCell<HashMap<PathBuf, (Option<Image>, u64)>>,
+
     image_uses: Cell<u64>,
+
     /// Controls from the UI, run by the event loop, which has the shell at hand.
     pending: RefCell<Vec<Control>>,
+
     /// Which element each node of the screen reader's tree stands for.
     #[cfg(not(target_arch = "wasm32"))]
     access_ids: RefCell<a11y::tree::Ids>,
+
     /// The screen reader, if there is one: what it was given, and where the tree goes.
     #[cfg(not(target_arch = "wasm32"))]
     access: RefCell<a11y::bridge::Access>,
+
     locale: sys::Locale,
+
     /// When the brightness slider was last dragged.
     brightness_touched: Cell<Option<Instant>>,
+
     /// The tray items as last reported, and the address of the one whose menu is open.
     tray_items: RefCell<Vec<sys::tray::Item>>,
+
     menu_address: RefCell<String>,
+
     toast_timer: Timer,
+
     /// Toasts that came while the dashboard was away, shown when it next comes up: a session
     /// button hides the dashboard before its command runs, so its failure would go unseen.
     held_toasts: RefCell<Vec<String>>,
+
     /// The blend between two themes under way, stepped once per frame.
     look_blend: RefCell<Option<look::Blend>>,
+
     /// The problems loading the theme last toasted: reloading the same theme after any save to
     /// config.kdl says them again only when they change.
     look_problems: RefCell<Vec<String>>,
+
     /// Installed font families for the Style tab (looked up on first use).
     fonts: RefCell<Option<Vec<String>>>,
+
     /// The surface is up but the entrance animation hasn't started yet.
     reveal_pending: Cell<bool>,
+
     /// A frame with everything in it has been drawn since the process started (see
     /// [`Surface::warms_up`]).
     warmed: Cell<bool>,
+
     /// When the exit animation ends and the surface goes away.
     hide_at: Cell<Option<Instant>>,
+
     /// While dragging: the widget being dragged (0 for a new one) and where others would go.
     preview: RefCell<Option<(u32, crate::layout::Reflow)>>,
+
     /// A press that may turn into a long press.
     hold: hold::Hold,
+
     /// The hint labels last handed to `Nav.hint-chars`, to set it only when they change.
     hints: RefCell<Vec<String>>,
+
     /// The layout as it was before each change, for `u`.
     history: undo::History,
+
     /// The window of each Claude session, by pid (niri only).
     claude_windows: RefCell<HashMap<i32, u64>>,
+
     /// What the daemon keeps across restarts (do not disturb, the timer, picked colors).
     state: RefCell<sys::store::State>,
+
     clock: clock::ClockState,
+
     timers: timer::Timers,
+
     pomo: pomodoro::Pomo,
+
     notes: notes::Notes,
+
     picker: color_picker::Picker,
+
     privacy: privacy::Privacy,
+
     night: night_light::NightLight,
+
     mascots: mascots::Mascots,
+
     sleeper: sleeper::Sleeper,
+
     clipboard: clipboard::History,
+
     arrange: arrange::Arrange,
+
     mixer: audio::Mixer,
+
     sound: sound::Sound,
+
     /// The media player's cover as last shown, and its image.
     media_art: RefCell<Option<(IconSrc, Option<Image>)>>,
+
     /// Where the dashboard would appear, as the system last said: the surface lays out for it
     /// before showing ([`Surface::prepare`]).
     output: Cell<Option<sys::host::Output>>,
+
     /// Told to quit: the loop ends, and the system stops once everything holding its sender
     /// is gone.
     quit: Cell<bool>,
