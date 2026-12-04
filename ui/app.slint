@@ -12,6 +12,7 @@ import { HintLabel, TrayMenu } from "overlays.slint";
 import { RowKind, SettingControl, SettingRow } from "settings-card.slint";
 import { ColorsTab, SchemeItem, StyleItem, StyleKey, StyleRow, StyleTab } from "sidebar.slint";
 import { ArrangeTab } from "edit/arrange.slint";
+import { WidgetsTab } from "edit/palette.slint";
 import { KeyFooter, TipsLine } from "tips.slint";
 
 export { Theme, Icons }
@@ -1419,183 +1420,38 @@ export component Dash inherits Window {
                         clicked => { root.drawer-tab = tab.id; }
                     }
                 }
-                if root.drawer-tab == DrawerTab.widgets: widgets-side := SideList {
-                    vertical-stretch: 1;
-                    // Not draggable, so dragging an entry out isn't taken for scrolling.
-                    interactive: false;
-                    content-height: palette-list.preferred-height;
-                    palette-list := VerticalLayout {
-                        width: parent.width;
-                        // How many cells across and down. Changing them fits the widgets in; the
-                        // reset buttons go back to as many cells as fit the screen.
-                        VerticalLayout {
-                            spacing: 6px;
-                            padding-bottom: 4px;
-                            HorizontalLayout {
-                                height: 22px;
-                                SectionLabel {
-                                    text: "Grid";
-                                    horizontal-stretch: 1;
-                                }
-                                SectionLabel {
-                                    text: root.grid-cols > 0 ? "" : "fits the screen";
-                                    font-weight: 400;
-                                }
-                            }
-                            for v in root.grid-controls: SettingControl {
-                                shakes: v.index == 0 ? root.grid-refusals-cols : root.grid-refusals-rows;
-                                kind: v.kind;
-                                label: v.label;
-                                value: v.value;
-                                modified: v.changed;
-                                can-dec: v.can-dec;
-                                can-inc: v.can-inc;
-                                kfocus: root.side-on(DrawerTab.widgets, v.index);
-                                revealed(y, h) => { widgets-side.reveal(y, h); }
-                                step(d) => { root.grid-step(v.index, d); }
-                                reset => { root.grid-auto(); }
-                            }
-                            SectionLabel {
-                                text: "Add";
-                                height: 28px;
-                            }
-                            // The categories, three to a row.
-                            filter := Rectangle {
-                                property <int> per-row: 3;
-                                property <length> chip-h: 30px;
-                                property <length> gap: 6px;
-                                property <bool> kfocus: root.side-on(DrawerTab.widgets, 2);
-                                changed kfocus => {
-                                    if (self.kfocus) {
-                                        widgets-side.reveal(self.absolute-position.y, self.height);
-                                    }
-                                }
-                                accessible-role: list;
-                                accessible-label: "Categories";
-                                height: ceil(root.palette-groups.length / self.per-row) * (self.chip-h + self.gap) - self.gap;
-                                for g[i] in root.palette-groups: FilterChip {
-                                    x: mod(i, filter.per-row) * (self.width + filter.gap);
-                                    y: floor(i / filter.per-row) * (filter.chip-h + filter.gap);
-                                    width: (filter.width - (filter.per-row - 1) * filter.gap) / filter.per-row;
-                                    height: filter.chip-h;
-                                    label: g.label;
-                                    count: g.count;
-                                    on: g.on;
-                                    kfocus: filter.kfocus && root.filter-cursor == i;
-                                    motion: root.picker-motion;
-                                    clicked => {
-                                        root.filter-cursor = i;
-                                        root.toggle-palette-group(i);
-                                    }
-                                }
-                            }
-                            // Every category unpicked: say how to get the widgets back.
-                            Rectangle {
-                                height: root.palette-slots.length == 0 ? 40px : 0px;
-                                animate height { duration: 220ms * root.picker-motion; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
-                                opacity: root.palette-slots.length == 0 ? 1 : 0;
-                                animate opacity { duration: 180ms * root.picker-motion; }
-                                visible: self.height > 0.5px;
-                                clip: true;
-                                Muted {
-                                    text: "Pick a category to see its widgets";
-                                    horizontal-alignment: center;
-                                }
-                            }
-                        }
-                        // An entry whose category is unpicked folds away: it shrinks to nothing and
-                        // fades, and the ones below slide up; picked again, it unfolds.
-                        for p[i] in root.palette: entry := Rectangle {
-                            height: p.shown ? 62px : 0px;
-                            animate height { duration: 260ms * root.picker-motion; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
-                            opacity: p.shown ? 1 : 0;
-                            animate opacity { duration: 200ms * root.picker-motion; }
-                            clip: true;
-                            visible: self.height > 0.5px;
-                            property <bool> dragged-out;
-                            property <bool> kfocus: p.shown && root.side-on(DrawerTab.widgets, 3 + p.slot);
-                            changed kfocus => {
-                                if (self.kfocus) {
-                                    widgets-side.reveal(self.absolute-position.y, self.height);
-                                }
-                            }
-                            Rectangle {
-                                // Fixed size, centered: folding clips it from both edges.
-                                y: (parent.height - self.height) / 2;
-                                height: 56px;
-                                accessible-role: button;
-                                accessible-label: p.title;
-                                accessible-description: p.description;
-                                accessible-item-selected: entry.kfocus;
-                                accessible-action-default => { root.add-widget(p.kind); }
-                                border-radius: Theme.radius-small;
-                                background: pt.pressed ? Theme.pressed : pt.has-hover || entry.kfocus ? Theme.hover : Theme.card-raised;
-                                animate background { duration: 100ms * Theme.motion; }
-                                border-width: entry.kfocus ? 2px : 0px;
-                                border-color: Theme.accent;
-                                HorizontalLayout {
-                                    padding: 10px;
-                                    spacing: 10px;
-                                    Rectangle {
-                                        width: 36px;
-                                        // Concentric with the entry's corners, 10px in.
-                                        border-radius: min(self.height / 2, max(0px, Theme.radius-small - 10px));
-                                        background: Theme.accent-soft;
-                                        Icon {
-                                            source: Icons.plus;
-                                            size: 18px;
-                                            tint: Theme.accent;
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Text {
-                                            text: p.title;
-                                            color: Theme.text;
-                                            font-size: Theme.font-body;
-                                            font-weight: 600;
-                                        }
-                                        Muted {
-                                            text: p.description;
-                                        }
-                                    }
-                                }
-                                pt := TouchArea {
-                                    pointer-event(e) => {
-                                        if (e.kind == PointerEventKind.down) {
-                                            entry.dragged-out = false;
-                                        }
-                                        if (e.kind == PointerEventKind.up && root.drag-mode == DragMode.add) {
-                                            root.finish-drag(true);
-                                        }
-                                    }
-                                    moved => {
-                                        if (self.pressed && root.drag-mode == DragMode.none
-                                            && abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 8px) {
-                                            entry.dragged-out = true;
-                                            root.drag-kind = p.kind;
-                                            root.drag-title = p.title;
-                                            root.drag-w = p.w;
-                                            root.drag-h = p.h;
-                                            root.grab-dx = p.w * root.cell / 2;
-                                            root.grab-dy = p.h * root.cell / 2;
-                                            root.drag-ok = false;
-                                            root.drag-mode = DragMode.add;
-                                        }
-                                        if (root.drag-mode == DragMode.add) {
-                                            root.drag-px = self.absolute-position.x + self.mouse-x;
-                                            root.drag-py = self.absolute-position.y + self.mouse-y;
-                                        }
-                                    }
-                                    clicked => {
-                                        if (!entry.dragged-out) {
-                                            root.add-widget(p.kind);
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                if root.drawer-tab == DrawerTab.widgets: WidgetsTab {
+                    grid-cols: root.grid-cols;
+                    grid-controls: root.grid-controls;
+                    grid-refusals-cols: root.grid-refusals-cols;
+                    grid-refusals-rows: root.grid-refusals-rows;
+                    palette-groups: root.palette-groups;
+                    palette: root.palette;
+                    palette-slots: root.palette-slots;
+                    picker-motion: root.picker-motion;
+                    filter-cursor <=> root.filter-cursor;
+                    cursor: root.tab-cursor(DrawerTab.widgets);
+                    not-dragging: root.drag-mode == DragMode.none;
+                    adding: root.drag-mode == DragMode.add;
+                    grid-step(i, d) => { root.grid-step(i, d); }
+                    grid-auto => { root.grid-auto(); }
+                    toggle-palette-group(i) => { root.toggle-palette-group(i); }
+                    add-widget(kind) => { root.add-widget(kind); }
+                    drag-out(p) => {
+                        root.drag-kind = p.kind;
+                        root.drag-title = p.title;
+                        root.drag-w = p.w;
+                        root.drag-h = p.h;
+                        root.grab-dx = p.w * root.cell / 2;
+                        root.grab-dy = p.h * root.cell / 2;
+                        root.drag-ok = false;
+                        root.drag-mode = DragMode.add;
                     }
+                    drag-to(x, y) => {
+                        root.drag-px = x;
+                        root.drag-py = y;
+                    }
+                    drop => { root.finish-drag(true); }
                 }
                 if root.drawer-tab == DrawerTab.arrange: ArrangeTab {
                     arrange-rows: root.arrange-rows;
