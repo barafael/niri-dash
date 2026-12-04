@@ -7,7 +7,7 @@ use crate::tiles::Kind;
 use crate::timer::{Run, format_left};
 use crate::widget_settings::{Opt, get_bool, get_int};
 use crate::{Dash, Pomodoro as UiPomodoro};
-use niri_dash_system::{Tell, host, notifications};
+use niri_dash_system::{Tell, host, notifications, store::StateOp};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -27,7 +27,7 @@ pub(super) struct Pomo {
 
 impl Pomo {
     /// The pomodoro as it was saved: where it stood, and its end if it was still running.
-    pub(super) fn restored(state: &crate::state::State) -> Self {
+    pub(super) fn restored(state: &niri_dash_system::store::State) -> Self {
         let saved = state.pomodoro;
         let mut p = Pomodoro::default();
         p.phase = Phase::from_index(saved.phase);
@@ -55,19 +55,17 @@ impl App {
     /// Keep the saved state, the end timer and the ticker in step, and show it.
     fn pomodoro_settled(&self) {
         let p = self.pomo.state.borrow().clone();
-        self.update_state(|s| {
-            s.pomodoro = crate::state::Pomodoro {
-                phase: p.phase.index(),
-                done: p.done,
-                end: match p.run {
-                    Run::Running { end } => end
-                        .duration_since(UNIX_EPOCH)
-                        .ok()
-                        .map(|d| d.as_millis() as i64),
-                    _ => None,
-                },
-            };
-        });
+        self.save_state(StateOp::Pomodoro(niri_dash_system::store::Pomodoro {
+            phase: p.phase.index(),
+            done: p.done,
+            end: match p.run {
+                Run::Running { end } => end
+                    .duration_since(UNIX_EPOCH)
+                    .ok()
+                    .map(|d| d.as_millis() as i64),
+                _ => None,
+            },
+        }));
         self.arm_pomodoro_end();
         self.pomodoro_awake(self.visible.get());
     }

@@ -1,0 +1,139 @@
+// What opens over the dashboard: a tray icon's menu, and the hint labels of `f`.
+import { Icons, Theme } from "theme.slint";
+import { MenuToggle, Nav, Tray } from "data.slint";
+import { Icon } from "controls/buttons.slint";
+import { SectionLabel } from "labels.slint";
+
+export component TrayMenu inherits Rectangle {
+    accessible-role: list;
+    accessible-id: "tray-menu";
+    accessible-label: "Tray menu";
+    // Full-window catcher: clicking outside the panel closes the menu.
+    TouchArea {
+        clicked => { Tray.menu-close(); }
+    }
+    panel := Rectangle {
+        property <float> pop: 0;
+        animate pop { duration: 140ms * Theme.motion; easing: ease-out; }
+        init => { self.pop = 1; }
+        opacity: self.pop;
+        property <length> pw: 260px;
+        property <length> ph: min(root.height - 40px, menu-list.preferred-height + 12px);
+        x: clamp(Tray.menu-x, 10px, root.width - self.pw - 10px);
+        y: (Tray.menu-y + self.ph + 10px > root.height ? max(10px, Tray.menu-y - self.ph) : Tray.menu-y) + (1 - self.pop) * 8px;
+        width: self.pw;
+        height: self.ph;
+        // Its entries, 6px in, have the buttons' corners; the panel's go round them.
+        border-radius: Theme.radius-small + 6px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: Theme.shadow;
+        TouchArea { }
+        menu-list := VerticalLayout {
+            padding: 6px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                visible: Tray.menu-title != "";
+                height: Tray.menu-title != "" ? 26px : 0;
+                SectionLabel {
+                    text: Tray.menu-title;
+                    vertical-alignment: center;
+                }
+            }
+            for e[i] in Tray.menu: Rectangle {
+                // One role for all entries (a role must be constant): a toggle says so by being checkable.
+                accessible-role: list-item;
+                accessible-label: e.label;
+                accessible-enabled: !e.separator && e.enabled && !e.header;
+                accessible-checkable: e.toggle != MenuToggle.none;
+                accessible-checked: e.checked;
+                accessible-item-selected: i == Tray.menu-cursor;
+                accessible-action-default => {
+                    if (!e.separator && e.enabled && !e.header) {
+                        Tray.menu-activate(e.id);
+                    }
+                }
+                height: e.separator ? 9px : 32px;
+                border-radius: Theme.radius-small;
+                background: !e.separator && e.enabled && !e.header && (mt.has-hover || i == Tray.menu-cursor) ? Theme.hover : transparent;
+                animate background { duration: 100ms * Theme.motion; }
+                border-width: i == Tray.menu-cursor ? 2px : 0px;
+                border-color: Theme.accent;
+                if e.separator: Rectangle {
+                    height: 1px;
+                    x: 8px;
+                    width: parent.width - 16px;
+                    background: Theme.border;
+                }
+                if !e.separator: HorizontalLayout {
+                    padding-left: 10px + e.depth * 14px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Rectangle {
+                        width: 16px;
+                        if e.toggle != MenuToggle.none && e.checked: Icon {
+                            source: Icons.check;
+                            size: 14px;
+                            tint: Theme.accent;
+                        }
+                    }
+                    Text {
+                        text: e.label;
+                        font-size: Theme.font-body;
+                        font-weight: e.header ? 600 : 400;
+                        color: e.header ? Theme.dim : e.enabled ? Theme.text : Theme.faint;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+                mt := TouchArea {
+                    enabled: !e.separator && e.enabled && !e.header;
+                    clicked => { Tray.menu-activate(e.id); }
+                }
+            }
+        }
+    }
+}
+
+// A widget's label for keyboard navigation, centered on (cx, cy). The letters already typed show
+// dimmed; labels that no longer match fade out.
+export component HintLabel inherits Rectangle {
+    in property <string> label;
+    in property <[string]> chars;
+    // For the eye, as what a person types; the letters themselves stay out of the tree.
+    accessible-role: text;
+    accessible-label: "Press " + root.label;
+    in property <length> cx;
+    in property <length> cy;
+    property <bool> matches: root.label.starts-with(Nav.typed.to-lowercase());
+    property <int> typed: root.matches ? Nav.typed.character-count : 0;
+    property <float> pop: 0;
+    animate pop { duration: 120ms * Theme.motion; easing: ease-out; }
+    init => { self.pop = 1; }
+    x: root.cx - self.width / 2;
+    y: root.cy - self.height / 2 + (1 - self.pop) * 6px;
+    width: max(self.height, label.preferred-width + 24px);
+    height: label.preferred-height + 10px;
+    opacity: self.pop * (root.matches ? 1 : 0.15);
+    border-radius: Theme.radius-small;
+    background: Theme.accent;
+    border-width: 1px;
+    border-color: Theme.on-accent.with-alpha(0.25);
+    drop-shadow-blur: 14px;
+    drop-shadow-color: Theme.shadow;
+    label := HorizontalLayout {
+        alignment: center;
+        for c[i] in root.chars: Text {
+            accessible-role: none;
+            text: c.to-uppercase();
+            font-size: 26px;
+            font-weight: 800;
+            color: Theme.on-accent.with-alpha(i < root.typed ? 0.45 : 1);
+            vertical-alignment: center;
+        }
+    }
+}

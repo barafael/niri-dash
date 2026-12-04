@@ -1,494 +1,26 @@
 import { Theme, Icons } from "theme.slint";
 import { WidgetInst, WidgetKind, Shape, PaletteItem, PaletteGroup, Tray, MenuToggle, DrawerTab, PointerShape, Nav, NavMode, NavOp, KeyHint, TipRow, Build } from "data.slint";
-import { TextField, Icon, IconButton, TextButton, Muted, Switch, SectionLabel, TipsLine, KeyFooter, SegmentBar, Segment } from "common.slint";
 import { WidgetFrame } from "frame.slint";
 import { WidgetBody } from "tiles/body.slint";
 import { Palette } from "std-widgets.slint";
+import { Icon, IconButton, TextButton } from "controls/buttons.slint";
+import { FilterChip } from "controls/chips.slint";
+import { Segment, SegmentBar } from "controls/segments.slint";
+import { Muted, SectionLabel } from "labels.slint";
+import { SideList } from "lists.slint";
+import { HintLabel, TrayMenu } from "overlays.slint";
+import { RowKind, SettingControl, SettingRow, SettingsCard } from "settings-card.slint";
+import { ColorsTab, SchemeItem, StyleItem, StyleKey, StyleRow, StyleTab } from "sidebar.slint";
+import { ArrangeTab } from "edit/arrange.slint";
+import { WidgetsTab } from "edit/palette.slint";
+import { KeyFooter, TipsLine } from "tips.slint";
 
 export { Theme, Icons }
 export * from "data.slint";
 export { Sleep, SleepStatus, SleepMode } from "widgets/sleep.slint";
 export { Pomodoro } from "widgets/pomodoro.slint";
-
-component TrayMenu inherits Rectangle {
-    accessible-role: list;
-    accessible-id: "tray-menu";
-    accessible-label: "Tray menu";
-    // Full-window catcher: clicking outside the panel closes the menu.
-    TouchArea {
-        clicked => { Tray.menu-close(); }
-    }
-    panel := Rectangle {
-        property <float> pop: 0;
-        animate pop { duration: 140ms * Theme.motion; easing: ease-out; }
-        init => { self.pop = 1; }
-        opacity: self.pop;
-        property <length> pw: 260px;
-        property <length> ph: min(root.height - 40px, menu-list.preferred-height + 12px);
-        x: clamp(Tray.menu-x, 10px, root.width - self.pw - 10px);
-        y: (Tray.menu-y + self.ph + 10px > root.height ? max(10px, Tray.menu-y - self.ph) : Tray.menu-y) + (1 - self.pop) * 8px;
-        width: self.pw;
-        height: self.ph;
-        // Its entries, 6px in, have the buttons' corners; the panel's go round them.
-        border-radius: Theme.radius-small + 6px;
-        background: Theme.panel;
-        border-width: 1px;
-        border-color: Theme.border;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: Theme.shadow;
-        TouchArea { }
-        menu-list := VerticalLayout {
-            padding: 6px;
-            HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                visible: Tray.menu-title != "";
-                height: Tray.menu-title != "" ? 26px : 0;
-                SectionLabel {
-                    text: Tray.menu-title;
-                    vertical-alignment: center;
-                }
-            }
-            for e[i] in Tray.menu: Rectangle {
-                // One role for all entries (a role must be constant): a toggle says so by being checkable.
-                accessible-role: list-item;
-                accessible-label: e.label;
-                accessible-enabled: !e.separator && e.enabled && !e.header;
-                accessible-checkable: e.toggle != MenuToggle.none;
-                accessible-checked: e.checked;
-                accessible-item-selected: i == Tray.menu-cursor;
-                accessible-action-default => {
-                    if (!e.separator && e.enabled && !e.header) {
-                        Tray.menu-activate(e.id);
-                    }
-                }
-                height: e.separator ? 9px : 32px;
-                border-radius: Theme.radius-small;
-                background: !e.separator && e.enabled && !e.header && (mt.has-hover || i == Tray.menu-cursor) ? Theme.hover : transparent;
-                animate background { duration: 100ms * Theme.motion; }
-                border-width: i == Tray.menu-cursor ? 2px : 0px;
-                border-color: Theme.accent;
-                if e.separator: Rectangle {
-                    height: 1px;
-                    x: 8px;
-                    width: parent.width - 16px;
-                    background: Theme.border;
-                }
-                if !e.separator: HorizontalLayout {
-                    padding-left: 10px + e.depth * 14px;
-                    padding-right: 10px;
-                    spacing: 8px;
-                    Rectangle {
-                        width: 16px;
-                        if e.toggle != MenuToggle.none && e.checked: Icon {
-                            source: Icons.check;
-                            size: 14px;
-                            tint: Theme.accent;
-                        }
-                    }
-                    Text {
-                        text: e.label;
-                        font-size: Theme.font-body;
-                        font-weight: e.header ? 600 : 400;
-                        color: e.header ? Theme.dim : e.enabled ? Theme.text : Theme.faint;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                    }
-                }
-                mt := TouchArea {
-                    enabled: !e.separator && e.enabled && !e.header;
-                    clicked => { Tray.menu-activate(e.id); }
-                }
-            }
-        }
-    }
-}
-
-// A widget's label for keyboard navigation, centered on (cx, cy). The letters already typed show
-// dimmed; labels that no longer match fade out.
-component HintLabel inherits Rectangle {
-    in property <string> label;
-    in property <[string]> chars;
-    // For the eye, as what a person types; the letters themselves stay out of the tree.
-    accessible-role: text;
-    accessible-label: "Press " + root.label;
-    in property <length> cx;
-    in property <length> cy;
-    property <bool> matches: root.label.starts-with(Nav.typed.to-lowercase());
-    property <int> typed: root.matches ? Nav.typed.character-count : 0;
-    property <float> pop: 0;
-    animate pop { duration: 120ms * Theme.motion; easing: ease-out; }
-    init => { self.pop = 1; }
-    x: root.cx - self.width / 2;
-    y: root.cy - self.height / 2 + (1 - self.pop) * 6px;
-    width: max(self.height, label.preferred-width + 24px);
-    height: label.preferred-height + 10px;
-    opacity: self.pop * (root.matches ? 1 : 0.15);
-    border-radius: Theme.radius-small;
-    background: Theme.accent;
-    border-width: 1px;
-    border-color: Theme.on-accent.with-alpha(0.25);
-    drop-shadow-blur: 14px;
-    drop-shadow-color: Theme.shadow;
-    label := HorizontalLayout {
-        alignment: center;
-        for c[i] in root.chars: Text {
-            accessible-role: none;
-            text: c.to-uppercase();
-            font-size: 26px;
-            font-weight: 800;
-            color: Theme.on-accent.with-alpha(i < root.typed ? 0.45 : 1);
-            vertical-alignment: center;
-        }
-    }
-}
-
-export struct SchemeItem {
-    name: string,
-    description: string,
-    current: bool,
-    backdrop: color,
-    card: color,
-    accent: color,
-    text: color,
-    good: color,
-    bad: color,
-}
-
-// Mirrors theme::StyleVar on the Rust side.
-export enum StyleKey { radius, gap, padding, border-width, font-family, font-small, font-body, font-title, font-weight-display, motion, glass, backdrop-opacity, card-opacity }
-export enum RowKind { stepper, toggle, text }
-
-// One setting of the widget open in the sidebar; `index` is its position in Rust's list.
-export struct SettingRow {
-    index: int,
-    kind: RowKind,
-    label: string,
-    value: string,
-    on: bool,
-    // Set to something other than the default.
-    changed: bool,
-    can-dec: bool,
-    can-inc: bool,
-    placeholder: string,
-}
-
-// A category in the widget picker's filter. Picked, its widgets are in the list; the chip fills
-// with the accent and a check grows in, and back out when it is unpicked.
-component FilterChip inherits Rectangle {
-    in property <string> label;
-    in property <int> count;
-    in property <bool> on;
-    in property <bool> kfocus;
-    // Theme.motion, or 0 while it can't be seen.
-    in property <float> motion: Theme.motion;
-    callback clicked();
-    accessible-role: checkbox;
-    accessible-label: root.label;
-    accessible-checkable: true;
-    accessible-checked: root.on;
-    accessible-value: root.count + " widgets";
-    accessible-item-selected: root.kfocus;
-    accessible-action-default => { root.clicked(); }
-    // 0 unpicked .. 1 picked, eased, for what moves with it (the check, the spacing).
-    property <float> fill: root.on ? 1 : 0;
-    animate fill { duration: 220ms * root.motion; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
-    border-radius: self.height / 2;
-    background: root.on ? (touch.has-hover ? Theme.accent : Theme.accent-soft)
-        : touch.pressed ? Theme.pressed : touch.has-hover ? Theme.hover : transparent;
-    animate background { duration: 180ms * root.motion; }
-    border-width: root.kfocus ? 2px : 1px;
-    border-color: root.kfocus ? Theme.accent : root.on ? transparent : Theme.border;
-    animate border-color { duration: 180ms * root.motion; }
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 4px * root.fill;
-        alignment: center;
-        Rectangle {
-            width: 14px * root.fill;
-            clip: true;
-            Icon {
-                x: 0;
-                source: Icons.check;
-                size: 14px;
-                tint: root.on && touch.has-hover ? Theme.on-accent : Theme.accent;
-                opacity: root.fill;
-            }
-        }
-        HorizontalLayout {
-            spacing: 4px;
-            Text {
-                text: root.label;
-                font-size: Theme.font-small;
-                font-weight: 600;
-                color: root.on ? (touch.has-hover ? Theme.on-accent : Theme.accent) : Theme.dim;
-                animate color { duration: 180ms * root.motion; }
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            Text {
-                text: root.count;
-                font-size: Theme.font-small;
-                color: root.on && touch.has-hover ? Theme.on-accent : Theme.faint;
-                animate color { duration: 180ms * root.motion; }
-                vertical-alignment: center;
-            }
-        }
-    }
-    touch := TouchArea {
-        clicked => { root.clicked(); }
-    }
-}
-
-// A scrolling list in the sidebar; `reveal` scrolls just enough to show what is at window
-// position `y`, `h` high (the keyboard cursor's row).
-component SideList inherits Flickable {
-    public function reveal(y: length, h: length) {
-        let top = y - self.absolute-position.y;
-        let lowest = min(0px, self.height - self.content-height);
-        if (top < 0px) {
-            self.content-y = clamp(self.content-y - top, lowest, 0px);
-        } else if (top + h > self.height) {
-            self.content-y = clamp(self.content-y - (top + h - self.height), lowest, 0px);
-        }
-    }
-}
-
-// A setting in the sidebar: a label with a switch, a − value + stepper, or a line to type into
-// below it (`text`). Set to something other than the default, it is highlighted and gets a reset
-// button.
-component SettingControl inherits Rectangle {
-    in property <RowKind> kind;
-    in property <string> label;
-    in property <string> value;
-    in property <bool> on;
-    in property <bool> modified;
-    in property <bool> can-dec;
-    in property <bool> can-inc;
-    in property <string> placeholder;
-    // Under the keyboard cursor; a change of `edit-tick` then puts the keyboard in the text field.
-    in property <bool> kfocus;
-    in property <int> edit-tick;
-    // Whether the row can be used at all. A card that is fading out still has its rows, and Tab
-    // would take the keyboard into a text field nobody can see.
-    in property <bool> live: true;
-    callback revealed(length, length);
-    changed kfocus => {
-        if (self.kfocus) {
-            self.revealed(self.absolute-position.y, self.height);
-        }
-    }
-    // Bumped when a step was refused: the row shakes (and flushes red) once.
-    in property <int> shakes;
-    property <float> shake: mod(root.shakes, 2);
-    animate shake { duration: 420ms * Theme.motion; easing: linear; }
-    // 0 at rest; up to 1 halfway through a shake.
-    property <float> shaking: sin(root.shake * 180deg);
-    // +1 or -1; a toggle flips with +1.
-    callback step(int);
-    callback reset();
-    callback text-entered(string);
-    // The row is what the keyboard is on. A toggle says its state by being checked.
-    accessible-role: list-item;
-    accessible-label: root.label;
-    accessible-value: root.kind == RowKind.toggle ? "" : root.value;
-    accessible-checkable: root.kind == RowKind.toggle;
-    accessible-checked: root.on;
-    accessible-item-selected: root.kfocus;
-    accessible-action-default => {
-        if (root.kind == RowKind.toggle) {
-            root.step(1);
-        }
-    }
-    accessible-action-increment => {
-        if (root.kind == RowKind.stepper && root.can-inc) {
-            root.step(1);
-        }
-    }
-    accessible-action-decrement => {
-        if (root.kind == RowKind.stepper && root.can-dec) {
-            root.step(-1);
-        }
-    }
-    height: root.kind == RowKind.text ? 76px : 40px;
-    border-radius: Theme.radius-small;
-    background: (root.modified ? Theme.accent-soft : Theme.card-raised).mix(Theme.bad, 1 - root.shaking * 0.45);
-    border-width: root.kfocus ? 2px : 0px;
-    border-color: Theme.accent;
-    VerticalLayout {
-        x: sin(root.shake * 1080deg) * root.shaking * 7px;
-        padding-left: 12px;
-        // The buttons sit 5px in from the row's edges, as from its top and bottom.
-        padding-right: 5px;
-        padding-bottom: root.kind == RowKind.text ? 8px : 0px;
-        HorizontalLayout {
-            height: 40px;
-            spacing: 4px;
-            Text {
-                text: root.label;
-                font-size: Theme.font-body;
-                color: Theme.text;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
-            }
-            if root.modified: IconButton {
-                accessible-label: "Reset " + root.label;
-                y: (parent.height - self.height) / 2;
-                icon: Icons.reset;
-                size: 26px;
-                // Concentric with the row's corners, 5px in.
-                border-radius: max(0px, Theme.radius-small - 5px);
-                tint: Theme.dim;
-                clicked => { root.reset(); }
-            }
-            if root.kind == RowKind.toggle: Switch {
-                accessible-label: root.label;
-                y: (parent.height - self.height) / 2;
-                checked: root.on;
-                toggled => { root.step(1); }
-            }
-            if root.kind == RowKind.stepper: IconButton {
-                y: (parent.height - self.height) / 2;
-                icon: Icons.minus;
-                accessible-label: "Decrease " + root.label;
-                size: 30px;
-                // Concentric with the row's corners, 5px in.
-                border-radius: max(0px, Theme.radius-small - 5px);
-                enabled: root.can-dec;
-                clicked => { root.step(-1); }
-            }
-            if root.kind == RowKind.stepper: Text {
-                width: 86px;
-                text: root.value;
-                font-size: Theme.font-body;
-                color: root.modified ? Theme.accent : Theme.dim;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            if root.kind == RowKind.stepper: IconButton {
-                y: (parent.height - self.height) / 2;
-                icon: Icons.plus;
-                accessible-label: "Increase " + root.label;
-                size: 30px;
-                // Concentric with the row's corners, 5px in.
-                border-radius: max(0px, Theme.radius-small - 5px);
-                enabled: root.can-inc;
-                clicked => { root.step(1); }
-            }
-        }
-        if root.kind == RowKind.text: HorizontalLayout {
-            padding-right: 8px;
-            property <int> tick: root.edit-tick;
-            changed tick => {
-                if (root.kfocus) {
-                    field.focus();
-                }
-            }
-            field := TextField {
-                enabled: root.live;
-                label: root.label;
-                text: root.value;
-                // Left without Enter: what was typed is dropped, not left showing as if saved.
-                changed focused => {
-                    if (!self.focused) {
-                        self.text = root.value;
-                    }
-                }
-                placeholder-text: root.placeholder;
-                accepted(text) => { root.text-entered(text); }
-            }
-        }
-    }
-}
-
-// One of the sidebar's choices (a color scheme, a style): a preview (the children), its name and
-// description, and a check mark on the current one.
-component ChoiceCard inherits Rectangle {
-    in property <string> name;
-    in property <string> description;
-    in property <bool> current;
-    in property <bool> kfocus;
-    callback clicked();
-    accessible-role: radio-button;
-    accessible-label: root.name;
-    accessible-description: root.description;
-    accessible-checkable: true;
-    accessible-checked: root.current;
-    accessible-item-selected: root.kfocus;
-    accessible-action-default => { root.clicked(); }
-    callback revealed(length, length);
-    changed kfocus => {
-        if (self.kfocus) {
-            self.revealed(self.absolute-position.y, self.height);
-        }
-    }
-    border-radius: Theme.radius-small;
-    background: root.current ? Theme.accent-soft : touch.has-hover || root.kfocus ? Theme.hover : Theme.card-raised;
-    animate background { duration: 100ms * Theme.motion; }
-    border-width: root.kfocus ? 2px : root.current ? 1px : 0px;
-    border-color: Theme.accent;
-    HorizontalLayout {
-        padding: 8px;
-        spacing: 12px;
-        Rectangle {
-            width: 72px;
-            @children
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text {
-                text: root.name;
-                font-size: Theme.font-body;
-                font-weight: 600;
-                color: Theme.text;
-                overflow: elide;
-            }
-            // Text rather than Muted: in several color schemes `dim` is too faint on the
-            // raised and accent-tinted card backgrounds.
-            Text {
-                text: root.description;
-                visible: self.text != "";
-                color: Theme.text;
-                font-size: Theme.font-small;
-                overflow: elide;
-            }
-        }
-        if root.current: Icon {
-            y: (parent.height - self.height) / 2;
-            source: Icons.check;
-            size: 18px;
-            tint: Theme.accent;
-        }
-    }
-    touch := TouchArea {
-        clicked => { root.clicked(); }
-    }
-}
-
-export struct StyleRow {
-    key: StyleKey,
-    kind: RowKind,
-    label: string,
-    value: string,
-    on: bool,
-    overridden: bool,
-    can-dec: bool,
-    can-inc: bool,
-}
-
-export struct StyleItem {
-    name: string,
-    description: string,
-    current: bool,
-    radius: float,
-    gap: float,
-    motion: float,
-}
+export { RowKind, SettingRow } from "settings-card.slint";
+export { SchemeItem, StyleKey, StyleRow, StyleItem } from "sidebar.slint";
 
 // Drag states for the whole dashboard.
 export enum DragMode { none, add, carry }
@@ -519,6 +51,9 @@ export component Dash inherits Window {
     // The widget being worked on in edit mode (0 = none), its name and its settings. Its settings
     // open in a card in the middle of the screen, if it has any.
     in-out property <int> settings-id;
+    // The card was opened on its own, by `s` in a widget or on its toolbar: edit mode without the
+    // sidebar, and closing the card goes back into the widget.
+    in-out property <bool> card-alone;
     // The widget `add-widget` just added (0 if there was no room): Rust says so.
     in-out property <int> added-id;
     in property <string> settings-title;
@@ -598,6 +133,7 @@ export component Dash inherits Window {
         if (!self.editing) {
             self.cursor = PointerShape.normal;
             self.settings-id = 0;
+            self.card-alone = false;
         }
         self.adjust-id = 0;
     }
@@ -608,8 +144,8 @@ export component Dash inherits Window {
     property <length> margin: 24px;
     property <length> bar: 44px;
     property <length> drawer-w: 340px;
-    // The sidebar is open whenever the settings (edit mode) are.
-    property <bool> drawer-shown: self.editing;
+    // The sidebar is open in edit mode, unless only a widget's settings card is.
+    out property <bool> drawer-shown: self.editing && !self.card-alone;
     // The widget picker animates only while it can be seen: what changes while the drawer is
     // closed (the list filled in at start, a filter restored) is just there, with no animation
     // running unseen (and repainting, and sending screen readers trees).
@@ -749,6 +285,15 @@ export component Dash inherits Window {
         root.adjust-id = id;
         return true;
     }
+    // A press on a widget picks it, as its label does: the keys go to it. Not in edit mode, nor
+    // while a widget is blown up or open for adjusting (a press elsewhere puts that away).
+    public function press-widget(id: int) {
+        if (root.solo || root.editing || root.adjust-id != 0 || Nav.expanded-id != 0
+            || (Nav.mode == NavMode.widget && Nav.active-id == id)) {
+            return;
+        }
+        root.nav-enter(id);
+    }
     public function take-keyboard() {
         keys.focus();
     }
@@ -855,12 +400,12 @@ export component Dash inherits Window {
             { key: "Tab", does: "leave the field" },
         ]
         : root.settings-id != 0 && root.cfg-open && root.side-keys ? [
-            { key: "j k", does: "row" },
+            { key: "j k Tab", does: "row" },
             { key: "h l", does: "change" },
             { key: "Enter", does: "toggle or type" },
             { key: "Backspace", does: "reset" },
-            { key: "Tab", does: "back to the widgets" },
             { key: "u", does: root.can-undo ? "undo" : "" },
+            { key: "Ctrl+E", does: root.card-alone ? "edit mode" : "" },
             { key: "Esc q", does: "close" },
         ]
         : root.side-keys ? [
@@ -1036,6 +581,13 @@ export component Dash inherits Window {
     property <int> k-adjust: root.styles.length + (root.style-customized ? 1 : 0);
     // The settings card is open: the widget being worked on has settings to show.
     property <bool> cfg-open: root.editing && root.settings-id != 0 && root.setting-rows.length > 0;
+    // A card alone lasts as long as a card is open: a widget without settings, picked from it,
+    // gets the rest of edit mode, sidebar and all.
+    changed cfg-open => {
+        if (!self.cfg-open && self.card-alone) {
+            self.card-alone = false;
+        }
+    }
     // Arrange: "Arrange" and "Shuffle", the settings, "Copy" and "Undo".
     property <int> side-count: root.cfg-open ? root.setting-rows.length
         : root.drawer-tab == DrawerTab.widgets ? 4 + root.palette-slots.length
@@ -1043,13 +595,14 @@ export component Dash inherits Window {
         : root.drawer-tab == DrawerTab.colors ? root.colorschemes.length + 1
         : root.k-adjust + root.style-rows.length + 1;
     function side-on(tab: DrawerTab, i: int) -> bool {
-        root.editing && root.side-keys && !root.cfg-open && root.drawer-tab == tab && root.side-cursor == i
+        root.tab-cursor(tab) == i
+    }
+    // The row of the sidebar tab `tab` that the keyboard cursor is on; -1 when it is elsewhere.
+    pure function tab-cursor(tab: DrawerTab) -> int {
+        root.editing && root.side-keys && !root.cfg-open && root.drawer-tab == tab ? root.side-cursor : -1
     }
     // The category under the keyboard cursor, on the categories' stop.
     in-out property <int> filter-cursor;
-    function cfg-on(i: int) -> bool {
-        root.cfg-open && root.side-keys && root.side-cursor == i
-    }
     changed settings-id => {
         // Other rows: start at the top, and a text field of the one that went lets go.
         self.side-cursor = self.settings-id == 0 && self.side-restore >= 0 ? self.side-restore : 0;
@@ -1065,6 +618,25 @@ export component Dash inherits Window {
     changed side-count => {
         if (self.side-cursor >= self.side-count) {
             self.side-cursor = max(0, self.side-count - 1);
+        }
+    }
+    // Close the settings card. One opened on its own goes back into its widget.
+    function close-card() {
+        if (root.card-alone) {
+            let id = root.settings-id;
+            root.set-editing(false);
+            root.nav-enter(id);
+        } else {
+            root.settings-id = 0;
+        }
+    }
+    // `s` in a widget, or on its toolbar: its settings, the keys on them, and no sidebar.
+    function card-for(id: int) {
+        root.open-settings(id);
+        if (root.settings-id == id) {
+            root.card-alone = true;
+            root.side-keys = true;
+            root.canvas-keys = false;
         }
     }
     function side-tab(d: int) {
@@ -1175,15 +747,25 @@ export component Dash inherits Window {
         let target = root.settings-id;
         let plain = !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta;
         if ((e.text == "e" || e.text == "E") && e.modifiers.control) {
-            root.set-editing(false);
+            // From a card opened on its own: the rest of edit mode, the widget still picked.
+            if (root.card-alone) {
+                root.card-alone = false;
+            } else {
+                root.set-editing(false);
+            }
             return true;
         }
         if (!plain) {
             return false;
         }
         if (e.text == Key.Tab || e.text == Key.Backtab) {
-            root.side-keys = !root.side-keys;
-            root.canvas-keys = !root.side-keys;
+            if (root.cfg-open && root.side-keys) {
+                // Tab stays in the card, round its rows; only Escape leaves it.
+                root.side-tab(e.text == Key.Backtab ? -1 : 1);
+            } else {
+                root.side-keys = !root.side-keys;
+                root.canvas-keys = !root.side-keys;
+            }
             return true;
         }
         // The sidebar's tabs; not while a widget's settings cover them.
@@ -1339,7 +921,7 @@ export component Dash inherits Window {
                     root.nav-off();
                 } else if (root.editing && root.settings-id != 0) {
                     // The card closes, and the widget is let go.
-                    root.settings-id = 0;
+                    root.close-card();
                 } else if (root.editing) {
                     root.set-editing(false);
                 } else if (!e.repeat) {
@@ -1405,11 +987,7 @@ export component Dash inherits Window {
                     root.remove-widget(id);
                 } else if (e.text == "s") {
                     root.adjust-id = 0;
-                    root.open-settings(id);
-                    if (root.settings-id == id) {
-                        root.side-keys = true;
-                        root.canvas-keys = false;
-                    }
+                    root.card-for(id);
                 } else if (e.text == "u") {
                     root.adjust-id = 0;
                     root.undo();
@@ -1491,13 +1069,7 @@ export component Dash inherits Window {
             if (Nav.mode == NavMode.widget && !root.solo && !root.editing) {
                 // s opens the widget's settings, in every widget.
                 if (e.text == "s" && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta) {
-                    let id = Nav.active-id;
-                    root.open-settings(id);
-                    if (root.settings-id == id) {
-                        // The keys go to the settings, as s says.
-                        root.side-keys = true;
-                        root.canvas-keys = false;
-                    }
+                    root.card-for(Nav.active-id);
                     return accept;
                 }
                 // e blows the widget up in the middle of the dashboard, and back.
@@ -1709,7 +1281,12 @@ export component Dash inherits Window {
                 configure(id) => {
                     root.adjust-id = 0;
                     root.canvas-keys = false;
-                    root.configure-widget(id);
+                    if (root.editing) {
+                        root.configure-widget(id);
+                    } else {
+                        // From the toolbar of a widget open for adjusting: the card alone.
+                        root.card-for(id);
+                    }
                 }
                 remove(id) => {
                     if (root.adjust-id == id) {
@@ -1840,404 +1417,67 @@ export component Dash inherits Window {
                         clicked => { root.drawer-tab = tab.id; }
                     }
                 }
-                if root.drawer-tab == DrawerTab.widgets: widgets-side := SideList {
-                    vertical-stretch: 1;
-                    // Not draggable, so dragging an entry out isn't taken for scrolling.
-                    interactive: false;
-                    content-height: palette-list.preferred-height;
-                    palette-list := VerticalLayout {
-                        width: parent.width;
-                        // How many cells across and down. Changing them fits the widgets in; the
-                        // reset buttons go back to as many cells as fit the screen.
-                        VerticalLayout {
-                            spacing: 6px;
-                            padding-bottom: 4px;
-                            HorizontalLayout {
-                                height: 22px;
-                                SectionLabel {
-                                    text: "Grid";
-                                    horizontal-stretch: 1;
-                                }
-                                SectionLabel {
-                                    text: root.grid-cols > 0 ? "" : "fits the screen";
-                                    font-weight: 400;
-                                }
-                            }
-                            for v in root.grid-controls: SettingControl {
-                                shakes: v.index == 0 ? root.grid-refusals-cols : root.grid-refusals-rows;
-                                kind: v.kind;
-                                label: v.label;
-                                value: v.value;
-                                modified: v.changed;
-                                can-dec: v.can-dec;
-                                can-inc: v.can-inc;
-                                kfocus: root.side-on(DrawerTab.widgets, v.index);
-                                revealed(y, h) => { widgets-side.reveal(y, h); }
-                                step(d) => { root.grid-step(v.index, d); }
-                                reset => { root.grid-auto(); }
-                            }
-                            SectionLabel {
-                                text: "Add";
-                                height: 28px;
-                            }
-                            // The categories, three to a row.
-                            filter := Rectangle {
-                                property <int> per-row: 3;
-                                property <length> chip-h: 30px;
-                                property <length> gap: 6px;
-                                property <bool> kfocus: root.side-on(DrawerTab.widgets, 2);
-                                changed kfocus => {
-                                    if (self.kfocus) {
-                                        widgets-side.reveal(self.absolute-position.y, self.height);
-                                    }
-                                }
-                                accessible-role: list;
-                                accessible-label: "Categories";
-                                height: ceil(root.palette-groups.length / self.per-row) * (self.chip-h + self.gap) - self.gap;
-                                for g[i] in root.palette-groups: FilterChip {
-                                    x: mod(i, filter.per-row) * (self.width + filter.gap);
-                                    y: floor(i / filter.per-row) * (filter.chip-h + filter.gap);
-                                    width: (filter.width - (filter.per-row - 1) * filter.gap) / filter.per-row;
-                                    height: filter.chip-h;
-                                    label: g.label;
-                                    count: g.count;
-                                    on: g.on;
-                                    kfocus: filter.kfocus && root.filter-cursor == i;
-                                    motion: root.picker-motion;
-                                    clicked => {
-                                        root.filter-cursor = i;
-                                        root.toggle-palette-group(i);
-                                    }
-                                }
-                            }
-                            // Every category unpicked: say how to get the widgets back.
-                            Rectangle {
-                                height: root.palette-slots.length == 0 ? 40px : 0px;
-                                animate height { duration: 220ms * root.picker-motion; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
-                                opacity: root.palette-slots.length == 0 ? 1 : 0;
-                                animate opacity { duration: 180ms * root.picker-motion; }
-                                visible: self.height > 0.5px;
-                                clip: true;
-                                Muted {
-                                    text: "Pick a category to see its widgets";
-                                    horizontal-alignment: center;
-                                }
-                            }
-                        }
-                        // An entry whose category is unpicked folds away: it shrinks to nothing and
-                        // fades, and the ones below slide up; picked again, it unfolds.
-                        for p[i] in root.palette: entry := Rectangle {
-                            height: p.shown ? 62px : 0px;
-                            animate height { duration: 260ms * root.picker-motion; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
-                            opacity: p.shown ? 1 : 0;
-                            animate opacity { duration: 200ms * root.picker-motion; }
-                            clip: true;
-                            visible: self.height > 0.5px;
-                            property <bool> dragged-out;
-                            property <bool> kfocus: p.shown && root.side-on(DrawerTab.widgets, 3 + p.slot);
-                            changed kfocus => {
-                                if (self.kfocus) {
-                                    widgets-side.reveal(self.absolute-position.y, self.height);
-                                }
-                            }
-                            Rectangle {
-                                // Fixed size, centered: folding clips it from both edges.
-                                y: (parent.height - self.height) / 2;
-                                height: 56px;
-                                accessible-role: button;
-                                accessible-label: p.title;
-                                accessible-description: p.description;
-                                accessible-item-selected: entry.kfocus;
-                                accessible-action-default => { root.add-widget(p.kind); }
-                                border-radius: Theme.radius-small;
-                                background: pt.pressed ? Theme.pressed : pt.has-hover || entry.kfocus ? Theme.hover : Theme.card-raised;
-                                animate background { duration: 100ms * Theme.motion; }
-                                border-width: entry.kfocus ? 2px : 0px;
-                                border-color: Theme.accent;
-                                HorizontalLayout {
-                                    padding: 10px;
-                                    spacing: 10px;
-                                    Rectangle {
-                                        width: 36px;
-                                        // Concentric with the entry's corners, 10px in.
-                                        border-radius: min(self.height / 2, max(0px, Theme.radius-small - 10px));
-                                        background: Theme.accent-soft;
-                                        Icon {
-                                            source: Icons.plus;
-                                            size: 18px;
-                                            tint: Theme.accent;
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Text {
-                                            text: p.title;
-                                            color: Theme.text;
-                                            font-size: Theme.font-body;
-                                            font-weight: 600;
-                                        }
-                                        Muted {
-                                            text: p.description;
-                                        }
-                                    }
-                                }
-                                pt := TouchArea {
-                                    pointer-event(e) => {
-                                        if (e.kind == PointerEventKind.down) {
-                                            entry.dragged-out = false;
-                                        }
-                                        if (e.kind == PointerEventKind.up && root.drag-mode == DragMode.add) {
-                                            root.finish-drag(true);
-                                        }
-                                    }
-                                    moved => {
-                                        if (self.pressed && root.drag-mode == DragMode.none
-                                            && abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 8px) {
-                                            entry.dragged-out = true;
-                                            root.drag-kind = p.kind;
-                                            root.drag-title = p.title;
-                                            root.drag-w = p.w;
-                                            root.drag-h = p.h;
-                                            root.grab-dx = p.w * root.cell / 2;
-                                            root.grab-dy = p.h * root.cell / 2;
-                                            root.drag-ok = false;
-                                            root.drag-mode = DragMode.add;
-                                        }
-                                        if (root.drag-mode == DragMode.add) {
-                                            root.drag-px = self.absolute-position.x + self.mouse-x;
-                                            root.drag-py = self.absolute-position.y + self.mouse-y;
-                                        }
-                                    }
-                                    clicked => {
-                                        if (!entry.dragged-out) {
-                                            root.add-widget(p.kind);
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                if root.drawer-tab == DrawerTab.widgets: WidgetsTab {
+                    grid-cols: root.grid-cols;
+                    grid-controls: root.grid-controls;
+                    grid-refusals-cols: root.grid-refusals-cols;
+                    grid-refusals-rows: root.grid-refusals-rows;
+                    palette-groups: root.palette-groups;
+                    palette: root.palette;
+                    palette-slots: root.palette-slots;
+                    picker-motion: root.picker-motion;
+                    filter-cursor <=> root.filter-cursor;
+                    cursor: root.tab-cursor(DrawerTab.widgets);
+                    not-dragging: root.drag-mode == DragMode.none;
+                    adding: root.drag-mode == DragMode.add;
+                    grid-step(i, d) => { root.grid-step(i, d); }
+                    grid-auto => { root.grid-auto(); }
+                    toggle-palette-group(i) => { root.toggle-palette-group(i); }
+                    add-widget(kind) => { root.add-widget(kind); }
+                    drag-out(p) => {
+                        root.drag-kind = p.kind;
+                        root.drag-title = p.title;
+                        root.drag-w = p.w;
+                        root.drag-h = p.h;
+                        root.grab-dx = p.w * root.cell / 2;
+                        root.grab-dy = p.h * root.cell / 2;
+                        root.drag-ok = false;
+                        root.drag-mode = DragMode.add;
                     }
+                    drag-to(x, y) => {
+                        root.drag-px = x;
+                        root.drag-py = y;
+                    }
+                    drop => { root.finish-drag(true); }
                 }
-                if root.drawer-tab == DrawerTab.arrange: arrange-side := SideList {
-                    vertical-stretch: 1;
-                    content-height: arrange-list.preferred-height;
-                    arrange-list := VerticalLayout {
-                        width: parent.width;
-                        spacing: 6px;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            height: 34px;
-                            TextButton {
-                                horizontal-stretch: 1;
-                                text: "Arrange";
-                                accessible-description: "Lay the widgets out by themselves";
-                                primary: true;
-                                icon: Icons.sparkle;
-                                has-icon: true;
-                                kfocus: root.side-on(DrawerTab.arrange, 0);
-                                changed kfocus => {
-                                    if (self.kfocus) { arrange-side.reveal(self.absolute-position.y, self.height); }
-                                }
-                                clicked => { root.arrange-now(); }
-                            }
-                            TextButton {
-                                horizontal-stretch: 1;
-                                text: "Shuffle";
-                                accessible-description: "Arrange again with the next seed";
-                                icon: Icons.refresh;
-                                has-icon: true;
-                                kfocus: root.side-on(DrawerTab.arrange, 1);
-                                changed kfocus => {
-                                    if (self.kfocus) { arrange-side.reveal(self.absolute-position.y, self.height); }
-                                }
-                                clicked => { root.arrange-shuffle(); }
-                            }
-                        }
-                        Muted {
-                            height: 34px;
-                            wrap: word-wrap;
-                            vertical-alignment: top;
-                            text: root.arrange-result;
-                        }
-                        for v[i] in root.arrange-rows: SettingControl {
-                            kfocus: root.side-on(DrawerTab.arrange, 2 + i);
-                            revealed(y, h) => { arrange-side.reveal(y, h); }
-                            kind: v.kind;
-                            label: v.label;
-                            value: v.value;
-                            modified: v.changed;
-                            can-dec: v.can-dec;
-                            can-inc: v.can-inc;
-                            step(d) => { root.arrange-step(v.index, d); }
-                            reset => { root.arrange-reset(v.index); }
-                        }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            height: 34px;
-                            TextButton {
-                                horizontal-stretch: 1;
-                                text: "Copy settings";
-                                accessible-description: "Copy the settings as a line for config.kdl";
-                                icon: Icons.clipboard;
-                                has-icon: true;
-                                kfocus: root.side-on(DrawerTab.arrange, 2 + root.arrange-rows.length);
-                                changed kfocus => {
-                                    if (self.kfocus) { arrange-side.reveal(self.absolute-position.y, self.height); }
-                                }
-                                clicked => { root.arrange-copy(); }
-                            }
-                            TextButton {
-                                horizontal-stretch: 1;
-                                text: "Undo";
-                                accessible-description: "Put the widgets back where they were";
-                                icon: Icons.reset;
-                                has-icon: true;
-                                enabled: root.can-undo;
-                                kfocus: root.side-on(DrawerTab.arrange, 3 + root.arrange-rows.length);
-                                changed kfocus => {
-                                    if (self.kfocus) { arrange-side.reveal(self.absolute-position.y, self.height); }
-                                }
-                                clicked => { root.undo(); }
-                            }
-                        }
-                    }
+                if root.drawer-tab == DrawerTab.arrange: ArrangeTab {
+                    arrange-rows: root.arrange-rows;
+                    arrange-result: root.arrange-result;
+                    can-undo: root.can-undo;
+                    cursor: root.tab-cursor(DrawerTab.arrange);
+                    arrange-now => { root.arrange-now(); }
+                    arrange-shuffle => { root.arrange-shuffle(); }
+                    arrange-step(i, d) => { root.arrange-step(i, d); }
+                    arrange-reset(i) => { root.arrange-reset(i); }
+                    arrange-copy => { root.arrange-copy(); }
+                    undo => { root.undo(); }
                 }
-                if root.drawer-tab == DrawerTab.colors: colors-side := SideList {
-                    vertical-stretch: 1;
-                    content-height: look-list.preferred-height;
-                    look-list := VerticalLayout {
-                        width: parent.width;
-                        spacing: 6px;
-                        for t[i] in root.colorschemes: ChoiceCard {
-                            height: 56px;
-                            name: t.name;
-                            description: t.description;
-                            current: t.current;
-                            kfocus: root.side-on(DrawerTab.colors, i);
-                            revealed(y, h) => { colors-side.reveal(y, h); }
-                            clicked => { root.choose-colorscheme(t.name); }
-                            // The scheme in miniature: backdrop, a card, accent, text and status colors.
-                            Rectangle {
-                                border-radius: 8px;
-                                background: t.backdrop.with-alpha(1);
-                                border-width: 1px;
-                                border-color: Theme.border;
-                                Rectangle {
-                                    x: 6px;
-                                    y: 6px;
-                                    width: parent.width - 12px;
-                                    height: parent.height - 12px;
-                                    border-radius: 5px;
-                                    background: t.card.with-alpha(1);
-                                    for c[i] in [t.accent, t.good, t.bad]: Rectangle {
-                                        x: 5px + i * 11px;
-                                        y: 5px;
-                                        width: 8px;
-                                        height: 8px;
-                                        border-radius: 4px;
-                                        background: c;
-                                    }
-                                    Rectangle {
-                                        x: 5px;
-                                        y: parent.height - 8px;
-                                        width: parent.width - 10px;
-                                        height: 3px;
-                                        border-radius: 1.5px;
-                                        background: t.text;
-                                    }
-                                }
-                            }
-                        }
-                        TextButton {
-                            text: "Open the config folder";
-                            property <bool> kf: root.side-on(DrawerTab.colors, root.colorschemes.length);
-                            kfocus: self.kf;
-                            changed kf => {
-                                if (self.kf) {
-                                    colors-side.reveal(self.absolute-position.y, self.height);
-                                }
-                            }
-                            clicked => { root.open-themes-folder(); }
-                        }
-                    }
+                if root.drawer-tab == DrawerTab.colors: ColorsTab {
+                    colorschemes: root.colorschemes;
+                    cursor: root.tab-cursor(DrawerTab.colors);
+                    choose-colorscheme(name) => { root.choose-colorscheme(name); }
+                    open-themes-folder => { root.open-themes-folder(); }
                 }
-                if root.drawer-tab == DrawerTab.style: style-side := SideList {
-                    vertical-stretch: 1;
-                    content-height: style-list.preferred-height;
-                    style-list := VerticalLayout {
-                        width: parent.width;
-                        spacing: 6px;
-                        SectionLabel {
-                            text: "Preset";
-                            height: 22px;
-                        }
-                        for st[i] in root.styles: ChoiceCard {
-                            height: 50px;
-                            kfocus: root.side-on(DrawerTab.style, i);
-                            revealed(y, h) => { style-side.reveal(y, h); }
-                            name: st.name;
-                            description: st.current && root.style-customized ? "adjusted below"
-                                : st.description != "" ? st.description : (st.motion == 0 ? "no animations" : "");
-                            current: st.current;
-                            clicked => { root.choose-style(st.name); }
-                            // Two cards with the style's corner radius and gap, scaled down. They sit
-                            // in one rectangle that fills the preview slot: `parent` of the slot's
-                            // direct children would be the whole card. They are drawn in the text
-                            // color, which every color scheme keeps legible on the sidebar; the
-                            // scheme's own card and border colors are too close to it to show the
-                            // shapes.
-                            Rectangle {
-                                for i in 2: Rectangle {
-                                    x: i * (parent.width - self.width);
-                                    width: (parent.width - st.gap * 0.6px) / 2;
-                                    border-radius: min(self.width / 2, st.radius * 0.45px);
-                                    background: Theme.text.with-alpha(0.16);
-                                    border-width: 1px;
-                                    border-color: Theme.text.with-alpha(0.55);
-                                }
-                            }
-                        }
-                        HorizontalLayout {
-                            height: 34px;
-                            SectionLabel {
-                                text: "Adjust";
-                                horizontal-stretch: 1;
-                            }
-                            if root.style-customized: TextButton {
-                                y: parent.height - self.height;
-                                text: "Reset all";
-                                accessible-label: "Reset all style adjustments";
-                                icon: Icons.reset;
-                                has-icon: true;
-                                kfocus: root.side-on(DrawerTab.style, root.styles.length);
-                                clicked => { root.style-reset-all(); }
-                            }
-                        }
-                        for v[i] in root.style-rows: SettingControl {
-                            kfocus: root.side-on(DrawerTab.style, root.k-adjust + i);
-                            revealed(y, h) => { style-side.reveal(y, h); }
-                            kind: v.kind;
-                            label: v.label;
-                            value: v.value;
-                            on: v.on;
-                            modified: v.overridden;
-                            can-dec: v.can-dec;
-                            can-inc: v.can-inc;
-                            step(d) => { root.style-step(v.key, d); }
-                            reset => { root.style-reset(v.key); }
-                        }
-                        TextButton {
-                            text: "Open the config folder";
-                            property <bool> kf: root.side-on(DrawerTab.style, root.k-adjust + root.style-rows.length);
-                            kfocus: self.kf;
-                            changed kf => {
-                                if (self.kf) {
-                                    style-side.reveal(self.absolute-position.y, self.height);
-                                }
-                            }
-                            clicked => { root.open-themes-folder(); }
-                        }
-                    }
+                if root.drawer-tab == DrawerTab.style: StyleTab {
+                    styles: root.styles;
+                    style-rows: root.style-rows;
+                    style-customized: root.style-customized;
+                    cursor: root.tab-cursor(DrawerTab.style);
+                    choose-style(name) => { root.choose-style(name); }
+                    style-reset-all => { root.style-reset-all(); }
+                    style-step(key, d) => { root.style-step(key, d); }
+                    style-reset(key) => { root.style-reset(key); }
+                    open-themes-folder => { root.open-themes-folder(); }
                 }
             }
         }
@@ -2247,99 +1487,19 @@ export component Dash inherits Window {
         // leaves), with everything else faded back. A click outside, or Escape, closes it. It steps
         // aside while the keys are on the widgets (sizing, moving) or the hints are up, so the
         // widgets can be seen.
-        card-layer := Rectangle {
-            property <bool> up: root.cfg-open && (!root.canvas-keys || root.side-keys) && Nav.mode != NavMode.hints;
-            property <float> shift: self.up ? 1 : 0;
-            animate shift { duration: 180ms * Theme.motion; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
-            visible: self.shift > 0.001;
-            z: 300;
-            opacity: self.shift;
-            Rectangle {
-                background: Theme.backdrop.with-alpha(0.6);
-                TouchArea {
-                    clicked => { root.settings-id = 0; }
-                }
-            }
-            card := Rectangle {
-                property <length> pad: 18px;
-                property <length> head-h: 40px;
-                property <length> foot-h: 30px;
-                width: min(480px, parent.width - 48px);
-                // As tall as the rows, up to the screen less some room around.
-                property <length> body-h: min(settings-list.preferred-height, max(120px, root.height - 220px));
-                height: self.pad * 2 + self.head-h + 8px + self.body-h + 8px + self.foot-h;
-                x: (root.avail-w - self.width) / 2;
-                y: (root.height - self.height) / 2 + (1 - card-layer.shift) * 18px;
-                border-radius: Theme.radius;
-                background: Theme.panel;
-                border-width: 1px;
-                border-color: Theme.border;
-                drop-shadow-blur: 30px;
-                drop-shadow-color: Theme.shadow;
-                accessible-role: tab-panel;
-                accessible-label: root.settings-title + " settings";
-                TouchArea { }
-                VerticalLayout {
-                    padding: card.pad;
-                    spacing: 8px;
-                    HorizontalLayout {
-                        height: card.head-h;
-                        spacing: 8px;
-                        Text {
-                            text: root.settings-title;
-                            color: Theme.text;
-                            font-size: Theme.font-title;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                        }
-                        IconButton {
-                            y: (parent.height - self.height) / 2;
-                            icon: Icons.close;
-                            accessible-label: "Close settings";
-                            size: 32px;
-                            tint: Theme.dim;
-                            clicked => { root.settings-id = 0; }
-                        }
-                    }
-                    cfg-side := SideList {
-                        height: card.body-h;
-                        content-height: settings-list.preferred-height;
-                        settings-list := VerticalLayout {
-                            width: parent.width;
-                            spacing: 6px;
-                            for v[i] in root.setting-rows: SettingControl {
-                                live: card-layer.up;
-                                kfocus: root.cfg-on(i);
-                                edit-tick: root.side-edit-tick;
-                                revealed(y, h) => { cfg-side.reveal(y, h); }
-                                kind: v.kind;
-                                label: v.label;
-                                value: v.value;
-                                on: v.on;
-                                modified: v.changed;
-                                can-dec: v.can-dec;
-                                can-inc: v.can-inc;
-                                placeholder: v.placeholder;
-                                step(d) => { root.setting-step(v.index, d); }
-                                reset => { root.setting-reset(v.index); }
-                                text-entered(text) => {
-                                    root.setting-text(v.index, text);
-                                    keys.focus();
-                                }
-                            }
-                        }
-                    }
-                    Text {
-                        height: card.foot-h;
-                        text: "j k h l Enter · Backspace resets · Ctrl+h j k l next widget · Esc closes";
-                        color: Theme.dim;
-                        font-size: Theme.font-small;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
+        card-layer := SettingsCard {
+            up: root.cfg-open && (!root.canvas-keys || root.side-keys) && Nav.mode != NavMode.hints;
+            avail-w: root.avail-w;
+            settings-title: root.settings-title;
+            setting-rows: root.setting-rows;
+            cursor: root.cfg-open && root.side-keys ? root.side-cursor : -1;
+            edit-tick: root.side-edit-tick;
+            close => { root.close-card(); }
+            setting-step(i, d) => { root.setting-step(i, d); }
+            setting-reset(i) => { root.setting-reset(i); }
+            setting-text(i, text) => {
+                root.setting-text(i, text);
+                keys.focus();
             }
         }
 

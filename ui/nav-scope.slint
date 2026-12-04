@@ -1,0 +1,323 @@
+// A widget's keyboard: where its keys go, and which of its elements has the cursor.
+import { KeyBind, KeyHint, Nav, NavMode } from "data.slint";
+
+// Keyboard navigation inside a widget entered with its hint label (or a standalone app's widget).
+// It takes the keyboard when the widget is entered and moves a cursor over `count` stops: j/k (and
+// the arrows, Tab and Shift+Tab) step, g/G jump to the ends, h/l move between the `subs` parts of
+// the stop (a row and its buttons) or else go to `adjust`. With no stops to step between (a knob,
+// one slider), j/k go to `adjust` too: k (up) as +1, j (down) as -1. Enter goes to `activate` if
+// the widget says what it does there (`enter-does`), and so does Space unless the widget lists it
+// as its own. A letter goes to `letter` if it is one of the widget's `binds` and on just now; any
+// other key is not the widget's, and goes up to the dashboard (`e`, which expands the widget,
+// always does). Escape coming up from a text field inside takes the keyboard back; otherwise
+// `back` gets a chance (close a prompt, leave a page) before the dashboard leaves the widget.
+//
+// The widget says what its keys do (`binds` and the `-does` words), and the scope passes that on
+// to the quick tips whenever it changes, so the tips show every key that works and no other.
+//
+// For screen readers and the tests: a NavScope is an accessible list of its `count` stops, named
+// by each use with `accessible-label` (the widget's name). The element under the cursor says so
+// with `accessible-item-selected: true` (the shared buttons, rows and sliders do it from their
+// `kfocus`), so what the keyboard is on can be found and read out: exactly one visible element in
+// the widget's tile (the controls are often beside the scope, not inside it), while the widget is
+// entered and has stops. A widget's own `selected` look is said in its label or value instead.
+export component NavScope inherits FocusScope {
+    in property <bool> active;
+    in property <int> count;
+    accessible-role: list;
+    accessible-item-count: root.count;
+    // How many parts the stop under the cursor has (1: just itself).
+    in property <int> subs: 1;
+    // How far j/k move (a grid's row length).
+    in property <int> stride: 1;
+    in-out property <int> cursor;
+    in-out property <int> sub;
+    // h/l (-1/+1) on a stop without parts; true if it did something.
+    callback adjust(int, int) -> bool;
+    callback activate(int, int);
+    // Any other key: the event's text, the cursor. True if the widget took it.
+    callback letter(string, int) -> bool;
+    callback back() -> bool;
+    // A stop the cursor passes over (a section heading); up to 16 in a row are skipped.
+    pure callback skip(int) -> bool;
+    // Sees every key first (while the widget shows a menu, say); true if it took it.
+    callback filter(string) -> bool;
+    // Ctrl+C on the stop under the cursor; true if there was something to copy.
+    callback copy(int) -> bool;
+    // What the keys do, for the quick tips. Only what is said here works: Enter and Space with
+    // `enter-does`, a letter that is one of `binds` and on, so the tips show every key there is.
+    // The widget's own letters.
+    in property <[KeyBind]> binds;
+    // What Enter does on the stop under the cursor ("" = nothing).
+    in property <string> enter-does;
+    // The stop under the cursor is a text field, which Enter types into: Tab out of another
+    // field lands in it typing.
+    in property <bool> field-stop;
+    // What h and l change on a stop without parts (and j and k too, with no stops to step over).
+    in property <string> adjust-does;
+    // What j/k and h/l do, for a widget that says it better than "move" and "part", or whose
+    // `filter` gives them another job.
+    in property <string> jk-does;
+    in property <string> hl-does;
+    // What Ctrl+C (and y) copy.
+    in property <string> copy-does;
+    // What Escape (and Backspace) do while `back` has something to leave.
+    in property <string> back-does;
+    // What Ctrl+D and Ctrl+U scroll: a list with `scroll-keys` that has more than it shows, whose
+    // rows the cursor doesn't stop on.
+    in property <string> scroll-does;
+    // g and G go to the ends (not while a `filter` has the keys for something else).
+    in property <bool> ends: true;
+    // What Enter does in a text field inside.
+    in property <string> field-does: "done";
+    property <bool> lone: self.count <= 1 && self.jk-does == "";
+    // (Each on its own: a struct that reads one property twice doesn't compile, Slint 1.18.)
+    property <string> jk-tip: self.jk-does != "" ? self.jk-does : self.count > 1 ? "move" : "";
+    property <string> hl-key: self.lone && !self.parts && self.hl-does == "" ? "j k h l" : "h l";
+    property <bool> parts: self.subs > 1 && self.count > 0;
+    property <string> hl-tip: self.hl-does != "" ? self.hl-does : self.parts ? "part" : self.adjust-does;
+    property <string> scroll-tip: Nav.can-scroll ? self.scroll-does : "";
+    // Ctrl+D and Ctrl+U on a list the cursor walks: how many stops half of its view is.
+    property <int> half: self.scroll-tip == "" && Nav.view > 0 && self.count > 2
+        ? max(1, round(self.count * Nav.view / 2)) : 0;
+    property <[KeyHint]> head: !self.has-focus ? [
+        { key: "Enter", does: self.field-does },
+        { key: "Esc", does: "back to the keys" },
+    ] : [
+        { key: "j k", does: self.jk-tip },
+        { key: self.hl-key, does: self.hl-tip },
+        { key: "g G", does: self.ends && self.count > 2 ? "ends" : "" },
+        { key: "Ctrl+D Ctrl+U", does: self.scroll-tip != "" ? self.scroll-tip : self.half > 0 ? "half a page" : "" },
+        { key: "Enter", does: self.enter-does },
+    ];
+    property <[KeyHint]> tail: !self.has-focus ? [] : [
+        { key: "y", does: self.copy-does },
+        { key: "Esc q", does: self.back-does },
+    ];
+    function tell() {
+        if (self.on) {
+            Nav.publish(self.head, self.has-focus ? self.binds : [], self.armed, self.tail);
+        }
+    }
+    // The bind whose key was pressed once and waits to be pressed again (`confirm`), -1 for none.
+    // Any other key, or a few seconds, let it go.
+    property <int> armed: -1;
+    changed armed => { self.tell(); }
+    changed head => { self.tell(); }
+    changed tail => { self.tell(); }
+    changed binds => { self.tell(); }
+    changed has-focus => { self.tell(); }
+    // The cursor shows only while the widget is entered.
+    out property <bool> on: self.active && Nav.mode == NavMode.widget;
+    focus-on-click: false;
+    // Not a stop for Tab: Tab goes from text field to text field, as before.
+    focus-on-tab-navigation: false;
+    property <int> want: self.active ? Nav.tick : -1;
+    changed want => {
+        if (self.active) {
+            self.focus();
+        }
+        self.tell();
+    }
+    init => {
+        if (self.active) {
+            self.focus();
+        }
+        self.tell();
+    }
+    changed count => {
+        if (self.cursor >= self.count) {
+            self.cursor = max(0, self.count - 1);
+            self.sub = 0;
+        }
+        self.go(self.cursor, 1);
+    }
+    changed on => {
+        if (self.on) {
+            self.go(self.cursor, 1);
+        }
+        self.armed = -1;
+        self.tell();
+    }
+    disarm := Timer {
+        interval: 3s;
+        running: root.armed >= 0;
+        triggered => { root.armed = -1; }
+    }
+    // A bind's key: the widget acts on it, unless the bind waits for a second press first.
+    function press(b: int, t: string, armed: int) {
+        if (self.binds[b].confirm && armed != b) {
+            self.armed = b;
+            return;
+        }
+        self.letter(t, self.cursor);
+    }
+    // The list changed under the cursor and put a stop it can't rest on there (a window moved to
+    // another workspace, and its heading is here now): on to the next one, or the one before.
+    property <bool> stranded: self.on && self.skip(self.cursor);
+    changed stranded => {
+        if (self.stranded) {
+            self.go(self.cursor, 1);
+        }
+        if (self.skip(self.cursor)) {
+            self.go(self.cursor, -1);
+        }
+    }
+    // The stop's parts changed under the cursor (a network came up, and its details button is now
+    // Disconnect): back to the stop itself, not onto something else.
+    changed subs => {
+        self.sub = 0;
+    }
+    function fit(c: int) -> int {
+        clamp(c, 0, max(0, self.count - 1))
+    }
+    // Past a skipped stop, in direction d. (No loops in Slint, so a fixed number of steps.)
+    function past(c: int, d: int) -> int {
+        self.skip(c) ? self.fit(c + d) : c
+    }
+    function past4(c: int, d: int) -> int {
+        self.past(self.past(self.past(self.past(c, d), d), d), d)
+    }
+    // Moves to c, or on past skipped stops in direction d (staying put if all are skipped).
+    function go(c: int, d: int) {
+        let n = self.past4(self.past4(self.past4(self.past4(self.fit(c), d), d), d), d);
+        if (!self.skip(n) && n != self.cursor) {
+            self.cursor = n;
+            self.sub = 0;
+        }
+    }
+    // Put the cursor on c (or past skipped stops after it).
+    public function move-to(c: int) {
+        self.go(c, 1);
+    }
+    key-pressed(e) => {
+        if (!self.on) {
+            return reject;
+        }
+        // A key other than Shift and the like lets an armed bind go; its own key is looked at
+        // below, with what was armed.
+        let armed = self.armed;
+        if (e.text != Key.Shift && e.text != Key.ShiftR && e.text != Key.Control && e.text != Key.ControlR
+            && e.text != Key.Alt && e.text != Key.AltGr && e.text != Key.Meta && e.text != Key.MetaR) {
+            self.armed = -1;
+        }
+        if (e.text == Key.Escape) {
+            if (!self.has-focus) {
+                self.focus();
+                return accept;
+            }
+            return self.back() ? accept : reject;
+        }
+        if (!self.has-focus) {
+            // Something inside (a text field) has the keyboard and passed this key on. Tab
+            // leaves it for the next stop: let through, Slint would hand the keyboard to the
+            // next text field on the dashboard, in another widget.
+            if (e.text == Key.Tab || e.text == Key.Backtab) {
+                let d = e.text == Key.Tab ? 1 : -1;
+                self.focus();
+                if (self.count > 1) {
+                    self.go(self.fit(self.cursor + d), d);
+                }
+                // From field to field, as in any form: the next one takes the keyboard.
+                if (self.field-stop) {
+                    self.activate(self.cursor, min(self.sub, self.subs - 1));
+                }
+                return accept;
+            }
+            return reject;
+        }
+        if ((e.text == "c" || e.text == "C") && e.modifiers.control && !e.modifiers.shift
+            && !e.modifiers.alt && !e.modifiers.meta) {
+            if (self.copy-does == "") {
+                return reject;
+            }
+            return self.copy(self.cursor) ? accept : reject;
+        }
+        if (self.scroll-tip != "" && e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta
+            && (e.text == "d" || e.text == "u" || e.text == "D" || e.text == "U")) {
+            Nav.scroll-dir = e.text == "d" || e.text == "D" ? 1 : -1;
+            Nav.scroll-tick += 1;
+            return accept;
+        }
+        if (self.half > 0 && e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta
+            && (e.text == "d" || e.text == "u" || e.text == "D" || e.text == "U")) {
+            if (e.text == "d" || e.text == "D") {
+                self.go(self.cursor + self.half, 1);
+            } else {
+                self.go(self.cursor - self.half, -1);
+            }
+            return accept;
+        }
+        if (e.modifiers.control || e.modifiers.alt || e.modifiers.meta) {
+            return reject;
+        }
+        if (self.filter(e.text)) {
+            return accept;
+        }
+        if (e.text == Key.Tab || e.text == Key.Backtab) {
+            let d = e.text == Key.Tab ? 1 : -1;
+            if (self.count > 1) {
+                self.go(self.fit(self.cursor + d), d);
+            }
+            return accept;
+        }
+        if (e.text == "j" || e.text == Key.DownArrow || e.text == "k" || e.text == Key.UpArrow) {
+            let down = e.text == "j" || e.text == Key.DownArrow;
+            if (self.count <= 1) {
+                self.adjust(self.cursor, down ? -1 : 1);
+            } else if (down && self.cursor + self.stride < self.count) {
+                self.go(self.cursor + self.stride, 1);
+            } else if (!down && self.cursor - self.stride >= 0) {
+                self.go(self.cursor - self.stride, -1);
+            }
+            return accept;
+        }
+        // (With two stops j and k do as much, and the tips don't list these.)
+        if (self.ends && self.count > 2 && (e.text == "g" || e.text == Key.Home)) {
+            self.go(0, 1);
+            return accept;
+        }
+        if (self.ends && self.count > 2 && (e.text == "G" || e.text == Key.End)) {
+            self.go(self.count - 1, -1);
+            return accept;
+        }
+        if (e.text == "h" || e.text == Key.LeftArrow || e.text == "l" || e.text == Key.RightArrow) {
+            let d = e.text == "h" || e.text == Key.LeftArrow ? -1 : 1;
+            if (self.parts) {
+                self.sub = clamp(self.sub + d, 0, self.subs - 1);
+                return accept;
+            }
+            return self.adjust(self.cursor, d) ? accept : reject;
+        }
+        // Only what the tips say. Space is the widget's own if it lists it, else Enter's.
+        if (e.text == " " && Nav.find-bind(self.binds, e.text) >= 0) {
+            self.press(Nav.find-bind(self.binds, e.text), e.text, armed);
+            return accept;
+        }
+        if (e.text == Key.Return || e.text == " ") {
+            if (self.enter-does != "") {
+                self.activate(self.cursor, min(self.sub, self.subs - 1));
+            }
+            return accept;
+        }
+        if (e.text == Key.Backspace) {
+            return self.back() ? accept : reject;
+        }
+        if (e.text == "e") {
+            return reject;
+        }
+        // q is Escape's other key, unless the widget has a use for it.
+        if (e.text == "q" && Nav.find-bind(self.binds, e.text) < 0) {
+            return self.back() ? accept : reject;
+        }
+        if (e.text == "y" && self.copy-does != "") {
+            return self.copy(self.cursor) ? accept : reject;
+        }
+        if (Nav.find-bind(self.binds, e.text) >= 0) {
+            self.press(Nav.find-bind(self.binds, e.text), e.text, armed);
+            return accept;
+        }
+        reject
+    }
+    @children
+}

@@ -1,0 +1,71 @@
+// Chips: small rounded toggles in a row.
+import { Icons, Theme } from "../theme.slint";
+import { Icon } from "buttons.slint";
+
+// A category in the widget picker's filter. Picked, its widgets are in the list; the chip fills
+// with the accent and a check grows in, and back out when it is unpicked.
+export component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <int> count;
+    in property <bool> on;
+    in property <bool> kfocus;
+    // Theme.motion, or 0 while it can't be seen.
+    in property <float> motion: Theme.motion;
+    callback clicked();
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-value: root.count + " widgets";
+    accessible-item-selected: root.kfocus;
+    accessible-action-default => { root.clicked(); }
+    // 0 unpicked .. 1 picked, eased, for what moves with it (the check, the spacing).
+    property <float> fill: root.on ? 1 : 0;
+    animate fill { duration: 220ms * root.motion; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
+    border-radius: self.height / 2;
+    background: root.on ? (touch.has-hover ? Theme.accent : Theme.accent-soft)
+        : touch.pressed ? Theme.pressed : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: 180ms * root.motion; }
+    border-width: root.kfocus ? 2px : 1px;
+    border-color: root.kfocus ? Theme.accent : root.on ? transparent : Theme.border;
+    animate border-color { duration: 180ms * root.motion; }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px * root.fill;
+        alignment: center;
+        Rectangle {
+            width: 14px * root.fill;
+            clip: true;
+            Icon {
+                x: 0;
+                source: Icons.check;
+                size: 14px;
+                tint: root.on && touch.has-hover ? Theme.on-accent : Theme.accent;
+                opacity: root.fill;
+            }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            Text {
+                text: root.label;
+                font-size: Theme.font-small;
+                font-weight: 600;
+                color: root.on ? (touch.has-hover ? Theme.on-accent : Theme.accent) : Theme.dim;
+                animate color { duration: 180ms * root.motion; }
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: root.count;
+                font-size: Theme.font-small;
+                color: root.on && touch.has-hover ? Theme.on-accent : Theme.faint;
+                animate color { duration: 180ms * root.motion; }
+                vertical-alignment: center;
+            }
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}

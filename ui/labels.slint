@@ -1,0 +1,73 @@
+// Text in the dashboard's few styles: a widget's header, section labels, muted and empty notes,
+// a label with its value.
+import { Theme } from "theme.slint";
+import { Icon } from "controls/buttons.slint";
+
+// A widget's title row; the icon is optional, the children go on the right.
+export component Header inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <color> icon-color: Theme.dim;
+    spacing: 8px;
+    height: 28px;
+    if root.icon.width > 0: Icon {
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        size: 18px;
+        tint: root.icon-color;
+    }
+    Text {
+        text: root.title;
+        font-size: Theme.font-title;
+        font-weight: 600;
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+    @children
+}
+
+// A small heading over a group of rows.
+export component SectionLabel inherits Text {
+    font-size: Theme.font-small;
+    font-weight: 600;
+    color: Theme.faint;
+    vertical-alignment: bottom;
+    overflow: elide;
+}
+
+export component Muted inherits Text {
+    color: Theme.dim;
+    font-size: Theme.font-small;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component Empty inherits Text {
+    color: Theme.faint;
+    font-size: Theme.font-body;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+// A label and a value on one line.
+export component Stat inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value-color: Theme.text;
+    height: 20px;
+    spacing: 8px;
+    Muted {
+        text: root.label;
+        horizontal-stretch: 1;
+    }
+    Text {
+        text: root.value;
+        font-size: Theme.font-small;
+        color: root.value-color;
+        vertical-alignment: center;
+        horizontal-alignment: right;
+    }
+}

@@ -1,6 +1,13 @@
 import { Theme, Icons } from "../theme.slint";
 import { Nav, NavMode } from "../data.slint";
-import { SegmentColumn, Segment, SilentTextField, Icon, IconButton, TextButton, Switch, Header, Row, Muted, Bar, Ring, NavScope } from "../common.slint";
+import { Icon, IconButton, TextButton } from "../controls/buttons.slint";
+import { Segment, SegmentColumn } from "../controls/segments.slint";
+import { Switch } from "../controls/switch.slint";
+import { SilentTextField } from "../controls/text-field.slint";
+import { Bar, Ring } from "../gauges.slint";
+import { Header, Muted } from "../labels.slint";
+import { Row } from "../lists.slint";
+import { NavScope } from "../nav-scope.slint";
 
 export enum SleepStatus { idle, armed, paused, fired }
 

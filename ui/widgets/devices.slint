@@ -2,7 +2,11 @@
 // and phones paired through KDE Connect.
 import { Theme, Icons } from "../theme.slint";
 import { Privacy, PrivacyKind, Drives, Phones, PhoneItem, Desktop } from "../data.slint";
-import { Icon, IconButton, TextButton, Header, Muted, Empty, ScrollList, Row, Ring, NavScope } from "../common.slint";
+import { Icon, IconButton, TextButton } from "../controls/buttons.slint";
+import { Ring } from "../gauges.slint";
+import { Empty, Header, Muted } from "../labels.slint";
+import { Row, ScrollList } from "../lists.slint";
+import { NavScope } from "../nav-scope.slint";
 
 component PrivacyDot inherits Rectangle {
     in property <image> icon;

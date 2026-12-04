@@ -1,0 +1,19 @@
+// Scrolling through choices a notch at a time.
+// Scrolls through a list of choices a notch at a time, also with touchpads' small steps.
+
+export component NotchScroll inherits TouchArea {
+    property <length> acc;
+    callback forward();
+    callback back();
+    scroll-event(e) => {
+        self.acc += e.delta-y + e.delta-x;
+        if (self.acc <= -60px) {
+            self.acc = 0;
+            self.forward();
+        } else if (self.acc >= 60px) {
+            self.acc = 0;
+            self.back();
+        }
+        accept
+    }
+}

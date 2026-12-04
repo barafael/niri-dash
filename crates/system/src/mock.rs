@@ -11,42 +11,58 @@ use crate::{
     perf, phones, power, privacy, sleep, tray, weather, wifi, windows,
 };
 
-/// Start a mock system on a thread of its own, reporting to `events`.
+/// Start a mock system on a thread of its own, reporting to `events`, with `store` keeping the
+/// files (its files are real; only the system is made up).
 #[cfg(not(target_arch = "wasm32"))]
-pub fn mock(events: EventSender) -> std::io::Result<System> {
+pub fn mock(events: EventSender, store: Option<crate::store::Opened>) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
-    on_thread("niri-dash-mock", move || {
-        MockSystem::new(Demo::new(), events).event_loop(inbox)
+    let stopped = on_thread("niri-dash-mock", move || async move {
+        let (store, task) = crate::store::spawn(store, events.clone());
+        let mut mock = MockSystem::new(Demo::new(), events);
+        mock.store = Some(store);
+        // Its sender goes with it, and the store writes what it has.
+        drop(mock.event_loop(inbox).await);
+        if let Some(task) = task {
+            let _ = task.await;
+        }
     })?;
     Ok(System {
         commands,
         caps: MockSystem::CAPS,
+        stopped,
     })
 }
 
 /// Run the future `start` makes on a thread of its own, with a runtime of its own: a system that
-/// is one actor.
+/// is one actor. What it returns says when the thread is done.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn on_thread<F: Future>(
     name: &str,
     start: impl FnOnce() -> F + Send + 'static,
-) -> std::io::Result<()> {
+) -> std::io::Result<crate::Stopped> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
+    let (stopping, stopped) = crate::Stopped::new();
     std::thread::Builder::new()
         .name(name.into())
         .spawn(move || {
             rt.block_on(start());
+            drop(stopping);
         })?;
-    Ok(())
+    Ok(stopped)
 }
 
 /// The mock: what every applet shows, and every command it got, in order.
 pub struct MockSystem {
     pub demo: Demo,
+
     pub received: Vec<Command>,
+
     events: EventSender,
+
+    /// Where the store's commands go: a real store, as the files are real.
+    store: Option<crate::Sender<crate::store::Command>>,
 }
 
 impl MockSystem {
@@ -58,14 +74,24 @@ impl MockSystem {
             demo,
             received: Vec::new(),
             events,
+            store: None,
         }
     }
 
     /// Answer commands until every sender is gone; hands back what it saw.
     pub async fn event_loop(mut self, mut inbox: Receiver<Command>) -> Self {
         while let Some(cmd) = inbox.recv().await {
-            let cmd = self.handle(cmd);
-            self.received.push(cmd);
+            match cmd {
+                Command::Store(cmd) => {
+                    if let Some(store) = &self.store {
+                        let _ = store.send(cmd).await;
+                    }
+                }
+                cmd => {
+                    let cmd = self.handle(cmd);
+                    self.received.push(cmd);
+                }
+            }
         }
         self
     }

@@ -172,18 +172,6 @@ impl Harness {
         (l.cols, l.rows, l.grid.is_some())
     }
 
-    /// Write `text` as config.kdl, as if the dashboard had started from it (a harness only holds
-    /// it in memory).
-    pub fn seed_config(text: &str) {
-        crate::files::write_atomic(&Layout::path(), text).expect("writing config.kdl");
-    }
-
-    /// The text config.kdl has now.
-    pub fn config_text(&self) -> String {
-        crate::files::flush();
-        std::fs::read_to_string(Layout::path()).unwrap_or_default()
-    }
-
     /// Everything that disagrees or breaks a rule, empty if all is well. Call when no drag is
     /// under way (a drag shows a preview that differs from the layout on purpose).
     pub fn problems(&self) -> Vec<String> {
@@ -332,8 +320,9 @@ impl Harness {
 
         // config.kdl says the same, and reads back without warnings.
         drop(layout);
-        if !app.config_broken.get() {
-            let text = self.config_text();
+        let text = self.config_text();
+        // Empty while the file doesn't parse, and then nothing is written over it.
+        if !text.is_empty() {
             match Layout::parse(&text) {
                 Err(e) => out.push(format!("config.kdl doesn't parse: {e}")),
                 Ok((mut disk, warnings)) => {

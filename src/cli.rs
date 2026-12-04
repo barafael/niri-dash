@@ -202,8 +202,6 @@ fn client(control: Control) -> Result<()> {
 pub fn main() -> std::process::ExitCode {
     crate::started();
     let result = run();
-    // What the dashboard saved last is written before the process goes.
-    crate::files::flush();
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {

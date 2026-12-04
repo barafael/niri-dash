@@ -2,7 +2,12 @@
 // volume and port, and the cards' profiles (which decide what outputs and inputs there are).
 import { Theme, Icons } from "../theme.slint";
 import { AudioDevices, AudioDirection, AudioTab, AudioRow, AudioRowKind, AudioIcon } from "../data.slint";
-import { Icon, Header, Muted, Empty, ScrollList, Row, SliderRow, SegmentBar, Segment, SectionLabel, NavScope } from "../common.slint";
+import { Icon } from "../controls/buttons.slint";
+import { Segment, SegmentBar } from "../controls/segments.slint";
+import { SliderRow } from "../controls/slider.slint";
+import { Empty, Header, Muted, SectionLabel } from "../labels.slint";
+import { Row, ScrollList } from "../lists.slint";
+import { NavScope } from "../nav-scope.slint";
 
 global AudioLook {
     public pure function icon(i: AudioIcon) -> image {

@@ -4,9 +4,16 @@
 //! and formatting the user wrote survive; widgets the user edits by hand are picked up live.
 
 use crate::tiles::{Kind, KindInfo};
-use kdl::{KdlDocument, KdlEntry, KdlEntryFormat, KdlNode, KdlNodeFormat, KdlValue};
-use std::path::PathBuf;
-use std::str::FromStr;
+use kdl::KdlValue;
+use niri_dash_system::store::{
+    self, Config, ConfigFile, Op, Paths, Rev, SyntaxError, Widget, WidgetId,
+    doc::{child_values, float, grid_of, int, parse_doc, theme_of},
+};
+pub use niri_dash_system::store::{
+    Rect, Shape,
+    doc::{COLUMNS, ROWS},
+};
+use std::{path::PathBuf, str::FromStr};
 use strum::{AsRefStr, EnumString, IntoEnumIterator};
 
 /// The size of a round widget that doesn't give one.
@@ -34,24 +41,6 @@ impl KindInfo {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, EnumString, AsRefStr)]
-#[strum(serialize_all = "kebab-case")]
-pub enum Shape {
-    #[default]
-    Rect,
-    Round,
-}
-
-impl Shape {
-    /// A size this shape can have: round widgets are square, as big as the larger side.
-    fn fit(self, w: i32, h: i32) -> (i32, i32) {
-        match self {
-            Shape::Rect => (w, h),
-            Shape::Round => (w.max(h), w.max(h)),
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct Placed {
     pub id: u32,
@@ -70,11 +59,21 @@ pub struct Placed {
     /// The label `f` puts on it, if the file chose one (`hint="x"`); else it is its kind's
     /// ([`crate::nav::assign_hints`]).
     pub hint: Option<String>,
-    /// Index of the node this widget came from in the file's `layout` block.
-    node: Option<usize>,
 }
 
 impl Placed {
+    /// It, as config.kdl has it.
+    fn written(&self) -> Widget {
+        Widget {
+            name: self.kind.name().to_string(),
+            at: self.rect(),
+            shape: self.shape,
+            default_shape: self.kind.info().initial_shape(),
+            pinned: self.pinned,
+            settings: self.settings.clone(),
+        }
+    }
+
     pub fn rect(&self) -> Rect {
         Rect {
             col: self.col,
@@ -103,17 +102,6 @@ pub enum RendererChoice {
     Auto,
     Gpu,
     Software,
-}
-
-/// The config as loaded from disk.
-pub struct Loaded {
-    pub layout: Layout,
-    /// What is wrong with the file: unknown widgets, bad values, or why it doesn't parse.
-    pub warnings: Vec<String>,
-    /// The file doesn't parse. The default layout stands in, and the file is left alone.
-    pub broken: bool,
-    /// The file as it was read (or written).
-    pub text: String,
 }
 
 /// What may be a widget's own label (`hint="…"`): letters and digits, lower case, and not
@@ -156,13 +144,25 @@ fn check_hints(widgets: &mut [Placed], warnings: &mut Vec<String>) {
     }
 }
 
-/// The widgets at one moment, with the file they were read from or written to (their `node`s
-/// point into it): see [`Layout::snapshot`].
+/// The widgets at one moment: see [`Layout::snapshot`].
 #[derive(Debug, Clone)]
 pub struct Snapshot {
     widgets: Vec<Placed>,
-    doc: KdlDocument,
     next_id: u32,
+}
+
+/// What config.kdl was last told: the changes since are what [`Layout::changes`] makes of it.
+#[derive(Debug, Clone)]
+struct Told {
+    widgets: Vec<Placed>,
+    colorscheme: String,
+    style: String,
+    style_overrides: Vec<(String, KdlValue)>,
+    grid: Option<(i32, i32)>,
+
+    /// The file was just read: write every widget into it as the layout has it, which also tidies
+    /// what was written another way (a round widget given `width=`, a size too small).
+    whole: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -186,8 +186,15 @@ pub struct Layout {
     /// The grid in use: the explicit one, or what fits the screen.
     pub cols: i32,
     pub rows: i32,
-    /// The parsed file, kept so saving only touches what changed.
-    doc: KdlDocument,
+    /// The version of config.kdl the layout is from: what changes to it are made on.
+    rev: Rev,
+
+    told: Told,
+
+    /// The file, to see what saving writes: the store has the real one.
+    #[cfg(test)]
+    file: ConfigFile,
+
     next_id: u32,
 }
 
@@ -238,124 +245,10 @@ fn default_layout() -> &'static str {
     DEFAULT
 }
 
-/// A KDL value as a number: a float, or an integer, which is one too (`radius=8` is 8.0).
-pub(crate) fn float(v: &KdlValue) -> Option<f64> {
-    match v {
-        KdlValue::Float(f) => Some(*f),
-        KdlValue::Integer(i) => Some(*i as f64),
-        _ => None,
-    }
-}
-
-/// A KDL integer that fits an `i32`. A float is not one, not even `2.0`.
-pub(crate) fn whole(v: &KdlValue) -> Option<i32> {
-    match v {
-        KdlValue::Integer(i) => i32::try_from(*i).ok(),
-        _ => None,
-    }
-}
-
-/// A property as a whole number: `Ok(None)` if it is missing, and what is wrong with it if it is
-/// there but not a whole number (or too large for one).
-fn int(node: &KdlNode, key: &str) -> Result<Option<i32>, String> {
-    node.get(key)
-        .map(|v| whole(v).ok_or_else(|| format!("{key}={v} is not a whole number")))
-        .transpose()
-}
-
-fn remove_prop(node: &mut KdlNode, key: &str) {
-    node.entries_mut()
-        .retain(|e| e.name().is_none_or(|n| n.value() != key));
-}
-
-/// Set a property, keeping the entry's position and spacing if it exists.
-fn set_prop(node: &mut KdlNode, key: &str, value: KdlValue) {
-    match node.entry_mut(key) {
-        Some(e) => set_entry_value(e, value),
-        None => node.push(new_entry(Some(key), value)),
-    }
-}
-
-/// Change an entry's value. kdl keeps the original text of a value, so that is updated too;
-/// an unchanged value keeps its text as written.
-fn set_entry_value(e: &mut KdlEntry, value: KdlValue) {
-    if *e.value() == value {
-        return;
-    }
-    let repr = value_repr(&value);
-    e.set_value(value);
-    match e.format_mut() {
-        Some(f) => f.value_repr = repr,
-        None => e.autoformat(),
-    }
-}
-
-/// A new entry after a space: a property `key=value`, or an argument without a key.
-fn new_entry(key: Option<&str>, value: KdlValue) -> KdlEntry {
-    let repr = value_repr(&value);
-    let mut e = match key {
-        Some(key) => KdlEntry::new_prop(key, value),
-        None => KdlEntry::new(value),
-    };
-    e.set_format(KdlEntryFormat {
-        value_repr: repr,
-        leading: " ".into(),
-        ..Default::default()
-    });
-    e
-}
-
-fn value_repr(v: &KdlValue) -> String {
-    match v {
-        KdlValue::String(s) => format!("{s:?}"),
-        KdlValue::Integer(i) => i.to_string(),
-        KdlValue::Float(f) => {
-            let s = format!("{f}");
-            if s.contains('.') { s } else { format!("{s}.0") }
-        }
-        KdlValue::Bool(b) => {
-            if *b {
-                "#true".into()
-            } else {
-                "#false".into()
-            }
-        }
-        KdlValue::Null => "#null".into(),
-    }
-}
-
-fn set_int(node: &mut KdlNode, key: &str, value: i32) {
-    set_prop(node, key, KdlValue::Integer(value.into()));
-}
-
-/// Parse a KDL file; a syntax error names its line.
-pub(crate) fn parse_doc(text: &str) -> Result<KdlDocument, String> {
-    KdlDocument::parse(text).map_err(|e| {
-        let detail = e.diagnostics.first().map(|d| {
-            let line = text[..d.span.offset().min(text.len())]
-                .lines()
-                .count()
-                .max(1);
-            format!(
-                "line {line}: {}",
-                d.message
-                    .clone()
-                    .or(d.label.clone())
-                    .unwrap_or_else(|| "syntax error".into())
-            )
-        });
-        detail.unwrap_or_else(|| e.to_string())
-    })
-}
-
 impl Layout {
     /// Where config.kdl is. Color schemes and styles live in the same directory.
     pub fn path() -> PathBuf {
-        // For development: point at a scratch config instead of the real one.
-        if let Some(p) = std::env::var_os("NIRI_DASH_CONFIG") {
-            return PathBuf::from(p);
-        }
-        crate::files::config_home().join("niri-dash/config.kdl")
+        Paths::from_env().config
     }
 
     pub fn default_text() -> String {
@@ -363,10 +256,32 @@ impl Layout {
     }
 
     /// Parse a config. Unknown widgets and bad values are skipped with a warning.
-    pub fn parse(text: &str) -> Result<(Self, Vec<String>), String> {
-        let doc = parse_doc(text)?;
+    pub fn parse(text: &str) -> Result<(Self, Vec<String>), SyntaxError> {
+        Ok(Self::from_config(&Config {
+            rev: Rev::default(),
+            file: ConfigFile::open(parse_doc(text)?),
+        }))
+    }
+
+    /// The layout config.kdl describes as the store read it, or, where it doesn't parse, the
+    /// default one, with a warning saying why (changes to it aren't saved).
+    pub fn from_saved(config: &Result<Config, SyntaxError>) -> (Self, Vec<String>) {
+        match config {
+            Ok(config) => Self::from_config(config),
+            Err(e) => {
+                let (l, _) = Self::parse(&Self::default_text()).expect("the default parses");
+                (l, vec![format!("config.kdl: {e}")])
+            }
+        }
+    }
+
+    /// The layout `config` describes, its widgets with the file's ids. Unknown widgets and bad
+    /// values are skipped with a warning.
+    pub fn from_config(config: &Config) -> (Self, Vec<String>) {
+        let file = &config.file;
+        let doc = file.doc();
         let mut warnings = Vec::new();
-        let grid = grid_of(&doc, &mut warnings);
+        let grid = grid_of(doc, &mut warnings);
         if doc.get("cell-size").is_some() {
             warnings.push(
                 "cell-size is no longer read: set the number of cells with \
@@ -374,7 +289,7 @@ impl Layout {
                     .into(),
             );
         }
-        let theme = theme_of(&doc, &mut warnings);
+        let theme = theme_of(doc, &mut warnings);
         let mut weather = WeatherConfig::default();
         if let Some(node) = doc.get("weather") {
             weather.location = node
@@ -398,9 +313,8 @@ impl Layout {
             }
         };
         let mut widgets = Vec::new();
-        let mut next_id = 1;
         if let Some(children) = doc.get("layout").and_then(|n| n.children()) {
-            for (i, node) in children.nodes().iter().enumerate() {
+            for (&WidgetId(id), node) in file.ids().iter().zip(children.nodes()) {
                 let name = node.name().value();
                 let Some(kind) = Kind::from_str_opt(name) else {
                     warnings.push(format!("unknown widget `{name}`"));
@@ -460,7 +374,7 @@ impl Layout {
                 );
                 warnings.extend(crate::widget_settings::check(kind, &settings));
                 widgets.push(Placed {
-                    id: next_id,
+                    id,
                     kind,
                     shape,
                     col,
@@ -476,14 +390,20 @@ impl Layout {
                         .get("hint")
                         .and_then(|v| v.as_string())
                         .map(str::to_string),
-                    node: Some(i),
                 });
-                next_id += 1;
             }
         } else {
             warnings.push("no `layout { … }` block".into());
         }
         check_hints(&mut widgets, &mut warnings);
+        let told = Told {
+            widgets: widgets.clone(),
+            colorscheme: theme.colorscheme.clone(),
+            style: theme.style.clone(),
+            style_overrides: theme.overrides.clone(),
+            grid,
+            whole: true,
+        };
         let layout = Layout {
             widgets,
             colorscheme: theme.colorscheme,
@@ -495,8 +415,11 @@ impl Layout {
             grid,
             cols: grid.map_or(16, |g| g.0),
             rows: grid.map_or(9, |g| g.1),
-            doc,
-            next_id,
+            next_id: file.next_id(),
+            rev: config.rev,
+            told,
+            #[cfg(test)]
+            file: file.clone(),
         };
         let hidden: Vec<String> = layout
             .widgets
@@ -505,172 +428,130 @@ impl Layout {
             .map(|w| format!("{}: negative position", w.kind.name()))
             .collect();
         warnings.extend(hidden);
-        Ok((layout, warnings))
+        (layout, warnings)
     }
 
-    /// Load the config, writing the default one first if there is none.
-    pub fn load() -> Loaded {
-        Self::load_from_disk(true)
+    /// config.kdl as it is now, read without a store (and a missing one not written): the
+    /// default layout where there is none, or it doesn't parse.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn read() -> Self {
+        let text = std::fs::read_to_string(Self::path()).unwrap_or_else(|_| Self::default_text());
+        Self::parse(&text)
+            .or_else(|_| Self::parse(&Self::default_text()))
+            .expect("the default parses")
+            .0
     }
 
-    /// Load the config; without one, the default config, which isn't written.
-    pub fn read() -> Loaded {
-        Self::load_from_disk(false)
-    }
-
-    fn load_from_disk(create: bool) -> Loaded {
-        let path = Self::path();
-        let text = match crate::files::read(&path) {
-            Ok(t) => t,
-            Err(_) => {
-                let t = Self::default_text();
-                if create && let Err(e) = crate::files::write_atomic(&path, &t) {
-                    log::warn!("writing {}: {e}", path.display());
-                }
-                t
-            }
-        };
-        let (layout, warnings, broken) = match Self::parse(&text) {
-            Ok((l, w)) => (l, w, false),
-            Err(e) => {
-                let (l, _) = Self::parse(&Self::default_text()).expect("default config parses");
-                (l, vec![format!("config.kdl: {e}")], true)
-            }
-        };
-        Loaded {
-            layout,
-            warnings,
-            broken,
-            text,
+    /// What changed since config.kdl was last told ([`Layout::told`]), as ops on the file:
+    /// widgets gone and come (each before the next one that was there already, so one that
+    /// comes back takes its old place), and what changed of those that stayed.
+    pub fn changes(&self) -> Vec<Op> {
+        let told = &self.told;
+        let whole = told.whole;
+        let mut ops = Vec::new();
+        if whole || (&told.colorscheme, &told.style) != (&self.colorscheme, &self.style) {
+            ops.push(Op::Theme {
+                colorscheme: self.colorscheme.clone(),
+                style: self.style.clone(),
+            });
         }
+        if whole || told.style_overrides != self.style_overrides {
+            ops.push(Op::StyleOverrides(self.style_overrides.clone()));
+        }
+        if whole || told.grid != self.grid {
+            ops.push(Op::Grid(self.grid));
+        }
+        let was = |id: u32| told.widgets.iter().find(|w| w.id == id);
+        for w in &told.widgets {
+            if self.get(w.id).is_none() {
+                ops.push(Op::Remove(WidgetId(w.id)));
+            }
+        }
+        for (i, w) in self.widgets.iter().enumerate() {
+            let id = WidgetId(w.id);
+            let Some(old) = was(w.id) else {
+                let before = self.widgets[i + 1..]
+                    .iter()
+                    .find(|n| was(n.id).is_some())
+                    .map(|n| WidgetId(n.id));
+                ops.push(Op::Add {
+                    id,
+                    before,
+                    widget: w.written(),
+                });
+                continue;
+            };
+            if whole || old.settings != w.settings {
+                ops.push(Op::Settings {
+                    id,
+                    values: w.settings.clone(),
+                });
+            }
+            // Before the place: a `pinned` added goes where it always went, ahead of the size.
+            if whole || old.pinned != w.pinned {
+                ops.push(Op::Pin {
+                    id,
+                    pinned: w.pinned,
+                });
+            }
+            if whole || (old.rect(), old.shape) != (w.rect(), w.shape) {
+                ops.push(Op::Place {
+                    id,
+                    at: w.rect(),
+                    shape: w.shape,
+                    default_shape: w.kind.info().initial_shape(),
+                });
+            }
+        }
+        ops
     }
 
-    /// The config text for the current layout: the original document with positions updated,
-    /// removed widgets dropped and new ones appended. Everything else is kept as written. The
-    /// layout then refers to this text, so the next save works against what is on disk.
+    /// What to tell the store about what changed ([`Layout::changes`]), if anything did: call
+    /// [`Layout::mark_told`] once it is on its way.
+    pub fn tell(&self) -> Option<store::Command> {
+        let ops = self.changes();
+        (!ops.is_empty()).then_some(store::Command::Config { rev: self.rev, ops })
+    }
+
+    /// The file has been told everything there is: there are no [`Layout::changes`] now.
+    pub fn mark_told(&mut self) {
+        self.told = Told {
+            widgets: self.widgets.clone(),
+            colorscheme: self.colorscheme.clone(),
+            style: self.style.clone(),
+            style_overrides: self.style_overrides.clone(),
+            grid: self.grid,
+            whole: false,
+        };
+    }
+
+    /// The config text for the current layout: the file as it was read, with what changed since
+    /// made in it ([`Layout::changes`]), as the store makes them. Everything else is kept as
+    /// written.
+    #[cfg(test)]
     pub fn render(&mut self) -> String {
-        let mut doc = self.doc.clone();
-        // The theme node is rewritten only where it changed; style overrides are its children,
-        // keeping any the user formatted by hand.
-        let have = theme_of(&doc, &mut Vec::new());
-        if (&have.colorscheme, &have.style) != (&self.colorscheme, &self.style) {
-            let node = theme_node(&mut doc);
-            set_prop(node, "colorscheme", self.colorscheme.clone().into());
-            set_prop(node, "style", self.style.clone().into());
-        }
-        if have.overrides != self.style_overrides {
-            write_children(theme_node(&mut doc), &self.style_overrides);
-        }
-        if grid_of(&doc, &mut Vec::new()) != self.grid {
-            write_grid(&mut doc, self.grid);
-        }
-        if doc.get("layout").is_none() {
-            doc.nodes_mut().push(KdlNode::new("layout"));
-        }
-        let layout = doc.get_mut("layout").expect("just ensured");
-        let old: Vec<KdlNode> = layout
-            .children()
-            .map(|c| c.nodes().to_vec())
-            .unwrap_or_default();
-        let mut nodes = Vec::with_capacity(old.len() + 2);
-        let mut new_index = vec![None; self.widgets.len()];
-        for (i, node) in old.into_iter().enumerate() {
-            match self.widgets.iter().position(|w| w.node == Some(i)) {
-                Some(wi) => {
-                    let mut node = node;
-                    write_widget(&mut node, &self.widgets[wi]);
-                    new_index[wi] = Some(nodes.len());
-                    nodes.push(node);
-                }
-                // A widget that was removed in edit mode: drop its node.
-                None if Kind::from_str_opt(node.name().value()).is_some()
-                    && node_was_widget(&node) => {}
-                // Anything else (unknown names, broken entries) stays as the user wrote it.
-                None => nodes.push(node),
-            }
-        }
-        for (wi, w) in self.widgets.iter().enumerate() {
-            if w.node.is_none() {
-                let mut node = KdlNode::new(w.kind.name());
-                node.set_format(KdlNodeFormat {
-                    leading: "    ".into(),
-                    terminator: "\n".into(),
-                    ..Default::default()
-                });
-                write_widget(&mut node, w);
-                new_index[wi] = Some(nodes.len());
-                nodes.push(node);
-            }
-        }
-        let fresh_block = layout.children().is_none();
-        let children = layout.ensure_children();
-        let newline_before =
-            fresh_block || children.format().is_some_and(|f| f.leading.ends_with('\n'));
-        one_per_line(&mut nodes, newline_before, "    ");
-        *children.nodes_mut() = nodes;
-        if fresh_block {
-            layout.autoformat();
-        }
-        for (w, idx) in self.widgets.iter_mut().zip(new_index) {
-            w.node = idx;
-        }
-        let text = doc.to_string();
-        // Re-parse so later saves work against exactly what is on disk.
-        if let Ok(d) = KdlDocument::parse(&text) {
-            self.doc = d;
-        }
-        text
+        self.file.apply(self.changes());
+        self.mark_told();
+        self.file.text()
     }
 
-    /// Write the config (on the file writer's thread, see [`crate::files::write_later`]);
-    /// returns what is written.
-    pub fn save(&mut self) -> String {
-        let path = Self::path();
-        let text = self.render();
-        crate::files::write_later(path, text.clone().into_bytes());
-        text
-    }
-
-    /// Replace the widgets with the ones from a freshly parsed file, keeping ids stable for
-    /// widgets that didn't change so the UI doesn't rebuild them. If the file sets a different
-    /// grid, the widgets are fitted into it ([`Layout::refit`]).
-    pub fn replace(&mut self, mut other: Layout) -> Refit {
-        let mut used = vec![false; self.widgets.len()];
-        let mut next = self.next_id;
-        for w in &mut other.widgets {
-            let same = self
-                .widgets
-                .iter()
-                .enumerate()
-                .find(|(i, o)| !used[*i] && o.kind == w.kind && o.col == w.col && o.row == w.row)
-                .or_else(|| {
-                    self.widgets
-                        .iter()
-                        .enumerate()
-                        .find(|(i, o)| !used[*i] && o.kind == w.kind)
-                });
-            match same {
-                Some((i, o)) => {
-                    used[i] = true;
-                    w.id = o.id;
-                }
-                None => {
-                    w.id = next;
-                    next += 1;
-                }
-            }
-        }
-        other.next_id = next.max(other.widgets.iter().map(|w| w.id + 1).max().unwrap_or(1));
+    /// The layout from config.kdl as someone else changed it (the store kept the ids of widgets
+    /// still there, so the UI doesn't rebuild them), and the warnings about it. If the file sets
+    /// a different grid, the widgets are fitted into it ([`Layout::refit`]).
+    pub fn reload(&mut self, config: &Config) -> (Refit, Vec<String>) {
+        let (mut other, warnings) = Layout::from_config(config);
+        other.next_id = other.next_id.max(self.next_id);
         let regrid = other.grid.is_some() && other.grid != self.grid;
         if other.grid.is_none() {
             (other.cols, other.rows) = (self.cols, self.rows);
         }
         *self = other;
-        if regrid {
+        let refit = if regrid {
             self.refit()
         } else {
             Refit::default()
-        }
+        };
+        (refit, warnings)
     }
 
     /// Put the default widgets back. On an explicit grid they are fitted into it.
@@ -679,7 +560,6 @@ impl Layout {
         // Keep the user's file around it (comments, the grid); only the widgets are reset.
         self.widgets.clear();
         for mut w in fresh.widgets {
-            w.node = None;
             w.id = self.next_id;
             self.next_id += 1;
             self.widgets.push(w);
@@ -757,7 +637,6 @@ impl Layout {
                     pinned: false,
                     settings: Default::default(),
                     hint: None,
-                    node: None,
                 }
             })
     }
@@ -861,7 +740,6 @@ impl Layout {
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             widgets: self.widgets.clone(),
-            doc: self.doc.clone(),
             next_id: self.next_id,
         }
     }
@@ -877,8 +755,6 @@ impl Layout {
             }
         }
         self.widgets = widgets;
-        // The widgets' `node`s point into the file as it was then.
-        self.doc = s.doc;
         self.next_id = self.next_id.max(s.next_id);
     }
 
@@ -940,7 +816,6 @@ impl Layout {
                     pinned: false,
                     settings: Vec::new(),
                     hint: None,
-                    node: None,
                 });
                 self.next_id += 1;
                 return Some(id);
@@ -950,274 +825,9 @@ impl Layout {
     }
 }
 
-/// What the `theme colorscheme="…" style="…" { var value … }` node picks; defaults for what it
-/// leaves out.
-struct ThemeLine {
-    colorscheme: String,
-    style: String,
-    overrides: Vec<(String, KdlValue)>,
-}
-
-fn theme_of(doc: &KdlDocument, warnings: &mut Vec<String>) -> ThemeLine {
-    let node = doc.get("theme");
-    let name = |key: &str| {
-        node.and_then(|n| n.get(key))
-            .and_then(KdlValue::as_string)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("default")
-            .to_string()
-    };
-    let (overrides, bad) = node.map(child_values).unwrap_or_default();
-    warnings.extend(
-        bad.into_iter()
-            .map(|k| format!("theme {{ {k} }}: expected a value")),
-    );
-    ThemeLine {
-        colorscheme: name("colorscheme"),
-        style: name("style"),
-        overrides,
-    }
-}
-
-/// The document's theme node, added at the top if there is none.
-fn theme_node(doc: &mut KdlDocument) -> &mut KdlNode {
-    if doc.get("theme").is_none() {
-        let mut n = KdlNode::new("theme");
-        n.autoformat();
-        doc.nodes_mut().insert(0, n);
-    }
-    doc.get_mut("theme").expect("just ensured")
-}
-
-/// How many columns and rows an explicit grid may have.
-pub const COLUMNS: std::ops::RangeInclusive<i32> = 4..=48;
-pub const ROWS: std::ops::RangeInclusive<i32> = 3..=32;
 /// The cell size of the automatic grid (no `grid` node), in logical pixels. The UI has its own
 /// copy (`auto-cell` in app.slint).
 pub const AUTO_CELL: f32 = 100.0;
-
-/// What the `grid columns=C rows=R` node sets, clamped to [`COLUMNS`] and [`ROWS`]; `None`
-/// (the screen decides) without one.
-fn grid_of(doc: &KdlDocument, warnings: &mut Vec<String>) -> Option<(i32, i32)> {
-    let node = doc.get("grid")?;
-    let whole = |key| int(node, key).ok().flatten();
-    let (Some(c), Some(r)) = (whole("columns"), whole("rows")) else {
-        warnings.push("grid needs columns= and rows= (whole numbers)".into());
-        return None;
-    };
-    let mut clamp = |v: i32, range: std::ops::RangeInclusive<i32>, what: &str| {
-        if !range.contains(&v) {
-            warnings.push(format!(
-                "grid {what} must be {} to {}",
-                range.start(),
-                range.end()
-            ));
-        }
-        v.clamp(*range.start(), *range.end())
-    };
-    Some((clamp(c, COLUMNS, "columns"), clamp(r, ROWS, "rows")))
-}
-
-/// Write the grid into the document: update the `grid` node, add one (in place of an old
-/// `cell-size` line, or after the theme), or remove it for the automatic grid. A removed node's
-/// comments stay, on the node after it.
-fn write_grid(doc: &mut KdlDocument, grid: Option<(i32, i32)>) {
-    let nodes = doc.nodes_mut();
-    let at = nodes.iter().position(|n| n.name().value() == "grid");
-    match (grid, at) {
-        (Some((c, r)), Some(i)) => {
-            set_int(&mut nodes[i], "columns", c);
-            set_int(&mut nodes[i], "rows", r);
-        }
-        (Some((c, r)), None) => {
-            let mut node = KdlNode::new("grid");
-            node.push(new_entry(Some("columns"), KdlValue::Integer(c.into())));
-            node.push(new_entry(Some("rows"), KdlValue::Integer(r.into())));
-            let mut format = KdlNodeFormat {
-                terminator: "\n".into(),
-                ..Default::default()
-            };
-            if let Some(i) = nodes.iter().position(|n| n.name().value() == "cell-size") {
-                format.leading = nodes[i]
-                    .format()
-                    .map(|f| f.leading.clone())
-                    .unwrap_or_default();
-                node.set_format(format);
-                nodes[i] = node;
-            } else {
-                let i = nodes
-                    .iter()
-                    .position(|n| n.name().value() == "theme")
-                    .map_or(0, |i| i + 1);
-                // After a blank line, unless it opens the file.
-                format.leading = if i == 0 { String::new() } else { "\n".into() };
-                node.set_format(format);
-                nodes.insert(i, node);
-            }
-        }
-        (None, Some(i)) => {
-            let gone = nodes.remove(i);
-            let leading = gone.format().map(|f| f.leading.clone()).unwrap_or_default();
-            if !leading.trim().is_empty()
-                && let Some(next) = nodes.get_mut(i)
-            {
-                let mut f = next.format().cloned().unwrap_or_default();
-                f.leading = leading + &f.leading;
-                next.set_format(f);
-            }
-        }
-        (None, None) => {}
-    }
-}
-
-/// `name value` children of a node, plus the names of children without a single value.
-fn child_values(node: &KdlNode) -> (Vec<(String, KdlValue)>, Vec<String>) {
-    let mut values = Vec::new();
-    let mut bad = Vec::new();
-    for child in node.children().map(|c| c.nodes()).unwrap_or_default() {
-        let name = child.name().value().to_string();
-        match child.entries() {
-            [e] if e.name().is_none() => values.push((name, e.value().clone())),
-            _ => bad.push(name),
-        }
-    }
-    (values, bad)
-}
-
-/// A node's line break may have been stored with a neighbour that is now gone (removed, or all
-/// replaced as by a layout reset): make sure every node still starts on its own line.
-/// `newline_before`: the text before the first node already ends a line.
-fn one_per_line(nodes: &mut [KdlNode], mut newline_before: bool, indent: &str) {
-    for n in nodes {
-        let mut f = n.format().cloned().unwrap_or_default();
-        if !newline_before && !f.leading.contains('\n') {
-            f.leading = format!("\n{}", f.leading.trim_start_matches([' ', '\t']));
-            f.leading.push_str(indent);
-            n.set_format(f.clone());
-        }
-        newline_before = f.terminator.contains('\n');
-    }
-}
-
-/// Make the node's children exactly `items` (`name value` each), keeping the formatting and
-/// comments of children that stay. No items: no children block at all.
-fn write_children(node: &mut KdlNode, items: &[(String, KdlValue)]) {
-    if items.is_empty() {
-        node.clear_children();
-        if let Some(f) = node.format_mut() {
-            f.before_children = String::new();
-        }
-        return;
-    }
-    // Children are indented one level deeper than the node.
-    let indent = node
-        .format()
-        .map(|f| f.leading.rsplit('\n').next().unwrap_or("").to_string())
-        .unwrap_or_default()
-        + "    ";
-    let fresh_block = node.children().is_none();
-    let children = node.ensure_children();
-    let old: Vec<KdlNode> = children.nodes().to_vec();
-    let mut nodes = Vec::new();
-    for (key, value) in items {
-        match old.iter().find(|n| n.name().value() == key) {
-            Some(n) => {
-                let mut n = n.clone();
-                if let Some(e) = n.entry_mut(0) {
-                    set_entry_value(e, value.clone());
-                }
-                nodes.push(n);
-            }
-            None => {
-                let mut n = KdlNode::new(key.as_str());
-                n.push(new_entry(None, value.clone()));
-                n.set_format(KdlNodeFormat {
-                    leading: indent.clone(),
-                    terminator: "\n".into(),
-                    ..Default::default()
-                });
-                nodes.push(n);
-            }
-        }
-    }
-    // (A fresh block gets its leading newline below.)
-    let newline_before =
-        fresh_block || children.format().is_some_and(|f| f.leading.ends_with('\n'));
-    one_per_line(&mut nodes, newline_before, &indent);
-    *children.nodes_mut() = nodes;
-    if fresh_block {
-        if let Some(f) = node.format_mut() {
-            f.before_children = " ".into();
-        }
-        let closing = indent[..indent.len() - 4].to_string();
-        if let Some(c) = node.children_mut().as_mut() {
-            let mut f = c.format().cloned().unwrap_or_default();
-            f.leading = "\n".into();
-            f.trailing = closing;
-            c.set_format(f);
-        }
-    }
-}
-
-/// Whether a node looks like a widget we'd have parsed (so dropping it means it was removed).
-fn node_was_widget(node: &KdlNode) -> bool {
-    matches!(int(node, "col"), Ok(Some(_))) && matches!(int(node, "row"), Ok(Some(_)))
-}
-
-fn write_widget(node: &mut KdlNode, w: &Placed) {
-    if child_values(node).0 != w.settings {
-        write_children(node, &w.settings);
-    }
-    set_int(node, "col", w.col);
-    set_int(node, "row", w.row);
-    if w.pinned {
-        set_prop(node, "pinned", KdlValue::Bool(true));
-    } else {
-        remove_prop(node, "pinned");
-    }
-    match w.shape {
-        Shape::Round => {
-            remove_prop(node, "width");
-            remove_prop(node, "height");
-            set_int(node, "size", w.w);
-            set_prop(node, "shape", Shape::Round.as_ref().into());
-        }
-        Shape::Rect => {
-            remove_prop(node, "size");
-            if w.kind.info().starts_round {
-                // Without it, the widget would come back round.
-                set_prop(node, "shape", Shape::Rect.as_ref().into());
-            } else {
-                remove_prop(node, "shape");
-            }
-            set_int(node, "width", w.w);
-            set_int(node, "height", w.h);
-        }
-    }
-}
-
-/// A widget rectangle in grid cells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Rect {
-    pub col: i32,
-    pub row: i32,
-    pub w: i32,
-    pub h: i32,
-}
-
-impl Rect {
-    pub fn overlaps(&self, o: &Rect) -> bool {
-        self.col < o.col + o.w
-            && o.col < self.col + self.w
-            && self.row < o.row + o.h
-            && o.row < self.row + self.h
-    }
-
-    /// Whether it lies within a grid of `cols` x `rows` cells.
-    fn inside(&self, cols: i32, rows: i32) -> bool {
-        self.col >= 0 && self.row >= 0 && self.col + self.w <= cols && self.row + self.h <= rows
-    }
-}
 
 /// A widget the packer may move, and how small it may get.
 #[derive(Debug, Clone, Copy)]
@@ -1988,7 +1598,6 @@ impl Layout {
             pinned: false,
             settings: Vec::new(),
             hint: None,
-            node: None,
         });
         Some(id)
     }
@@ -2535,7 +2144,7 @@ mod tests {
     #[test]
     fn syntax_error_reports_line() {
         let err = Layout::parse("layout {\n  clock col=0 row=0\n  calendar col=\"\n}").unwrap_err();
-        assert!(err.starts_with("line "), "{err}");
+        assert!(err.to_string().starts_with("line "), "{err}");
     }
 
     #[test]
@@ -3057,18 +2666,21 @@ mod tests {
 
     #[test]
     fn reload_with_another_grid_refits() {
+        let config = |text: &str| Config {
+            rev: Rev::default(),
+            file: ConfigFile::open(parse_doc(text).unwrap()),
+        };
         let mut l = grid();
-        let (same, _) = Layout::parse(&Layout::default_text()).unwrap();
-        assert!(!l.replace(same).changed(), "same file, nothing to fit");
+        let same = config(&Layout::default_text());
+        assert!(!l.reload(&same).0.changed(), "same file, nothing to fit");
         let text = Layout::default_text().replace("layout {", "grid columns=8 rows=5\nlayout {");
-        let (fresh, _) = Layout::parse(&text).unwrap();
-        let refit = l.replace(fresh);
+        let (refit, _) = l.reload(&config(&text));
         assert!(!refit.evicted.is_empty());
         assert_eq!((l.cols, l.rows), (8, 5));
         all_shown(&l);
         // Reading it again changes nothing more.
-        let (again, _) = Layout::parse(&l.render()).unwrap();
-        assert!(!l.replace(again).changed());
+        let written = l.render();
+        assert!(!l.reload(&config(&written)).0.changed());
     }
 
     #[test]

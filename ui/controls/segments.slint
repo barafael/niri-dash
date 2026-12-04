@@ -1,0 +1,111 @@
+// Segmented controls: pieces side by side or stacked, only the ends round, one of them picked.
+import { Theme } from "../theme.slint";
+
+// A segmented control: a strip of choices, the picked one filled with the accent (the
+// sidebar's tabs, the power profiles). Like any strip of buttons, the pieces are a seam apart,
+// each as tall as the strip, and only the strip's ends are round; a Segment takes `inner` for
+// its corners. No bar behind them: a picked piece inset in one would look shorter than the rest.
+export component SegmentBar inherits Rectangle {
+    in property <length> corner: Theme.radius-small;
+    out property <length> inner: min(self.height / 2, root.corner);
+    height: 32px;
+    HorizontalLayout {
+        spacing: Theme.seam;
+        @children
+    }
+}
+
+// The same, standing: one choice under the other (the sleep timer's modes).
+export component SegmentColumn inherits Rectangle {
+    in property <length> corner: Theme.radius-small;
+    out property <length> inner: root.corner;
+    VerticalLayout {
+        spacing: Theme.seam;
+        @children
+    }
+}
+
+// One choice in a SegmentBar or SegmentColumn. Give it the bar's `inner` corners, and say
+// whether it is the first and the last: only the bar's ends are round.
+export component Segment inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    // Under the keyboard cursor.
+    in property <bool> kfocus;
+    in property <bool> first: true;
+    in property <bool> last: true;
+    // Standing in a column: first and last are the top and the bottom.
+    in property <bool> vertical;
+    in property <length> font-size: Theme.font-body;
+    in property <TextHorizontalAlignment> align: center;
+    callback clicked();
+    // The keyboard cursor came here: its position in the window and height.
+    callback revealed(length, length);
+    // A tab by default; a use that picks a setting says radio-button (and checked).
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-value: root.active ? "selected" : "";
+    accessible-item-selected: root.kfocus;
+    accessible-action-default => { root.clicked(); }
+    changed kfocus => {
+        if (self.kfocus) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    horizontal-stretch: 1;
+    min-width: 0px;
+    border-radius: min(self.height / 2, Theme.radius-small);
+    border-top-left-radius: root.first ? self.border-radius : 0px;
+    border-top-right-radius: (root.vertical ? root.first : root.last) ? self.border-radius : 0px;
+    border-bottom-left-radius: (root.vertical ? root.last : root.first) ? self.border-radius : 0px;
+    border-bottom-right-radius: root.last ? self.border-radius : 0px;
+    background: root.active ? Theme.accent : touch.pressed ? Theme.pressed : touch.has-hover ? Theme.hover : Theme.card-raised;
+    animate background { duration: 120ms * Theme.motion; }
+    border-width: root.kfocus ? 2px : 0px;
+    border-color: root.active ? Theme.text : Theme.accent;
+    Text {
+        // Centred, the label may use the whole segment: the bar's tabs are narrow.
+        x: root.align == TextHorizontalAlignment.left ? 10px : 2px;
+        width: parent.width - 2 * self.x;
+        text: root.label;
+        horizontal-alignment: root.align;
+        vertical-alignment: center;
+        font-size: root.font-size;
+        font-weight: 600;
+        color: root.active ? Theme.on-accent : Theme.dim;
+        overflow: elide;
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// A row of choices, one of them picked (security type, EAP method).
+export component Choice inherits SegmentBar {
+    in property <[string]> options;
+    in-out property <int> picked;
+    // What is being picked ("Security").
+    in property <string> label;
+    // Under the keyboard cursor (h/l pick).
+    in property <bool> kfocus;
+    // The keyboard cursor came here: its position in the window and height.
+    callback revealed(length, length);
+    accessible-role: groupbox;
+    accessible-label: root.label;
+    for o[i] in root.options: Segment {
+        accessible-role: radio-button;
+        accessible-label: root.label + ": " + o;
+        accessible-checkable: true;
+        accessible-checked: i == root.picked;
+        accessible-value: "";
+        label: o;
+        font-size: Theme.font-small;
+        border-radius: root.inner;
+        first: i == 0;
+        last: i == root.options.length - 1;
+        active: i == root.picked;
+        kfocus: root.kfocus && i == root.picked;
+        revealed(y, h) => { root.revealed(y, h); }
+        clicked => { root.picked = i; }
+    }
+}

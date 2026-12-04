@@ -602,7 +602,7 @@ fn run() -> Result<(), String> {
         .search()
         .is_ok_and(|q| web_sys::UrlSearchParams::new_with_str(&q).is_ok_and(|q| q.has("reset")));
     if wants_reset {
-        crate::files::clear();
+        niri_dash_system::paths::clear();
     }
 
     let adapter = CanvasWindow::new(canvas.clone()).map_err(|e| e.to_string())?;
@@ -616,9 +616,12 @@ fn run() -> Result<(), String> {
 
     let (events_tx, mut events) =
         sys::EventSender::queue("the dashboard's events", sys::EVENT_QUEUE);
-    let system = sys::simulated(events_tx).map_err(|e| e.to_string())?;
+    // The page keeps config.kdl and state.json in its localStorage, as a desktop keeps them in
+    // files.
+    let (opened, saved) = sys::store::open(sys::store::Paths::from_env(), &Layout::default_text());
+    let system = sys::simulated(events_tx, Some(opened)).map_err(|e| e.to_string())?;
     let has_clipboard = system.caps.clipboard;
-    let app = build(&ui, system, None, Layout::load(), false);
+    let app = build(&ui, system, None, saved, false);
     ui.global::<UiClipboard>().set_available(has_clipboard);
     super::info::show(
         &ui,

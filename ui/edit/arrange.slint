@@ -1,0 +1,103 @@
+import { Icons } from "../theme.slint";
+import { TextButton } from "../controls/buttons.slint";
+import { Muted } from "../labels.slint";
+import { SideList } from "../lists.slint";
+import { SettingControl, SettingRow } from "../settings-card.slint";
+
+// The Arrange tab: lay the widgets out by themselves, the settings that steer it, and the
+// buttons to copy those settings and to take the arrangement back.
+export component ArrangeTab inherits SideList {
+    in property <[SettingRow]> arrange-rows;
+    in property <string> arrange-result;
+    in property <bool> can-undo;
+    // Which row the keyboard cursor is on (-1: not on this tab).
+    in property <int> cursor: -1;
+    callback arrange-now();
+    callback arrange-shuffle();
+    callback arrange-step(int, int);
+    callback arrange-reset(int);
+    callback arrange-copy();
+    callback undo();
+    vertical-stretch: 1;
+    content-height: arrange-list.preferred-height;
+    arrange-list := VerticalLayout {
+        width: parent.width;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            height: 34px;
+            TextButton {
+                horizontal-stretch: 1;
+                text: "Arrange";
+                accessible-description: "Lay the widgets out by themselves";
+                primary: true;
+                icon: Icons.sparkle;
+                has-icon: true;
+                kfocus: root.cursor == 0;
+                changed kfocus => {
+                    if (self.kfocus) { root.reveal(self.absolute-position.y, self.height); }
+                }
+                clicked => { root.arrange-now(); }
+            }
+            TextButton {
+                horizontal-stretch: 1;
+                text: "Shuffle";
+                accessible-description: "Arrange again with the next seed";
+                icon: Icons.refresh;
+                has-icon: true;
+                kfocus: root.cursor == 1;
+                changed kfocus => {
+                    if (self.kfocus) { root.reveal(self.absolute-position.y, self.height); }
+                }
+                clicked => { root.arrange-shuffle(); }
+            }
+        }
+        Muted {
+            height: 34px;
+            wrap: word-wrap;
+            vertical-alignment: top;
+            text: root.arrange-result;
+        }
+        for v[i] in root.arrange-rows: SettingControl {
+            kfocus: root.cursor == 2 + i;
+            revealed(y, h) => { root.reveal(y, h); }
+            kind: v.kind;
+            label: v.label;
+            value: v.value;
+            modified: v.changed;
+            can-dec: v.can-dec;
+            can-inc: v.can-inc;
+            step(d) => { root.arrange-step(v.index, d); }
+            reset => { root.arrange-reset(v.index); }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            height: 34px;
+            TextButton {
+                horizontal-stretch: 1;
+                text: "Copy settings";
+                accessible-description: "Copy the settings as a line for config.kdl";
+                icon: Icons.clipboard;
+                has-icon: true;
+                kfocus: root.cursor == 2 + root.arrange-rows.length;
+                changed kfocus => {
+                    if (self.kfocus) { root.reveal(self.absolute-position.y, self.height); }
+                }
+                clicked => { root.arrange-copy(); }
+            }
+            TextButton {
+                horizontal-stretch: 1;
+                text: "Undo";
+                accessible-description: "Put the widgets back where they were";
+                icon: Icons.reset;
+                has-icon: true;
+                enabled: root.can-undo;
+                kfocus: root.cursor == 3 + root.arrange-rows.length;
+                changed kfocus => {
+                    if (self.kfocus) { root.reveal(self.absolute-position.y, self.height); }
+                }
+                clicked => { root.undo(); }
+            }
+        }
+    }
+}

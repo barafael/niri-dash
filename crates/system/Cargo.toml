@@ -14,6 +14,10 @@ thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 strum.workspace = true
+# config.kdl, which the store keeps (`store`).
+kdl.workspace = true
+# Where config.kdl and state.json are (`paths`); a browser has none, and the page keeps them.
+dirs.workspace = true
 chrono.workspace = true
 png.workspace = true
 tokio = { version = "1", features = ["sync", "macros"] }
@@ -26,7 +30,6 @@ harness = false
 
 # The real system: none of this exists in a browser.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-dirs.workspace = true
 notify.workspace = true
 
 # wayland: the clipboard, night light and (on KWin) the window list, on the dashboard's connection
@@ -38,7 +41,7 @@ wayland-protocols-plasma = { version = "0.3", features = ["client"] }
 # data sources
 niri-ipc = "26.4"
 sysinfo = "0.40"
-tokio = { version = "1", features = ["rt-multi-thread", "process", "time", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "process", "time", "io-util", "fs"] }
 futures-util = "0.3"
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 system-tray = "0.8"
@@ -55,4 +58,4 @@ tokio = { version = "1", features = ["test-util"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 gloo-timers = { version = "0.4", features = ["futures"] }
-web-sys = { version = "0.3", features = ["Window", "Navigator", "Document", "Element", "HtmlElement", "CssStyleDeclaration", "Clipboard"] }
+web-sys = { version = "0.3", features = ["Window", "Navigator", "Document", "Element", "HtmlElement", "CssStyleDeclaration", "Clipboard", "Storage", "StorageEvent"] }

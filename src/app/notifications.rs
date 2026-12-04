@@ -3,8 +3,8 @@
 use super::clock::{clock_text, when_text};
 use super::{App, model};
 use crate::{Dash, Notif, Notifications as UiNotifications};
-use niri_dash_system::Tell;
 use niri_dash_system::notifications::{Command, Dnd, State, next_hour};
+use niri_dash_system::{Tell, store::StateOp};
 use slint::ComponentHandle;
 use std::rc::Rc;
 
@@ -60,9 +60,7 @@ impl App {
         );
         n.set_morning(clock_text(next_hour(now, DND_MORNING), us).into());
         let saved = dnd.to_saved();
-        if self.state.borrow().dnd_until != saved {
-            self.update_state(|s| s.dnd_until = saved);
-        }
+        self.save_state(StateOp::Dnd(saved));
     }
 
     pub(super) fn toggle_dnd(&self) {

@@ -47,7 +47,7 @@ pub fn name(kind: Kind) -> String {
 }
 
 fn dir() -> PathBuf {
-    crate::files::data_home().join("applications")
+    niri_dash_system::paths::data_home().join("applications")
 }
 
 /// How the entries start us: this binary, by its full path. KWin gives the window list to a
@@ -139,7 +139,7 @@ pub fn entries(remove: bool) -> Result<()> {
 /// The corner radius of the configured theme (style plus config.kdl adjustments), so niri can
 /// round the app windows like the dashboard's cards.
 fn theme_radius() -> f32 {
-    let layout = crate::layout::Layout::read().layout;
+    let layout = crate::layout::Layout::read();
     let (look, _) =
         crate::theme::load_look(&layout.colorscheme, &layout.style, &layout.style_overrides);
     look.style.radius

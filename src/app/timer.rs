@@ -3,7 +3,7 @@
 use super::{App, model};
 use crate::Dash;
 use crate::timer::{Countdown, Run, Stopwatch};
-use niri_dash_system::{Tell, host, notifications};
+use niri_dash_system::{Tell, host, notifications, store::StateOp};
 use slint::{ComponentHandle, Model, Timer, TimerMode};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -24,7 +24,7 @@ pub(super) struct Timers {
 
 impl Timers {
     /// The countdown as it was saved: its length, and its end if it's still running.
-    pub(super) fn restored(state: &crate::state::State) -> Self {
+    pub(super) fn restored(state: &niri_dash_system::store::State) -> Self {
         let mut countdown = Countdown::default();
         if state.timer_secs > 0 {
             countdown.length = Duration::from_secs(state.timer_secs as u64);
@@ -51,15 +51,15 @@ impl App {
         self.timers.done.stop();
         self.ui().global::<crate::Countdown>().set_done(false);
         let c = self.timers.countdown.borrow().clone();
-        self.update_state(|s| {
-            s.timer_secs = c.length.as_secs() as u32;
-            s.timer_end = match c.state {
+        self.save_state(StateOp::Timer {
+            end: match c.state {
                 Run::Running { end } => end
                     .duration_since(UNIX_EPOCH)
                     .ok()
                     .map(|d| d.as_millis() as i64),
                 _ => None,
-            };
+            },
+            secs: c.length.as_secs() as u32,
         });
         self.arm_timer_end();
         self.timers_awake(self.visible.get());

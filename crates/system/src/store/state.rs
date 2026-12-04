@@ -1,10 +1,8 @@
-//! Runtime state the daemon keeps across restarts: do not disturb, the timer, the picked
-//! colors, night light and the widget picker's filter. It lives in
-//! `~/.local/state/niri-dash/state.json`; config.kdl stays the user's hand-written file and isn't
-//! touched for these.
+//! state.json: what niri-dash keeps across restarts that isn't the user's to write (do not
+//! disturb, the timer, picked colors, night light, the widget picker's filter). config.kdl stays
+//! the user's hand-written file and isn't touched for these.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -21,6 +19,50 @@ pub struct State {
     pub pomodoro: Pomodoro,
     /// The widget picker's categories that are filtered out, by name ("Media").
     pub palette_hidden: Vec<String>,
+}
+
+/// A change to state.json: one thing it keeps, as it is now.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StateOp {
+    /// Do not disturb: see [`State::dnd_until`].
+    Dnd(Option<i64>),
+
+    /// The timer: when it ends if it runs (Unix milliseconds), and its length in seconds.
+    Timer {
+        end: Option<i64>,
+        secs: u32,
+    },
+
+    /// The picked colors, newest first.
+    Colors(Vec<String>),
+
+    NightLight(NightLight),
+
+    Pomodoro(Pomodoro),
+
+    /// The widget picker's categories that are filtered out.
+    PaletteHidden(Vec<String>),
+}
+
+impl State {
+    /// Make the change; whether it changed anything.
+    pub fn apply(&mut self, op: StateOp) -> bool {
+        fn set<T: PartialEq>(field: &mut T, value: T) -> bool {
+            let changed = *field != value;
+            *field = value;
+            changed
+        }
+        match op {
+            StateOp::Dnd(until) => set(&mut self.dnd_until, until),
+            StateOp::Timer { end, secs } => {
+                set(&mut self.timer_end, end) | set(&mut self.timer_secs, secs)
+            }
+            StateOp::Colors(colors) => set(&mut self.colors, colors),
+            StateOp::NightLight(n) => set(&mut self.night_light, n),
+            StateOp::Pomodoro(p) => set(&mut self.pomodoro, p),
+            StateOp::PaletteHidden(hidden) => set(&mut self.palette_hidden, hidden),
+        }
+    }
 }
 
 /// Where the pomodoro stood: its part (0 focus, 1 short break, 2 long break), how many focus
@@ -51,30 +93,6 @@ impl Default for NightLight {
     }
 }
 
-pub fn path() -> PathBuf {
-    if let Some(p) = std::env::var_os("NIRI_DASH_STATE") {
-        return PathBuf::from(p);
-    }
-    crate::files::state_home().join("niri-dash/state.json")
-}
-
-pub fn load() -> State {
-    let path = path();
-    match crate::files::read(&path) {
-        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
-            log::warn!("{}: {e}; starting fresh", path.display());
-            State::default()
-        }),
-        Err(_) => State::default(),
-    }
-}
-
-pub fn save(state: &State) {
-    let path = path();
-    let json = serde_json::to_vec_pretty(state).expect("the state serializes");
-    crate::files::write_later(path, json);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,5 +111,17 @@ mod tests {
         assert_eq!(s.timer_secs, 60);
         assert_eq!(s.dnd_until, None);
         assert_eq!(s.night_light.kelvin, 4500);
+    }
+
+    #[test]
+    fn a_change_says_whether_it_changed_anything() {
+        let mut s = State::default();
+        assert!(s.apply(StateOp::Dnd(Some(7))));
+        assert!(!s.apply(StateOp::Dnd(Some(7))), "the same again");
+        assert!(s.apply(StateOp::Timer {
+            end: None,
+            secs: 300
+        }));
+        assert_eq!((s.dnd_until, s.timer_secs), (Some(7), 300));
     }
 }

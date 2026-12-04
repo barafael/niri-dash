@@ -2,10 +2,10 @@
 //! appears ([`Surface`]): on Wayland ([`wayland`]) or in a browser (`crate::web`). A standalone app
 //! (`niri-dash app <widget>`) is the same, with one widget in a normal window.
 
-use crate::layout::{Layout, Loaded};
-
-use crate::tiles::Kind;
-use crate::{Control, Dash, Power as UiPower, Shell as UiShell, Tray as UiTray, WidgetInst, theme};
+use crate::{
+    Control, Dash, Power as UiPower, Shell as UiShell, Tray as UiTray, WidgetInst, layout::Layout,
+    theme, tiles::Kind,
+};
 use niri_dash_system::{self as sys, Capabilities, Command, Event, IconSrc, System, Tell};
 use slint::{
     ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode,
@@ -183,10 +183,6 @@ fn set_if_changed<T: Clone + 'static>(
     }
 }
 
-/// A list of files handed to the config watcher: only the newest counts, so it is a slot rather
-/// than a queue.
-type Watched = std::sync::Arc<std::sync::Mutex<Option<Vec<PathBuf>>>>;
-
 /// How long a slider the user dragged keeps its value against what the source reports, which
 /// lags behind.
 const TOUCH_HOLD: Duration = Duration::from_millis(1500);
@@ -286,17 +282,8 @@ struct App {
     history: undo::History,
     /// The window of each Claude session, by pid (niri only).
     claude_windows: RefCell<HashMap<i32, u64>>,
-    /// config.kdl as we wrote it, oldest first: our own writes when watching the file. Writes
-    /// land a moment later, on the file writer's thread, so the watcher may see one that was
-    /// overtaken by the next save already: any of these is ours, not an edit to load.
-    written: RefCell<std::collections::VecDeque<String>>,
-    /// config.kdl doesn't parse, so edits aren't saved over it.
-    config_broken: Cell<bool>,
-    /// The files the config watcher checks for changes (config.kdl and the active theme): the
-    /// newest list, until the watcher takes it.
-    watched: Watched,
     /// What the daemon keeps across restarts (do not disturb, the timer, picked colors).
-    state: RefCell<crate::state::State>,
+    state: RefCell<sys::store::State>,
     clock: clock::ClockState,
     timers: timer::Timers,
     pomo: pomodoro::Pomo,
@@ -315,6 +302,9 @@ struct App {
     /// Where the dashboard would appear, as the system last said: the surface lays out for it
     /// before showing ([`Surface::prepare`]).
     output: Cell<Option<sys::host::Output>>,
+    /// Told to quit: the loop ends, and the system stops once everything holding its sender
+    /// is gone.
+    quit: Cell<bool>,
 }
 
 impl App {
@@ -384,11 +374,11 @@ impl App {
         );
     }
 
-    /// Change the saved state and write it out.
-    fn update_state(&self, f: impl FnOnce(&mut crate::state::State)) {
-        let mut s = self.state.borrow_mut();
-        f(&mut s);
-        crate::state::save(&s);
+    /// Change what is kept across restarts, and tell the store if that changed it.
+    fn save_state(&self, op: sys::store::StateOp) {
+        if self.state.borrow_mut().apply(op.clone()) {
+            self.tx.tell(sys::store::Command::State(op));
+        }
     }
 
     /// Called every loop iteration: starts the entrance once the surface is configured, removes
@@ -536,7 +526,7 @@ impl App {
                 if let Some(kind) = self.solo {
                     let _ = std::fs::remove_file(crate::named_socket_path(kind.name()));
                 }
-                std::process::exit(0);
+                self.quit.set(true);
             }
             Control::Inhibit => self.tx.tell(sys::power::Command::ToggleInhibit),
             Control::Dnd => self.toggle_dnd(),
@@ -578,6 +568,7 @@ impl App {
                 self.mascot_output(id, stdout)
             }
             Event::Sleep(e) => self.sleep_event(e),
+            Event::Store(e) => self.config_event(e),
         }
         None
     }
@@ -619,16 +610,16 @@ fn wire(app: &Rc<App>, ui: &Dash) {
     sleeper::wire(app, ui);
 }
 
-/// The dashboard on `system`. `visible`: it is up already (a snapshot renders without `show`).
+/// The dashboard on `system`, from what the store read (`saved`). `visible`: it is up already (a
+/// snapshot renders without `show`).
 fn build(
     ui: &Dash,
     system: System,
-    #[cfg(not(target_arch = "wasm32"))] input: sys::Sink<Input>,
     solo: Option<Kind>,
-    config: Loaded,
+    saved: sys::store::Saved,
     visible: bool,
 ) -> Rc<App> {
-    let System { commands, caps } = system;
+    let System { commands, caps, .. } = system;
     theme::install_bundled();
     ui.set_solo(solo.is_some());
     // Software until the surface says otherwise (`Backend`), as in snapshots and tests.
@@ -642,22 +633,14 @@ fn build(
         ui.global::<crate::Windows>().set_available(false);
     }
 
-    let Loaded {
-        layout,
-        warnings,
-        broken,
-        text,
-    } = config;
+    let (layout, warnings) = Layout::from_saved(&saved.config);
     let locale = sys::locale();
     let widgets = Rc::new(VecModel::<WidgetInst>::default());
     ui.set_widgets(ModelRc::from(widgets.clone()));
     let grid_controls = Rc::new(VecModel::<crate::SettingRow>::default());
     ui.set_grid_controls(ModelRc::from(grid_controls.clone()));
-    let state = crate::state::load();
+    let state = saved.state;
     let arrange = arrange::Arrange::new(layout.autolayout.clone());
-    let watched = Watched::default();
-    #[cfg(not(target_arch = "wasm32"))]
-    let watched_paths = watched.clone();
     let app = Rc::new(App {
         ui: ui.as_weak(),
         solo,
@@ -691,13 +674,11 @@ fn build(
         hints: Default::default(),
         history: Default::default(),
         claude_windows: Default::default(),
-        written: RefCell::new([text].into()),
-        config_broken: Cell::new(broken),
-        watched,
         mixer: Default::default(),
         sound: Default::default(),
         media_art: Default::default(),
         output: Cell::new(None),
+        quit: Cell::new(false),
         clock: Default::default(),
         timers: timer::Timers::restored(&state),
         pomo: pomodoro::Pomo::restored(&state),
@@ -719,8 +700,6 @@ fn build(
         }
         app.toast(&warnings.join("; "));
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    config::watch_config(watched_paths, input);
     if visible {
         app.set_awake(true);
     }
@@ -728,6 +707,13 @@ fn build(
     app.sync_widgets();
     app.tick_clock(true);
     app
+}
+
+/// Read config.kdl and state.json: the store to hand the system, and what the dashboard starts
+/// from.
+#[cfg(not(target_arch = "wasm32"))]
+fn open_store() -> (sys::store::Opened, sys::store::Saved) {
+    sys::store::open(sys::store::Paths::from_env(), &Layout::default_text())
 }
 
 /// The dashboard UI, shown on the platform's window.

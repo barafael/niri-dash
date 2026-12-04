@@ -49,7 +49,7 @@ pub(super) struct Sleeper {
 fn script_path(setting: &str) -> PathBuf {
     let setting = setting.trim();
     if setting.is_empty() {
-        return crate::files::config_home().join("niri-dash/sleep.sh");
+        return niri_dash_system::paths::config_home().join("niri-dash/sleep.sh");
     }
     match setting.strip_prefix("~/") {
         Some(rest) => dirs::home_dir().map_or_else(|| PathBuf::from(setting), |h| h.join(rest)),

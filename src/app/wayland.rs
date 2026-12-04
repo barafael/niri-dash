@@ -1,8 +1,8 @@
 //! The dashboard on Wayland: the event loop that ties the shell, the system and the control socket
 //! together, and starting it, as a daemon or as a standalone app.
 
-use super::{App, Error, Result, Surface, build, new_ui, stress};
-use crate::layout::{Layout, Loaded, RendererChoice};
+use super::{App, Error, Result, Surface, build, new_ui, open_store, stress};
+use crate::layout::{Layout, RendererChoice};
 use crate::shell::{Mode, Shell};
 use crate::tiles::Kind;
 use crate::{Clipboard as UiClipboard, Control, named_socket_path, socket_path};
@@ -79,8 +79,6 @@ impl Platform for LayerPlatform {
 pub(super) enum Input {
     /// A command from the control socket, and when it was read there.
     Control(Control, std::time::Instant),
-    /// config.kdl or the theme file changed on disk.
-    ConfigChanged,
     /// `niri-dash night-light …`, or a standalone night-light app's change.
     NightLight(sys::night_light::Cmd),
     /// A line for the mascots, from `niri-dash say`.
@@ -94,7 +92,6 @@ impl App {
     pub(super) fn handle_input(&self, input: Input) -> Option<Control> {
         match input {
             Input::Control(c, _) => return Some(c),
-            Input::ConfigChanged => self.reload_config(),
             Input::NightLight(cmd) => self.night_light(cmd, true),
             Input::MascotSay(say) => self.mascot_say(say),
             Input::Access(request) => self.access_request(request),
@@ -152,7 +149,7 @@ pub fn run(initial: Option<Control>) -> Result<()> {
         Mode::Dashboard,
         None,
         initial,
-        Layout::load(),
+        open_store(),
         None,
     )
 }
@@ -167,11 +164,11 @@ pub fn run_app(kind: Kind) -> Result<()> {
         source,
     })?;
     // Open at the size the widget has on the dashboard; niri may tile it to another one.
-    let config = Layout::load();
-    let placed = config.layout.solo_widget(kind);
+    let config = open_store();
+    let placed = Layout::from_saved(&config.1.config).0.solo_widget(kind);
     let px = |cells: i32| (cells.max(1) as f32 * crate::layout::AUTO_CELL).round() as u32;
     let (min_w, min_h) = kind.info().min_size;
-    // Under the widget the window says what the keys do (`KeyFooter` in ui/common.slint): room
+    // Under the widget the window says what the keys do (`KeyFooter` in ui/tips.slint): room
     // for two lines of that, so the widget itself is as big as on the dashboard.
     const KEYS: u32 = 2 * 24 + 10;
     let mode = Mode::App {
@@ -202,14 +199,15 @@ pub(super) fn start_system(
     events: sys::EventSender,
     solo: Option<Kind>,
     wayland: bool,
+    store: Option<sys::store::Opened>,
 ) -> Result<System> {
     if std::env::var_os("NIRI_DASH_SIM").is_some() {
         log::info!("running on the simulated system");
-        return Ok(sys::simulated(events)?);
+        return Ok(sys::simulated(events, store)?);
     }
     if std::env::var_os("NIRI_DASH_MOCK").is_some() {
         log::info!("running on the mock system");
-        return Ok(sys::mock(events)?);
+        return Ok(sys::mock(events, store)?);
     }
     Ok(sys::live(
         events,
@@ -218,6 +216,7 @@ pub(super) fn start_system(
             wayland,
             // Only the dashboard runs night light; a standalone app asks it.
             hold_night_light: solo.is_none(),
+            store,
         },
     )?)
 }
@@ -245,7 +244,7 @@ pub(super) fn stress_window(mut run: stress::Run) -> Result<stress::Monkey> {
         size: (1280, 800),
         min_size: (640, 400),
     };
-    let config = Layout::load();
+    let config = open_store();
     serve(
         None,
         mode,
@@ -266,18 +265,61 @@ fn serve(
     mode: Mode,
     solo: Option<Kind>,
     initial: Option<Control>,
-    config: Loaded,
-    mut stress: Option<&mut stress::Run>,
+    (opened, saved): (sys::store::Opened, sys::store::Saved),
+    stress: Option<&mut stress::Run>,
 ) -> Result<()> {
     let (events_tx, events) = super::loop_channel::<Event>("the dashboard's events");
+    let mut system = if stress.is_some() {
+        sys::mock(events_tx, Some(opened))?
+    } else {
+        start_system(events_tx, solo, true, Some(opened))?
+    };
+    let stopped = std::mem::take(&mut system.stopped);
+    // The loop's UI keeps what its callbacks hold for as long as Slint keeps the UI, which may be
+    // until the process ends: the system's sender is only lent to it, and goes with the loop.
+    let commands = std::sync::Arc::new(system.commands);
+    let lent = std::sync::Arc::downgrade(&commands);
+    let system = System {
+        commands: sys::Sink::new("the system's commands, lent", move |cmd| {
+            lent.upgrade()
+                .map_or(Err(sys::Refused::Closed), |s| s.send(cmd))
+        }),
+        ..system
+    };
+    let result = run_loop(
+        listener,
+        mode,
+        solo,
+        initial,
+        saved,
+        stress,
+        (system, events),
+    );
+    // Nothing is left to tell the system anything, so it stops, and its store writes what it has.
+    drop(commands);
+    if !stopped.wait(STOPPING) {
+        log::warn!("the system didn't stop in time: a change made just now may not be saved");
+    }
+    result
+}
+
+/// How long the dashboard waits, when it is done, for the system to stop.
+const STOPPING: Duration = Duration::from_secs(2);
+
+/// [`serve`]'s loop, on `system`, with `events` from it. Everything it holds, the system's sender
+/// with it, is gone once it returns.
+fn run_loop(
+    listener: Option<UnixListener>,
+    mode: Mode,
+    solo: Option<Kind>,
+    initial: Option<Control>,
+    saved: sys::store::Saved,
+    mut stress: Option<&mut stress::Run>,
+    (system, events): (System, channel::Channel<Event>),
+) -> Result<()> {
     let (input_tx, inputs) = super::loop_channel::<Input>("the dashboard's inputs");
     let conn = Connection::connect_to_env()?;
     let keep = stress.is_some();
-    let system = if keep {
-        sys::mock(events_tx)?
-    } else {
-        start_system(events_tx, solo, true)?
-    };
     // A stress run's window stays up when the dashboard hides.
     let route = move |a: &App, shell: &mut Shell, c: Control| {
         if keep {
@@ -288,7 +330,7 @@ fn serve(
     };
     let (globals, queue) = registry_queue_init::<Shell>(&conn)?;
     let mut event_loop: EventLoop<'static, Shell> = EventLoop::try_new()?;
-    let backend = choose_backend(&conn, config.layout.renderer);
+    let backend = choose_backend(&conn, Layout::from_saved(&saved.config).0.renderer);
     let renderer = backend.renderer();
     let window = backend.adapter();
     set_platform(window.clone())?;
@@ -307,7 +349,7 @@ fn serve(
     let ui = new_ui()?;
 
     let has_clipboard = system.caps.clipboard;
-    let app = build(&ui, system, input_tx.clone(), solo, config, false);
+    let app = build(&ui, system, solo, saved, false);
     ui.global::<UiClipboard>().set_available(has_clipboard);
     super::info::show(&ui, &renderer);
     // A screen reader finds the dashboard on the accessibility bus. Never in a stress run, which
@@ -385,6 +427,9 @@ fn serve(
         let pending: Vec<Control> = app.pending.borrow_mut().drain(..).collect();
         for c in pending {
             route(&app, &mut shell, c);
+        }
+        if app.quit.get() {
+            return Ok(());
         }
         app.tick(&mut shell);
         app.access_sync(false);

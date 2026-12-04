@@ -2,25 +2,12 @@
 // history.
 import { Theme, Icons } from "../theme.slint";
 import { KeyboardLayouts, LayoutItem, ColorPicker, PickedColor, Countdown, Notes, Clipboard, Shell, Desktop, Nav } from "../data.slint";
-import { Icon, IconButton, TextButton, Header, Row, Muted, Empty, ScrollList, Ring, Bar, RoundFace, NavScope } from "../common.slint";
-
-// Scrolls through a list of choices a notch at a time, also with touchpads' small steps.
-component NotchScroll inherits TouchArea {
-    property <length> acc;
-    callback forward();
-    callback back();
-    scroll-event(e) => {
-        self.acc += e.delta-y + e.delta-x;
-        if (self.acc <= -60px) {
-            self.acc = 0;
-            self.forward();
-        } else if (self.acc >= 60px) {
-            self.acc = 0;
-            self.back();
-        }
-        accept
-    }
-}
+import { Icon, IconButton, TextButton } from "../controls/buttons.slint";
+import { NotchScroll } from "../controls/notch-scroll.slint";
+import { Bar, Ring, RoundFace } from "../gauges.slint";
+import { Empty, Header, Muted } from "../labels.slint";
+import { Row, ScrollList } from "../lists.slint";
+import { NavScope } from "../nav-scope.slint";
 
 export component KeyboardLayoutWidget inherits Rectangle {
     in property <bool> round;

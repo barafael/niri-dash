@@ -26,6 +26,8 @@ All notable changes to niri-dash and niri-dash-system. The format follows
   Settings: the outputs and inputs with the default, each one's volume and mute, and its port
   (speakers or headphones; an unplugged jack is greyed out), and the sound cards' profiles. It
   goes through PipeWire's PulseAudio server (`pactl`). `o` `i` `c` switch its tabs.
+- **A click on a widget goes into it,** as its hint label does, so the keys are where the pointer
+  was. The click still does what it was on (a button, a row).
 - The build info widget says which graphics API and GPU draw the dashboard
   ("FemtoVG, OpenGL ES 3.2 Mesa …" and the device), not only "OpenGL ES".
 
@@ -42,6 +44,10 @@ All notable changes to niri-dash and niri-dash-system. The format follows
   `h` `j` `k` `l` and the arrows always move in the pane that has the keys; `[` and `]` switch
   the sidebar's tabs; Enter or `s` opens a picked widget's settings. `w` `a` `s` `d` no longer
   steer edit mode.
+- **`s` in a widget opens only its settings card,** without the sidebar, and so does the settings
+  button of a widget opened for adjusting. Escape goes back into the widget; Ctrl+E opens the
+  rest of edit mode with the widget picked.
+- **Tab stays in a settings card,** going round its rows; only Escape leaves the card.
 - **`d` `x` and `D` `X` mean the same in every list:** `d` and `x` remove the item under the
   cursor (dismiss, remove, eject, disconnect, close), `D` and `X` all of them. Clearing all, and
   `r` on a timer with time on the clock, take a second press.

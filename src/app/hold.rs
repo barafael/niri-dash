@@ -3,7 +3,8 @@
 //!
 //! It works anywhere on the widget, controls included, and those only hear of it if it comes to
 //! something. The UI can't do this itself: an element sees no press its children took. So the
-//! pointer is watched on its way there.
+//! pointer is watched on its way there. The same watch makes any press on a widget pick it, as its
+//! label does with `f`.
 
 use super::App;
 use slint::platform::{PointerEventButton, WindowEvent};
@@ -62,7 +63,18 @@ impl Hold {
 /// What the shell (or the page) calls with each pointer event.
 pub(super) fn watcher(app: &Rc<App>) -> Box<dyn Fn(&WindowEvent)> {
     let app = app.clone();
-    Box::new(move |event| app.hold.watch(&app, event))
+    Box::new(move |event| {
+        if let WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        } = *event
+            && let Some(id) = app.widget_at(position)
+        {
+            // Before the press reaches the widget: a text field it lands on still takes the keys.
+            app.ui().invoke_press_widget(id as i32);
+        }
+        app.hold.watch(&app, event);
+    })
 }
 
 impl App {
