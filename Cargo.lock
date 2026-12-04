@@ -6248,6 +6248,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "serde_json",
+ "strum",
  "thiserror 2.0.21",
 ]
 

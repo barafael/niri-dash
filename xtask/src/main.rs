@@ -8,9 +8,11 @@
 
 use clap::{Parser, Subcommand, ValueEnum};
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     process::{Command, ExitCode, ExitStatus, Stdio},
 };
+use strum::{Display, EnumIter, EnumString, IntoEnumIterator, IntoStaticStr};
 
 const IMAGE: &str = "localhost/niri-dash-testbox";
 
@@ -45,7 +47,8 @@ enum Action {
 }
 
 /// What `test` runs, by what each needs from the box.
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum, Display)]
+#[strum(serialize_all = "lowercase")]
 enum Phase {
     /// The real system against mocks of NetworkManager, BlueZ and UPower, and the contract every
     /// system keeps (crates/system/tests).
@@ -58,59 +61,61 @@ enum Phase {
     Orca,
 }
 
-/// A test program: the package it is in, its name, the arguments it is run with, and the files
-/// of the source tree it reads beside itself.
-// TODO: every 'static in the codebase is a hint that something is wrong in the design.
-// If information is statically known, then maybe it can be an enumeration (of every 'static string value used, which must be a closed set).
-// Usually, it can be fixed by enum, or by removing code in general, or by loading from a file.
-// The same goes for not explicit 'static str, but just string literals strewn about.
-// When having replaced a static str with an enum, look for follow-up refactorings which have then become feasible. Strum, derive_more, etc.
-struct Test {
-    package: &'static str,
-    name: &'static str,
-    args: &'static [&'static str],
-    files: &'static [&'static str],
+impl Phase {
+    fn tests(self) -> impl Iterator<Item = Test> {
+        Test::iter().filter(move |t| t.phase() == self)
+    }
 }
 
-impl Phase {
-    fn tests(self) -> &'static [Test] {
+/// A test program the box runs, by its target name in Cargo.toml.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, EnumIter, EnumString, IntoStaticStr, Display)]
+#[strum(serialize_all = "lowercase")]
+enum Test {
+    Live,
+    Contract,
+    Atspi,
+    Orca,
+}
+
+impl Test {
+    fn package(self) -> Package {
         match self {
-            Self::System => &[
-                Test {
-                    package: "niri-dash-system",
-                    name: "live",
-                    args: &[],
-                    files: &[],
-                },
-                // One at a time: each starts the live system, and two share one bus.
-                Test {
-                    package: "niri-dash-system",
-                    name: "contract",
-                    args: &["--test-threads=1"],
-                    files: &[],
-                },
-            ],
-            Self::Atspi => &[Test {
-                package: "niri-dash",
-                name: "atspi",
-                args: &[],
-                // consider taking the atspi_client into rust, if possible.
-                files: &["tests/atspi_client.py"],
-            }],
-            Self::Orca => &[Test {
-                package: "niri-dash",
-                name: "orca",
-                args: &[],
-                files: &[],
-            }],
+            Self::Live | Self::Contract => Package::System,
+            Self::Atspi | Self::Orca => Package::Dash,
         }
     }
 
-    fn name(self) -> String {
-        self.to_possible_value()
-            .map(|v| v.get_name().to_string())
-            .unwrap_or_default()
+    fn phase(self) -> Phase {
+        match self {
+            Self::Live | Self::Contract => Phase::System,
+            Self::Atspi => Phase::Atspi,
+            Self::Orca => Phase::Orca,
+        }
     }
+
+    /// Adds the arguments its program runs with.
+    fn args(self, run: &mut Command) {
+        // One at a time: each starts the live system, and two share one bus.
+        if self == Self::Contract {
+            run.arg("--test-threads=1");
+        }
+    }
+
+    /// The file of the source tree its program reads beside itself.
+    fn file(self) -> Option<PathBuf> {
+        // consider taking the atspi_client into rust, if possible.
+        (self == Self::Atspi).then(|| PathBuf::from("tests/atspi_client.py"))
+    }
+}
+
+/// The packages the tests are in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, IntoStaticStr, Display)]
+enum Package {
+    #[strum(serialize = "niri-dash-system")]
+    System,
+
+    #[strum(serialize = "niri-dash")]
+    Dash,
 }
 
 /// Why the test box couldn't be built or run (a test that fails is not one of these).
@@ -132,14 +137,12 @@ enum Error {
 
     #[error("building {package}'s tests: {status}")]
     Tests {
-        // TODO: fine here and simile.
-        package: &'static str,
+        package: Package,
         status: ExitStatus,
     },
 
-    // TODO: try making the test cases part of an enum; see if you like the results. Strings are pretty broad, for their flexibility.
     #[error("cargo didn't build the {0} test")]
-    NotBuilt(&'static str),
+    NotBuilt(Test),
 
     #[error("{}: {source}", path.display())]
     File {
@@ -215,12 +218,8 @@ fn build_image(engine: &str, root: &Path) -> Result<()> {
     status.success().then_some(()).ok_or(Error::Image(status))
 }
 
-/// Builds `package`'s test targets `names`, and where each program is.
-fn build_tests(
-    root: &Path,
-    package: &'static str,
-    names: &[&'static str],
-) -> Result<Vec<(String, PathBuf)>> {
+/// Builds `package`'s `tests`, and where each program is.
+fn build_tests(root: &Path, package: Package, tests: &[Test]) -> Result<Vec<(Test, PathBuf)>> {
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo.current_dir(root).args([
         "test",
@@ -228,10 +227,10 @@ fn build_tests(
         "--no-run",
         "--message-format=json",
         "-p",
-        package,
+        package.into(),
     ]);
-    for name in names {
-        cargo.args(["--test", name]);
+    for &test in tests {
+        cargo.args(["--test", test.into()]);
     }
     let output = cargo
         .stderr(Stdio::inherit())
@@ -260,14 +259,15 @@ fn build_tests(
         let is_test = message["target"]["kind"]
             .as_array()
             .is_some_and(|k| k.iter().any(|k| k == "test"));
-        if is_test && names.contains(&name) {
-            found.push((name.to_string(), PathBuf::from(path)));
+        if let Ok(test) = name.parse::<Test>()
+            && is_test
+            && tests.contains(&test)
+        {
+            found.push((test, PathBuf::from(path)));
         }
     }
-    for name in names {
-        if !found.iter().any(|(n, _)| n == name) {
-            return Err(Error::NotBuilt(name));
-        }
+    if let Some(&missing) = tests.iter().find(|t| !found.iter().any(|(f, _)| f == *t)) {
+        return Err(Error::NotBuilt(missing));
     }
     Ok(found)
 }
@@ -275,8 +275,9 @@ fn build_tests(
 /// The directory the box mounts: the test programs, and the files they read beside themselves.
 struct Stage {
     dir: PathBuf,
-    /// Each test's name, and the name of its program in `dir`.
-    programs: Vec<(String, String)>,
+
+    /// The name of each test's program in `dir`.
+    programs: HashMap<Test, String>,
 }
 
 impl Stage {
@@ -290,18 +291,13 @@ impl Stage {
         set_mode(&dir, 0o755)?;
         Ok(Self {
             dir,
-            programs: Vec::new(),
+            programs: HashMap::new(),
         })
     }
 
     /// Where a test's program is in the box.
-    fn program(&self, test: &Test) -> String {
-        let staged = self
-            .programs
-            .iter()
-            .find(|(name, _)| name == test.name)
-            .map_or(test.name, |(_, staged)| staged);
-        format!("/test/{staged}")
+    fn program(&self, test: Test) -> String {
+        format!("/test/{}", self.programs[&test])
     }
 }
 
@@ -318,35 +314,29 @@ fn set_mode(path: &Path, mode: u32) -> Result<()> {
 
 fn stage_tests(root: &Path, phases: &[Phase]) -> Result<Stage> {
     let mut stage = Stage::new(root)?;
-    let tests: Vec<&Test> = phases.iter().flat_map(|p| p.tests()).collect();
-    // TODO: these identifiers should be an enum.
-    for package in ["niri-dash-system", "niri-dash"] {
-        let mine: Vec<&Test> = tests
+    let tests: Vec<Test> = phases.iter().flat_map(|p| p.tests()).collect();
+    for package in Package::iter() {
+        let mine: Vec<Test> = tests
             .iter()
             .copied()
-            .filter(|t| t.package == package)
+            .filter(|t| t.package() == package)
             .collect();
         if mine.is_empty() {
             continue;
         }
-        // TODO: a lot of the churn here comes from a bunch of needless references in the input, which are then anyway parsed and allocated here.
-        // Instead, use the types straight away and allocate the structure directly (less 'static, less references).
-        // Overall, the xtask files should _read like python_, not necessarily by using python-isms, but by being direct, short, and simple.
-        // Use this as the improvement metric for your refactorings.
-        let names: Vec<&str> = mine.iter().map(|t| t.name).collect();
-        for (name, path) in build_tests(root, package, &names)? {
+        for (test, path) in build_tests(root, package, &mine)? {
             // Under the name cargo gave it (`orca-<hash>`), not the test's own: Orca won't start
             // beside another process called `orca` (`pgrep -x orca`), and this would be one.
             let staged = path
                 .file_name()
-                .map_or_else(|| name.clone(), |n| n.to_string_lossy().into_owned());
+                .map_or_else(|| test.to_string(), |n| n.to_string_lossy().into_owned());
             let to = stage.dir.join(&staged);
             std::fs::copy(&path, &to).map_err(Error::file(&path))?;
             set_mode(&to, 0o755)?;
-            stage.programs.push((name, staged));
+            stage.programs.insert(test, staged);
         }
     }
-    for file in tests.iter().flat_map(|t| t.files) {
+    for file in tests.iter().filter_map(|t| t.file()) {
         let from = root.join(file);
         let to = stage.dir.join(
             from.file_name()
@@ -390,22 +380,19 @@ fn test(engine: &str, root: &Path, phases: Vec<Phase>, only: Option<String>) -> 
     let mut passed = 0;
     for phase in &phases {
         for test in phase.tests() {
-            println!("\n== {} / {}", phase.name(), test.name);
+            println!("\n== {phase} / {test}");
             let mut run = test_boxed(engine, &stage);
             if let Some(only) = &only {
                 // TODO: all the NIRI_DASH_... should perhaps become part of niri-dash-locations crate, all env vars in one place?
                 run.args(["-e", &format!("NIRI_DASH_SYSTEM_ONLY={only}")]);
             }
-            let status = run
-                .arg(IMAGE)
-                .arg(stage.program(test))
-                .args(test.args)
-                .status()
-                .map_err(Error::run(engine))?;
+            run.arg(IMAGE).arg(stage.program(test));
+            test.args(&mut run);
+            let status = run.status().map_err(Error::run(engine))?;
             if status.success() {
                 passed += 1;
             } else {
-                failed.push(format!("{} / {}", phase.name(), test.name));
+                failed.push(format!("{phase} / {test}"));
             }
         }
     }
