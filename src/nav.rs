@@ -285,7 +285,7 @@ pub fn shown(head: &[Tip], binds: &[Bind], armed: Option<usize>, tail: &[Tip]) -
     out
 }
 
-/// The room between two tips (the strip's spacing in ui/common.slint).
+/// The room between two tips (the strip's spacing in ui/tips.slint).
 const TIP_GAP: f32 = 16.0;
 
 /// How wide a tip is drawn, at most: text isn't measured here, so every letter counts as a

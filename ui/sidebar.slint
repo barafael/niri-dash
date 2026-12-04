@@ -1,0 +1,104 @@
+// Edit mode's sidebar: the color schemes and styles to choose from, and their cards.
+import { Icons, Theme } from "theme.slint";
+import { Icon } from "controls/buttons.slint";
+import { RowKind } from "settings-card.slint";
+
+export struct SchemeItem {
+    name: string,
+    description: string,
+    current: bool,
+    backdrop: color,
+    card: color,
+    accent: color,
+    text: color,
+    good: color,
+    bad: color,
+}
+
+// Mirrors theme::StyleVar on the Rust side.
+export enum StyleKey { radius, gap, padding, border-width, font-family, font-small, font-body, font-title, font-weight-display, motion, glass, backdrop-opacity, card-opacity }
+
+export struct StyleRow {
+    key: StyleKey,
+    kind: RowKind,
+    label: string,
+    value: string,
+    on: bool,
+    overridden: bool,
+    can-dec: bool,
+    can-inc: bool,
+}
+
+export struct StyleItem {
+    name: string,
+    description: string,
+    current: bool,
+    radius: float,
+    gap: float,
+    motion: float,
+}
+
+// One of the sidebar's choices (a color scheme, a style): a preview (the children), its name and
+// description, and a check mark on the current one.
+export component ChoiceCard inherits Rectangle {
+    in property <string> name;
+    in property <string> description;
+    in property <bool> current;
+    in property <bool> kfocus;
+    callback clicked();
+    accessible-role: radio-button;
+    accessible-label: root.name;
+    accessible-description: root.description;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-item-selected: root.kfocus;
+    accessible-action-default => { root.clicked(); }
+    callback revealed(length, length);
+    changed kfocus => {
+        if (self.kfocus) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    border-radius: Theme.radius-small;
+    background: root.current ? Theme.accent-soft : touch.has-hover || root.kfocus ? Theme.hover : Theme.card-raised;
+    animate background { duration: 100ms * Theme.motion; }
+    border-width: root.kfocus ? 2px : root.current ? 1px : 0px;
+    border-color: Theme.accent;
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 12px;
+        Rectangle {
+            width: 72px;
+            @children
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.name;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                color: Theme.text;
+                overflow: elide;
+            }
+            // Text rather than Muted: in several color schemes `dim` is too faint on the
+            // raised and accent-tinted card backgrounds.
+            Text {
+                text: root.description;
+                visible: self.text != "";
+                color: Theme.text;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        if root.current: Icon {
+            y: (parent.height - self.height) / 2;
+            source: Icons.check;
+            size: 18px;
+            tint: Theme.accent;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}

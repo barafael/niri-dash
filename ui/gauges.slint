@@ -1,0 +1,239 @@
+// What shows a value: rings, bars, round gauges and faces, graphs, signal bars.
+import { Theme } from "theme.slint";
+import { Icon } from "controls/buttons.slint";
+
+// Arc from 12 o'clock clockwise, `value` in 0..1.
+export component Ring inherits Rectangle {
+    in property <float> value;
+    in property <length> thickness: 8px;
+    in property <color> tint: Theme.accent;
+    in property <color> track: Theme.track;
+    // A gauge: each use says what it measures with `accessible-label`.
+    accessible-role: progress-indicator;
+    accessible-value: Math.round(clamp(root.value, 0, 1) * 100) + "%";
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    // Gauges glide to a new value; a knob under the pointer, which glides by itself, says 0.
+    in property <duration> glide: 0ms;
+    property <float> v: clamp(value, 0, 0.9999);
+    animate v { duration: root.glide; easing: ease-out; }
+    property <float> r: 50 - (thickness / self.width) * 50 - 0.5;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: root.track;
+        stroke-width: root.thickness;
+        commands: "M 50 " + (50 - root.r) + " A " + root.r + " " + root.r + " 0 1 1 " + (50 - 0.01) + " " + (50 - root.r) + " Z";
+    }
+    if root.v > 0.002: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: root.tint;
+        stroke-width: root.thickness;
+        stroke-line-cap: LineCap.round;
+        commands: "M 50 " + (50 - root.r) + " A " + root.r + " " + root.r + " 0 " + (root.v > 0.5 ? "1" : "0") + " 1 "
+            + (50 + root.r * sin(root.v * 360deg)) + " " + (50 - root.r * cos(root.v * 360deg));
+    }
+}
+
+// A thin progress bar, `value` in 0..1.
+export component Bar inherits Rectangle {
+    in property <float> value;
+    in property <color> tint: Theme.accent;
+    in property <length> thickness: 6px;
+    // Usage rather than progress: nearly full shows in the bad color.
+    in property <bool> high-is-bad: true;
+    // A gauge: each use says what it measures with `accessible-label`.
+    accessible-role: progress-indicator;
+    accessible-value: Math.round(clamp(root.value, 0, 1) * 100) + "%";
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    height: root.thickness;
+    border-radius: root.thickness / 2;
+    background: Theme.track;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        border-radius: parent.border-radius;
+        background: root.high-is-bad && root.value > 0.9 ? Theme.bad : root.tint;
+        // New readings slide in rather than jump.
+        animate width { duration: 300ms * Theme.motion; easing: ease-out; }
+        animate background { duration: 200ms * Theme.motion; }
+    }
+}
+
+// A round widget's gauge: a ring (and an inner one for a second value, if `inner` is set) around
+// a big figure and a caption, or around the children.
+export component RoundGauge inherits Rectangle {
+    in property <float> value;
+    in property <float> inner: -1;
+    in property <color> tint: Theme.accent;
+    in property <color> inner-tint: Theme.good;
+    // Usage rather than progress: a nearly full outer ring shows in the bad color.
+    in property <bool> high-is-bad: true;
+    in property <string> big;
+    in property <string> caption;
+    // What the outer and the inner ring measure (the caption, unless said otherwise).
+    in property <string> label: root.caption;
+    in property <string> inner-label;
+    Ring {
+        accessible-label: root.label;
+        width: 100%;
+        height: 100%;
+        value: root.value;
+        glide: 400ms * Theme.motion;
+        thickness: max(6px, root.width * 0.06);
+        tint: root.high-is-bad && root.value > 0.9 ? Theme.bad : root.tint;
+    }
+    if root.inner >= 0: Ring {
+        accessible-label: root.inner-label;
+        width: 76%;
+        height: 76%;
+        value: root.inner;
+        glide: 400ms * Theme.motion;
+        thickness: max(5px, root.width * 0.05);
+        tint: root.inner-tint;
+    }
+    VerticalLayout {
+        alignment: center;
+        if root.big != "": Text {
+            text: root.big;
+            horizontal-alignment: center;
+            font-size: max(13px, root.width * 0.15);
+            font-weight: Theme.font-weight-display;
+            color: Theme.text;
+        }
+        if root.caption != "": Text {
+            text: root.caption;
+            horizontal-alignment: center;
+            font-size: max(9px, root.width * 0.06);
+            color: Theme.dim;
+            overflow: elide;
+        }
+        @children
+    }
+}
+
+// A round widget's face: a big icon over a title and a caption, each shown if set. `on` tints the
+// background; a child TouchArea makes it a button.
+export component RoundFace inherits Rectangle {
+    in property <image> icon;
+    // `transparent` keeps the icon's own colors (an app icon).
+    in property <color> tint: Theme.dim;
+    in property <string> title;
+    // The title is a figure (a temperature): bigger, in the display weight.
+    in property <bool> big;
+    in property <string> caption;
+    in property <bool> on;
+    border-radius: self.width / 2;
+    background: root.on ? Theme.accent-soft : transparent;
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                size: root.width * 0.3;
+                tint: root.tint;
+            }
+        }
+        if root.title != "": Text {
+            text: root.title;
+            horizontal-alignment: center;
+            font-size: root.big ? root.width * 0.2 : max(11px, root.width * 0.085);
+            font-weight: root.big ? Theme.font-weight-display : 400;
+            color: Theme.text;
+            overflow: elide;
+        }
+        if root.caption != "": Text {
+            text: root.caption;
+            horizontal-alignment: center;
+            font-size: max(10px, root.width * 0.075);
+            color: Theme.dim;
+            overflow: elide;
+        }
+    }
+    @children
+}
+
+// A history line chart, newest sample on the right, `capacity` samples wide. A Path keeps its
+// viewbox's aspect ratio, so the chart is drawn one segment per pair of neighbouring samples,
+// each with a viewbox equal to its own size: drawn 1:1, any width and height.
+export component Graph inherits Rectangle {
+    in property <[float]> values;
+    in property <int> capacity: 90;
+    in property <color> tint: Theme.accent;
+    // Off for a second line drawn on top of another graph.
+    in property <bool> fill-area: true;
+    property <length> step: self.width / max(1, self.capacity - 1);
+    property <int> first: self.capacity - self.values.length;
+    border-radius: min(8px, Theme.radius-small);
+    background: Theme.subtle;
+    clip: true;
+    // Samples older than the capacity would be off the left edge: don't create them at all.
+    for v[i] in root.values: Rectangle {
+        if i + 1 >= -root.first: Rectangle {
+            property <float> next: i + 1 < root.values.length ? root.values[i + 1] : v;
+            property <float> w: self.width / 1px;
+            property <float> h: self.height / 1px;
+            property <float> y0: 2 + (1 - clamp(v, 0, 1)) * (self.h - 4);
+            property <float> y1: 2 + (1 - clamp(self.next, 0, 1)) * (self.h - 4);
+            visible: i + 1 < root.values.length;
+            x: (root.first + i) * root.step;
+            y: 0;
+            // A hair wider than a step so neighbouring areas overlap instead of leaving seams.
+            width: root.step + 0.5px;
+            height: root.height;
+            if root.fill-area: Path {
+                width: 100%;
+                height: 100%;
+                viewbox-x: 0;
+                viewbox-y: 0;
+                viewbox-width: parent.w;
+                viewbox-height: parent.h;
+                // Opaque (pre-mixed with the card color) so the overlap between segments is invisible.
+                fill: root.tint.mix(Theme.card.with-alpha(1), 0.18);
+                commands: "M 0 " + parent.y0 + " L " + parent.w + " " + parent.y1 + " L " + parent.w + " " + parent.h + " L 0 " + parent.h + " Z";
+            }
+            // The line as a thin filled band: Slint insets stroked paths by half the stroke width,
+            // which would leave a gap at every join. Thickness 1.6 px, measured across the line.
+            property <float> half: 0.8 * sqrt(1 + ((self.y1 - self.y0) / max(0.001, self.w)) * ((self.y1 - self.y0) / max(0.001, self.w)));
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-x: 0;
+                viewbox-y: 0;
+                viewbox-width: parent.w;
+                viewbox-height: parent.h;
+                fill: root.tint;
+                commands: "M 0 " + (parent.y0 - parent.half) + " L " + parent.w + " " + (parent.y1 - parent.half)
+                    + " L " + parent.w + " " + (parent.y1 + parent.half) + " L 0 " + (parent.y0 + parent.half) + " Z";
+            }
+        }
+    }
+}
+
+// Signal strength as four bars.
+export component SignalBars inherits Rectangle {
+    in property <int> signal;
+    in property <color> tint: Theme.text;
+    width: 18px;
+    height: 14px;
+    for i in 4: Rectangle {
+        x: i * 5px;
+        width: 3px;
+        height: (i + 1) * 3.5px;
+        y: root.height - self.height;
+        border-radius: 1px;
+        background: root.signal > i * 25 ? root.tint : Theme.track;
+    }
+}

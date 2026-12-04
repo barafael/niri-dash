@@ -1,0 +1,115 @@
+// Quick tips: keys as key caps, a line of them, and the strip of them under a widget.
+import { Theme } from "theme.slint";
+import { KeyHint, Nav, TipRow } from "data.slint";
+
+// One shortcut as the quick tips show it: the keys on a cap, then what they do.
+export component KeyChip inherits Rectangle {
+    in property <KeyHint> hint;
+    // In the text colour, not dimmed: the entered widget's own keys.
+    in property <bool> strong;
+    width: cap.width + (cap.width > 0 ? 6px : 0px) + label.preferred-width;
+    cap := Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        height: 22px;
+        width: root.hint.key == "" ? 0px : keys-text.preferred-width + 12px;
+        visible: root.hint.key != "";
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.subtle;
+        keys-text := Text {
+            accessible-role: none;
+            text: root.hint.key;
+            color: Theme.text;
+            font-size: Theme.font-small;
+            font-weight: 600;
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    label := Text {
+        x: cap.width + (cap.width > 0 ? 6px : 0px);
+        y: 0px;
+        width: self.preferred-width;
+        height: parent.height;
+        text: root.hint.does;
+        color: root.hint.key == "" ? Theme.accent : root.strong ? Theme.text : Theme.dim;
+        font-size: Theme.font-body;
+        vertical-alignment: center;
+    }
+}
+
+// One line of quick tips. Tips that don't fit are cut off, and `clipped` says so.
+export component TipsLine inherits Rectangle {
+    in property <[KeyHint]> tips;
+    in property <bool> strong;
+    out property <bool> clipped: line.preferred-width > self.width + 0.5px;
+    clip: true;
+    line := HorizontalLayout {
+        x: 0px;
+        width: self.preferred-width;
+        height: parent.height;
+        alignment: start;
+        spacing: 16px;
+        for hint in root.tips: KeyChip {
+            hint: hint;
+            strong: root.strong;
+        }
+    }
+}
+
+// Quick tips under a widget that has the whole window or is blown up: its own keys, then `more`
+// (the window's or the dashboard's), in as many lines as it takes at this width.
+export component KeyFooter inherits Rectangle {
+    in property <[KeyHint]> more;
+    // Shown at all (a widget in its place on the dashboard has none: the tips are along the bottom).
+    in property <bool> shown: true;
+    in property <length> line-height: 24px;
+    in property <length> pad: Theme.pad;
+    // With the widget's own keys above `more` (not while something else has the keyboard).
+    in property <bool> own: true;
+    property <[TipRow]> own-rows: Nav.pack(self.shown && self.own ? Nav.widget-tips : [], self.width - 2 * self.pad);
+    property <[TipRow]> rest: Nav.pack(self.shown ? root.more : [], self.width - 2 * self.pad);
+    property <int> lines: self.own-rows.length + self.rest.length;
+    // The most lines it has had since it was shown at this width. It keeps that room: what a
+    // widget's keys are can depend on how high the widget is (a list that scrolls or doesn't), and
+    // how high it is on the room left over here, so giving room back could go back and forth.
+    property <int> most;
+    changed lines => {
+        if (self.lines > self.most) {
+            self.most = self.lines;
+        }
+    }
+    changed shown => { self.most = 0; }
+    changed width => { self.most = self.lines; }
+    property <int> kept: max(self.most, self.lines);
+    // How much of the height it takes: its lines, a line above them, a little air below.
+    out property <length> room: self.kept > 0 ? self.kept * self.line-height + 10px : 0px;
+    height: self.room;
+    visible: self.lines > 0;
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.border;
+    }
+    for row[i] in root.own-rows: TipsLine {
+        x: root.pad;
+        y: 5px + i * root.line-height;
+        width: root.width - 2 * root.pad;
+        height: root.line-height;
+        strong: true;
+        tips: row.chips;
+    }
+    for row[i] in root.rest: TipsLine {
+        x: root.pad;
+        y: 5px + (root.own-rows.length + i) * root.line-height;
+        width: root.width - 2 * root.pad;
+        height: root.line-height;
+        tips: row.chips;
+    }
+}

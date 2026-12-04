@@ -1,6 +1,10 @@
 import { Theme, Icons } from "../theme.slint";
 import { Windows, Claude, Notifications, Notif, Tray, Media, Shell, Desktop } from "../data.slint";
-import { Icon, IconButton, TextButton, Ring, Header, Row, Muted, Empty, ScrollList, RoundFace, SectionLabel, Bar, NavScope } from "../common.slint";
+import { Icon, IconButton, TextButton } from "../controls/buttons.slint";
+import { Bar, Ring, RoundFace } from "../gauges.slint";
+import { Empty, Header, Muted, SectionLabel } from "../labels.slint";
+import { Row, ScrollList } from "../lists.slint";
+import { NavScope } from "../nav-scope.slint";
 
 export component WindowsWidget inherits Rectangle {
     in property <bool> round;

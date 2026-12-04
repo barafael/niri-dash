@@ -168,7 +168,7 @@ pub fn run_app(kind: Kind) -> Result<()> {
     let placed = Layout::from_saved(&config.1.config).0.solo_widget(kind);
     let px = |cells: i32| (cells.max(1) as f32 * crate::layout::AUTO_CELL).round() as u32;
     let (min_w, min_h) = kind.info().min_size;
-    // Under the widget the window says what the keys do (`KeyFooter` in ui/common.slint): room
+    // Under the widget the window says what the keys do (`KeyFooter` in ui/tips.slint): room
     // for two lines of that, so the widget itself is as big as on the dashboard.
     const KEYS: u32 = 2 * 24 + 10;
     let mode = Mode::App {

@@ -1,0 +1,175 @@
+// Lists: a row, a list that scrolls to keep the keyboard's row in sight, and the sidebar's list.
+import { Theme } from "theme.slint";
+import { Nav } from "data.slint";
+
+export component Row inherits Rectangle {
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    // Under the keyboard cursor. A Row in a ScrollList scrolls into view through `revealed`.
+    in property <bool> kfocus;
+    // Under the keyboard cursor on a part of the row (its close button): the row scrolls into
+    // view for that too.
+    in property <bool> kfocus-part;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked();
+    callback middle-clicked();
+    callback right-clicked(length, length);
+    // The keyboard cursor came here: its position in the window and height.
+    callback revealed(length, length);
+    // Each use says what the row is with `accessible-label` (and how it stands with
+    // `accessible-value`: "connected"). `selected` is for the eye; say it in the value.
+    accessible-role: list-item;
+    accessible-enabled: root.enabled;
+    accessible-item-selected: root.kfocus;
+    accessible-action-default => { root.clicked(); }
+    changed kfocus => {
+        if (self.kfocus) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    changed kfocus-part => {
+        if (self.kfocus-part) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    // Made with the cursor already on it: a page opening.
+    init => {
+        if (self.kfocus || self.kfocus-part) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    // The list changed around it (a section appeared above): the cursor stays in sight.
+    changed y => {
+        if (self.kfocus || self.kfocus-part) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    // Where it sits among the rows that touch it: only the run's outer corners are round, the top
+    // of the first and the bottom of the last. A row on its own is both.
+    in property <bool> first: true;
+    in property <bool> last: true;
+    height: 36px;
+    border-radius: min(self.height / 2, Theme.radius-small);
+    border-top-left-radius: root.first ? self.border-radius : 0px;
+    border-top-right-radius: root.first ? self.border-radius : 0px;
+    border-bottom-left-radius: root.last ? self.border-radius : 0px;
+    border-bottom-right-radius: root.last ? self.border-radius : 0px;
+    background: selected ? Theme.accent-soft : touch.pressed ? Theme.pressed : touch.has-hover || kfocus ? Theme.hover : transparent;
+    border-width: kfocus ? 2px : 0px;
+    border-color: Theme.accent;
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.middle) {
+                root.middle-clicked();
+            }
+            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
+                root.right-clicked(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+    @children
+}
+
+// A scrollable column whose scrollbar has its own gutter, so rows never sit under it. The gutter
+// is always reserved (wrapped text would otherwise make width and height depend on each other)
+// and the bar only shows when there is something to scroll.
+export component ScrollList inherits Rectangle {
+    property <bool> scrolls: flick.content-height > root.height + 1px;
+    // Lists sit in a card's padding; the scrollbar goes there too, so rows are as wide as the
+    // header above them and line up with its buttons. Only a tight padding needs a gutter.
+    property <bool> in-padding: Theme.pad >= 8px;
+    property <length> gutter: self.in-padding ? 0px : 10px;
+    // Scroll just enough to show what sits at window position `y`, `h` high (a row the
+    // keyboard cursor moved to).
+    public function reveal(y: length, h: length) {
+        // Where it is in the content, so a later change of size can bring it back into view.
+        root.shown-y = y - flick.absolute-position.y - flick.content-y;
+        root.shown-h = h;
+        root.keep-in-view();
+    }
+    // What the keyboard cursor last asked to see, in the content's own coordinates.
+    property <length> shown-y;
+    property <length> shown-h;
+    function keep-in-view() {
+        let top = root.shown-y + flick.content-y;
+        let lowest = min(0px, flick.height - flick.content-height);
+        if (top < 0px) {
+            flick.content-y = clamp(flick.content-y - top, lowest, 0px);
+        } else if (top + root.shown-h > flick.height) {
+            flick.content-y = clamp(flick.content-y - (top + root.shown-h - flick.height), lowest, 0px);
+        }
+    }
+    // The widget was resized under the cursor: its row stays in sight.
+    changed height => { root.keep-in-view(); }
+    // Ctrl+D and Ctrl+U scroll this list while its widget has the keyboard (`Nav.can-scroll`):
+    // for a list with rows the cursor doesn't stop on.
+    in property <bool> scroll-keys;
+    property <bool> offer: self.scroll-keys && self.scrolls;
+    changed offer => { Nav.can-scroll = self.offer; }
+    init => {
+        if (self.scroll-keys) {
+            Nav.can-scroll = self.offer;
+        }
+        if (self.cursor-keys) {
+            Nav.view = self.view;
+        }
+    }
+    // A list the keyboard cursor walks, while its widget has the keys: it tells `Nav.view` how
+    // much of it shows.
+    in property <bool> cursor-keys;
+    property <float> view: flick.content-height > 1px ? min(1, root.height / flick.content-height) : 1;
+    property <float> told: root.cursor-keys ? root.view : -1;
+    changed told => {
+        if (root.cursor-keys) {
+            Nav.view = root.view;
+        }
+    }
+    property <int> tick: Nav.scroll-tick;
+    changed tick => {
+        if (self.offer) {
+            flick.content-y = clamp(flick.content-y - Nav.scroll-dir * self.height / 2, min(0px, flick.height - flick.content-height), 0px);
+        }
+    }
+    flick := Flickable {
+        x: 0;
+        width: root.width - root.gutter;
+        height: root.height;
+        // Only up and down: a row too wide for the list would otherwise make the whole column
+        // wider than its view, and shift it sideways, out from under the scrollbar and the cursor.
+        content-width: self.width;
+        content-height: column.preferred-height;
+        column := VerticalLayout {
+            width: flick.width;
+            @children
+        }
+    }
+    if root.scrolls: Rectangle {
+        x: root.in-padding ? root.width + (Theme.pad - self.width) / 2 : root.width - 5px;
+        width: 4px;
+        border-radius: 2px;
+        background: Theme.subtle;
+        Rectangle {
+            property <length> thumb: max(24px, parent.height * root.height / flick.content-height);
+            y: (parent.height - self.thumb) * clamp(-flick.content-y / max(1px, flick.content-height - root.height), 0, 1);
+            height: self.thumb;
+            border-radius: 2px;
+            background: Theme.faint;
+        }
+    }
+}
+
+// A scrolling list in the sidebar; `reveal` scrolls just enough to show what is at window
+// position `y`, `h` high (the keyboard cursor's row).
+export component SideList inherits Flickable {
+    public function reveal(y: length, h: length) {
+        let top = y - self.absolute-position.y;
+        let lowest = min(0px, self.height - self.content-height);
+        if (top < 0px) {
+            self.content-y = clamp(self.content-y - top, lowest, 0px);
+        } else if (top + h > self.height) {
+            self.content-y = clamp(self.content-y - (top + h - self.height), lowest, 0px);
+        }
+    }
+}

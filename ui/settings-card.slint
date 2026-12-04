@@ -1,0 +1,170 @@
+// A widget's settings, as the card in the middle of the screen shows them.
+import { Icons, Theme } from "theme.slint";
+import { IconButton } from "controls/buttons.slint";
+import { Switch } from "controls/switch.slint";
+import { TextField } from "controls/text-field.slint";
+
+export enum RowKind { stepper, toggle, text }
+
+// One setting of the widget whose settings card is open; `index` is its position in Rust's list.
+export struct SettingRow {
+    index: int,
+    kind: RowKind,
+    label: string,
+    value: string,
+    on: bool,
+    // Set to something other than the default.
+    changed: bool,
+    can-dec: bool,
+    can-inc: bool,
+    placeholder: string,
+}
+
+// A setting in the settings card: a label with a switch, a − value + stepper, or a line to type into
+// below it (`text`). Set to something other than the default, it is highlighted and gets a reset
+// button.
+export component SettingControl inherits Rectangle {
+    in property <RowKind> kind;
+    in property <string> label;
+    in property <string> value;
+    in property <bool> on;
+    in property <bool> modified;
+    in property <bool> can-dec;
+    in property <bool> can-inc;
+    in property <string> placeholder;
+    // Under the keyboard cursor; a change of `edit-tick` then puts the keyboard in the text field.
+    in property <bool> kfocus;
+    in property <int> edit-tick;
+    // Whether the row can be used at all. A card that is fading out still has its rows, and Tab
+    // would take the keyboard into a text field nobody can see.
+    in property <bool> live: true;
+    callback revealed(length, length);
+    changed kfocus => {
+        if (self.kfocus) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    // Bumped when a step was refused: the row shakes (and flushes red) once.
+    in property <int> shakes;
+    property <float> shake: mod(root.shakes, 2);
+    animate shake { duration: 420ms * Theme.motion; easing: linear; }
+    // 0 at rest; up to 1 halfway through a shake.
+    property <float> shaking: sin(root.shake * 180deg);
+    // +1 or -1; a toggle flips with +1.
+    callback step(int);
+    callback reset();
+    callback text-entered(string);
+    // The row is what the keyboard is on. A toggle says its state by being checked.
+    accessible-role: list-item;
+    accessible-label: root.label;
+    accessible-value: root.kind == RowKind.toggle ? "" : root.value;
+    accessible-checkable: root.kind == RowKind.toggle;
+    accessible-checked: root.on;
+    accessible-item-selected: root.kfocus;
+    accessible-action-default => {
+        if (root.kind == RowKind.toggle) {
+            root.step(1);
+        }
+    }
+    accessible-action-increment => {
+        if (root.kind == RowKind.stepper && root.can-inc) {
+            root.step(1);
+        }
+    }
+    accessible-action-decrement => {
+        if (root.kind == RowKind.stepper && root.can-dec) {
+            root.step(-1);
+        }
+    }
+    height: root.kind == RowKind.text ? 76px : 40px;
+    border-radius: Theme.radius-small;
+    background: (root.modified ? Theme.accent-soft : Theme.card-raised).mix(Theme.bad, 1 - root.shaking * 0.45);
+    border-width: root.kfocus ? 2px : 0px;
+    border-color: Theme.accent;
+    VerticalLayout {
+        x: sin(root.shake * 1080deg) * root.shaking * 7px;
+        padding-left: 12px;
+        // The buttons sit 5px in from the row's edges, as from its top and bottom.
+        padding-right: 5px;
+        padding-bottom: root.kind == RowKind.text ? 8px : 0px;
+        HorizontalLayout {
+            height: 40px;
+            spacing: 4px;
+            Text {
+                text: root.label;
+                font-size: Theme.font-body;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if root.modified: IconButton {
+                accessible-label: "Reset " + root.label;
+                y: (parent.height - self.height) / 2;
+                icon: Icons.reset;
+                size: 26px;
+                // Concentric with the row's corners, 5px in.
+                border-radius: max(0px, Theme.radius-small - 5px);
+                tint: Theme.dim;
+                clicked => { root.reset(); }
+            }
+            if root.kind == RowKind.toggle: Switch {
+                accessible-label: root.label;
+                y: (parent.height - self.height) / 2;
+                checked: root.on;
+                toggled => { root.step(1); }
+            }
+            if root.kind == RowKind.stepper: IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.minus;
+                accessible-label: "Decrease " + root.label;
+                size: 30px;
+                // Concentric with the row's corners, 5px in.
+                border-radius: max(0px, Theme.radius-small - 5px);
+                enabled: root.can-dec;
+                clicked => { root.step(-1); }
+            }
+            if root.kind == RowKind.stepper: Text {
+                width: 86px;
+                text: root.value;
+                font-size: Theme.font-body;
+                color: root.modified ? Theme.accent : Theme.dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.kind == RowKind.stepper: IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.plus;
+                accessible-label: "Increase " + root.label;
+                size: 30px;
+                // Concentric with the row's corners, 5px in.
+                border-radius: max(0px, Theme.radius-small - 5px);
+                enabled: root.can-inc;
+                clicked => { root.step(1); }
+            }
+        }
+        if root.kind == RowKind.text: HorizontalLayout {
+            padding-right: 8px;
+            property <int> tick: root.edit-tick;
+            changed tick => {
+                if (root.kfocus) {
+                    field.focus();
+                }
+            }
+            field := TextField {
+                enabled: root.live;
+                label: root.label;
+                text: root.value;
+                // Left without Enter: what was typed is dropped, not left showing as if saved.
+                changed focused => {
+                    if (!self.focused) {
+                        self.text = root.value;
+                    }
+                }
+                placeholder-text: root.placeholder;
+                accepted(text) => { root.text-entered(text); }
+            }
+        }
+    }
+}

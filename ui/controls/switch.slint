@@ -1,0 +1,59 @@
+// An on/off switch.
+import { Theme } from "../theme.slint";
+
+export component Switch inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <bool> kfocus;
+    callback toggled();
+    // The keyboard cursor came here: its position in the window and height, for a list to scroll to.
+    callback revealed(length, length);
+    changed kfocus => {
+        if (self.kfocus) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    // Made with the cursor already on it: a page opening.
+    init => {
+        if (self.kfocus) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    // Each use names the switch with `accessible-label`.
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-item-selected: root.kfocus;
+    accessible-action-default => { root.toggled(); }
+    width: 40px;
+    height: 22px;
+    border-radius: min(self.height / 2, Theme.radius-small);
+    // Outside the track, so it shows on the accent color of a switch that is on.
+    Rectangle {
+        visible: root.kfocus;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: min(self.height / 2, Theme.radius-small + 3px);
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+    background: checked ? Theme.accent : Theme.track;
+    opacity: enabled ? 1 : 0.4;
+    animate background { duration: 120ms * Theme.motion; }
+    Rectangle {
+        width: 16px;
+        height: 16px;
+        border-radius: min(self.height / 2, Theme.radius-small - 3px);
+        y: 3px;
+        x: root.checked ? root.width - self.width - 3px : 3px;
+        background: root.checked ? Theme.on-accent : Theme.dim;
+        animate x { duration: 120ms * Theme.motion; easing: ease-out; }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        clicked => { root.toggled(); }
+    }
+}

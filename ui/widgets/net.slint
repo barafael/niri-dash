@@ -1,36 +1,13 @@
 import { Theme, Icons } from "../theme.slint";
 import { Wifi, Bluetooth, BtDevice, DeviceKind, Nav, NavMode, NavOp } from "../data.slint";
-import { SegmentBar, Segment, SilentTextField, Icon, IconButton, TextButton, Switch, Header, Row, SectionLabel, Muted, Empty, SignalBars, ScrollList, RoundFace, NavScope } from "../common.slint";
-
-// A row of choices, one of them picked (security type, EAP method).
-component Choice inherits SegmentBar {
-    in property <[string]> options;
-    in-out property <int> picked;
-    // What is being picked ("Security").
-    in property <string> label;
-    // Under the keyboard cursor (h/l pick).
-    in property <bool> kfocus;
-    // The keyboard cursor came here: its position in the window and height.
-    callback revealed(length, length);
-    accessible-role: groupbox;
-    accessible-label: root.label;
-    for o[i] in root.options: Segment {
-        accessible-role: radio-button;
-        accessible-label: root.label + ": " + o;
-        accessible-checkable: true;
-        accessible-checked: i == root.picked;
-        accessible-value: "";
-        label: o;
-        font-size: Theme.font-small;
-        border-radius: root.inner;
-        first: i == 0;
-        last: i == root.options.length - 1;
-        active: i == root.picked;
-        kfocus: root.kfocus && i == root.picked;
-        revealed(y, h) => { root.revealed(y, h); }
-        clicked => { root.picked = i; }
-    }
-}
+import { Icon, IconButton, TextButton } from "../controls/buttons.slint";
+import { Choice } from "../controls/segments.slint";
+import { Switch } from "../controls/switch.slint";
+import { SilentTextField } from "../controls/text-field.slint";
+import { RoundFace, SignalBars } from "../gauges.slint";
+import { Empty, Header, Muted, SectionLabel } from "../labels.slint";
+import { Row, ScrollList } from "../lists.slint";
+import { NavScope } from "../nav-scope.slint";
 
 // A text field (a password's has its own button to show what was typed). Under the keyboard
 // cursor it is underlined, and a change of `edit-tick` then puts the keyboard in it.

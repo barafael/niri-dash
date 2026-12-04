@@ -1,7 +1,7 @@
 //! What a screen reader would say about where the keyboard is, read from the accessible properties
 //! in the `.slint` files. The stress run and the tests check it; nothing else needs it yet.
 //!
-//! The rule (see `NavScope` in `ui/common.slint`): the keyboard is on the element that has Slint's
+//! The rule (see `NavScope` in `ui/nav-scope.slint`): the keyboard is on the element that has Slint's
 //! focus or, when that is a `NavScope`, on the one visible element in its widget's tile that says
 //! `accessible-item-selected` (a scope's controls are often beside it rather than inside). A widget
 //! without controls has no focus of its own while entered, so its tile answers for it.

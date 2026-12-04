@@ -1,0 +1,121 @@
+// Buttons: an icon on its own, a round icon button, and a button with text (and an icon).
+import { Theme } from "../theme.slint";
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.text;
+    in property <length> size: 18px;
+    width: size;
+    height: size;
+    colorize: tint;
+    image-fit: contain;
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> size: 32px;
+    in property <length> icon-size: size * 0.55;
+    in property <color> tint: Theme.text;
+    in property <color> fill: transparent;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    // Under the keyboard cursor.
+    in property <bool> kfocus;
+    callback clicked();
+    // An icon says nothing: each use names the button with `accessible-label`.
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-item-selected: root.kfocus;
+    accessible-action-default => { root.clicked(); }
+    width: size;
+    height: size;
+    // Buttons follow the style's corners (round at the default, square with "sharp").
+    border-radius: min(self.height / 2, Theme.radius-small);
+    background: active ? Theme.accent-soft : touch.pressed ? Theme.pressed : touch.has-hover || kfocus ? Theme.hover : fill;
+    border-width: kfocus ? 2px : 0px;
+    border-color: Theme.accent;
+    opacity: enabled ? 1 : 0.4;
+    animate background { duration: 100ms * Theme.motion; }
+    Icon {
+        source: root.icon;
+        size: root.icon-size;
+        tint: root.active ? Theme.accent : root.tint;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TextButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <bool> primary;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    in property <bool> kfocus;
+    // Tight padding, for a row of choices that must fit in a narrow widget.
+    in property <bool> compact;
+    // The longest text it will show ("Resume" for one that also says "Arm" and "Pause"): it is
+    // that wide whatever it says now, so changing its text doesn't push its neighbours along.
+    in property <string> widest;
+    callback clicked();
+    // The keyboard cursor came here: its position in the window and height, for a list to scroll to.
+    callback revealed(length, length);
+    changed kfocus => {
+        if (self.kfocus) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    // Made with the cursor already on it: a page opening.
+    init => {
+        if (self.kfocus) {
+            self.revealed(self.absolute-position.y, self.height);
+        }
+    }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-item-selected: root.kfocus;
+    accessible-action-default => { root.clicked(); }
+    height: 30px;
+    border-width: kfocus ? 2px : 0px;
+    border-color: primary ? Theme.text : Theme.accent;
+    min-width: max(label.preferred-width, widest-label.preferred-width) + (has-icon ? 44px : compact ? 8px : 24px);
+    border-radius: min(self.height / 2, Theme.radius-small);
+    background: danger ? (touch.has-hover ? Theme.bad.with-alpha(0.33) : Theme.bad.with-alpha(0.2))
+        : primary ? (touch.pressed ? Theme.accent.darker(0.2) : touch.has-hover ? Theme.accent.brighter(0.1) : Theme.accent)
+        : (touch.pressed ? Theme.pressed : touch.has-hover ? Theme.hover : Theme.card-raised);
+    opacity: enabled ? 1 : 0.45;
+    HorizontalLayout {
+        padding-left: root.compact ? 4px : 12px;
+        padding-right: root.compact ? 4px : 12px;
+        spacing: 6px;
+        alignment: center;
+        if root.has-icon: Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            size: 16px;
+            tint: root.primary ? Theme.on-accent : root.danger ? Theme.bad : Theme.text;
+        }
+        label := Text {
+            text: root.text;
+            vertical-alignment: center;
+            // A compact button gives way when the row is too narrow, rather than overflowing.
+            overflow: root.compact ? TextOverflow.elide : TextOverflow.clip;
+            font-size: Theme.font-body;
+            color: root.primary ? Theme.on-accent : root.danger ? Theme.bad : Theme.text;
+        }
+    }
+    // Only measured, never drawn.
+    widest-label := Text {
+        accessible-role: none;
+        visible: false;
+        text: root.widest;
+        font-size: Theme.font-body;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
