@@ -2199,14 +2199,21 @@ fn shortcut_hints(issues: &mut Issues) {
     if !has(&h, "Ctrl+M move") {
         issues.add(format!("hints: clock unpinned again: {:?}", hints(&h)));
     }
-    // Tab goes to the settings: the keys of the rows, and the way back.
+    // Tab goes to the settings: the keys of the rows. Tab stays there; Escape closes the card.
     h.press("tab");
-    if !has(&h, "Tab back to the widgets") || has(&h, "Ctrl+M") {
-        issues.add(format!("hints: in the sidebar: {:?}", hints(&h)));
+    if !has(&h, "j k Tab row") || has(&h, "Ctrl+M") {
+        issues.add(format!("hints: in the settings card: {:?}", hints(&h)));
     }
     h.press("tab");
-    if !has(&h, "Ctrl+M move") {
-        issues.add(format!("hints: back on the widgets: {:?}", hints(&h)));
+    if !has(&h, "j k Tab row") || has(&h, "Ctrl+M") {
+        issues.add(format!(
+            "hints: Tab left the settings card: {:?}",
+            hints(&h)
+        ));
+    }
+    h.press("esc");
+    if !has(&h, "pick a widget") {
+        issues.add(format!("hints: after closing the card: {:?}", hints(&h)));
     }
     h.press("ctrl+e");
     if has(&h, "pick another") || !has(&h, "pick a widget") {
@@ -2338,11 +2345,16 @@ fn pinning(issues: &mut Issues) {
 // ------------------------------------------------------------------------------------------
 // The settings card.
 
-/// `s` in a widget opens its settings in the card; Tab steps through its rows; Escape closes the
-/// card first and edit mode after.
+/// `s` in a widget opens its settings in the card, without the sidebar. Tab steps round the card's
+/// rows and never leaves it. Escape goes back into the widget; Ctrl+E opens the rest of edit mode,
+/// where the first Escape closes the card and the second leaves.
 fn settings_card_keys(issues: &mut Issues) {
     let mut h = dashboard(MIXED);
     let clock = id_of(&h, "clock");
+    let nav = |h: &Harness| {
+        let n = h.ui().global::<Nav>();
+        (n.get_mode(), n.get_active_id())
+    };
     h.press("f");
     type_label(&mut h, "clock");
     if h.ui().get_editing() {
@@ -2355,6 +2367,9 @@ fn settings_card_keys(issues: &mut Issues) {
             h.ui().get_editing(),
             h.ui().get_settings_id()
         ));
+    }
+    if h.ui().get_drawer_shown() {
+        issues.add("card: s in the clock opened the sidebar too");
     }
     if rows(&h).is_empty() {
         issues.add("card: the clock's settings have no rows");
@@ -2377,16 +2392,74 @@ fn settings_card_keys(issues: &mut Issues) {
         issues.add("card: ] in the card switched the sidebar's tabs under it");
     }
 
-    // Escape: the card, then edit mode.
+    // Tab goes round the rows, both ways, and stays in the card.
+    let n = rows(&h).len() as i32;
+    let from = h.ui().get_side_cursor();
+    for _ in 0..n {
+        h.press("tab");
+    }
+    let in_card = |h: &Harness| h.ui().get_side_keys() && h.ui().get_settings_id() == clock as i32;
+    if !in_card(&h) {
+        issues.add("card: Tab left the card");
+    }
+    if h.ui().get_side_cursor() != from {
+        issues.add(format!(
+            "card: Tab {n} times from row {from} ended on row {}, not round to where it started",
+            h.ui().get_side_cursor()
+        ));
+    }
+    h.press("tab");
+    h.press("backtab");
+    h.press("backtab");
+    let back = (from - 1 + n) % n;
+    if !in_card(&h) || h.ui().get_side_cursor() != back {
+        issues.add(format!(
+            "card: Tab then Shift+Tab twice from row {from} should be on row {back}, is on {} \
+             (in the card: {})",
+            h.ui().get_side_cursor(),
+            in_card(&h)
+        ));
+    }
+    issues.check(&h, "card: Tab");
+
+    // Escape: out of the card and back into the clock.
+    h.press("esc");
+    if h.ui().get_settings_id() != 0 || h.ui().get_editing() {
+        issues.add("card: Escape from a card opened with s should close it and leave edit mode");
+    }
+    if nav(&h) != (NavMode::Widget, clock as i32) {
+        issues.add(format!(
+            "card: Escape from the card should go back into the clock, is at {:?}",
+            nav(&h)
+        ));
+    }
+    issues.check(&h, "card: Escape back into the widget");
+
+    // Ctrl+E from the card: the sidebar too, the clock still picked. Then Escape: the card, then
+    // edit mode.
+    h.press("s");
+    h.press("ctrl+e");
+    if !h.ui().get_editing()
+        || !h.ui().get_drawer_shown()
+        || h.ui().get_settings_id() != clock as i32
+    {
+        issues.add(format!(
+            "card: Ctrl+E from the card should open edit mode with the clock picked (editing {}, \
+             sidebar {}, picked {})",
+            h.ui().get_editing(),
+            h.ui().get_drawer_shown(),
+            h.ui().get_settings_id()
+        ));
+    }
     h.press("esc");
     if h.ui().get_settings_id() != 0 || !h.ui().get_editing() {
-        issues.add("card: the first Escape should close the card and stay in edit mode");
+        issues.add("card: in edit mode, the first Escape should close the card and stay");
     }
     h.press("esc");
     if h.ui().get_editing() {
         issues.add("card: the second Escape didn't leave edit mode");
     }
-    issues.check(&h, "card: Escape twice");
+    issues.check(&h, "card: Ctrl+E, then Escape twice");
 
     // A widget without settings says so, and stays out of edit mode.
     let none = h
@@ -2406,6 +2479,51 @@ fn settings_card_keys(issues: &mut Issues) {
         if !toast(&h).contains("no settings") {
             issues.add(format!("card: s in {} said {:?}", t.kind, toast(&h)));
         }
+    }
+}
+
+/// A click on a widget picks it, as its label does with `f`: the keys go to it. In edit mode a
+/// click is edit mode's.
+fn click_picks(issues: &mut Issues) {
+    let mut h = dashboard(MIXED);
+    let nav = |h: &Harness| {
+        let n = h.ui().global::<Nav>();
+        (n.get_mode(), n.get_active_id())
+    };
+    let middle = |h: &Harness, t: &Tile| {
+        let tall = if t.round { t.w } else { t.h };
+        h.cell_origin(
+            t.col as f32 + t.w as f32 / 2.0,
+            t.row as f32 + tall as f32 / 2.0,
+        )
+    };
+    for kind in ["clock", "calendar", "clock"] {
+        let t = tile(&h, id_of(&h, kind)).unwrap();
+        let (x, y) = middle(&h, &t);
+        h.click(x, y);
+        h.settle(100);
+        if nav(&h) != (NavMode::Widget, t.id as i32) {
+            issues.add(format!(
+                "click: a click in the middle of the {kind} left the keys at {:?}",
+                nav(&h)
+            ));
+        }
+    }
+    issues.check(&h, "click: picks the widget");
+
+    h.press("esc");
+    h.ui().invoke_set_editing(true);
+    h.settle(300);
+    let t = tile(&h, id_of(&h, "calendar")).unwrap();
+    let (x, y) = middle(&h, &t);
+    h.click(x, y);
+    h.settle(100);
+    if nav(&h).0 != NavMode::Off || !h.ui().get_editing() {
+        issues.add(format!(
+            "click: in edit mode a click should stay edit mode's (keys at {:?}, editing {})",
+            nav(&h),
+            h.ui().get_editing()
+        ));
     }
 }
 
@@ -2615,6 +2733,7 @@ fn main() {
         ("arrange: algorithms, undo, copy", arrange_tab),
         ("pin: widgets that stay put", pinning),
         ("card: s opens it, Escape closes it", settings_card_keys),
+        ("click: picks the widget", click_picks),
         (
             "resize: pushed widgets come back when it shrinks",
             resize_gives_room_back,

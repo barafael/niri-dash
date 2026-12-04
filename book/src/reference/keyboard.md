@@ -19,6 +19,7 @@ nothing. A widget blown up with `e`, and a standalone app, show the tips under t
 |---|---|
 | `f` | Labels every widget with two letters of its kind's, the same wherever it is: `vo` volume, `ca` calendar, `cl` clock, `no` notifications, `cs` claude-sessions ([all of them](widgets.generated.md)). Two widgets of one kind are numbered: `cl1`, `cl2`. |
 | *a label* | Goes into that widget. |
+| A click on a widget | Goes into it too, as its label would, and still does what it was on (a button, a row). |
 | Backspace | Takes back the last letter you typed of a label. |
 | `h` `j` `k` `l`, the arrows, Tab | With no widget entered: go into the one entered last, or else the top-left one. |
 | Ctrl+`h` `j` `k` `l` (or `H` `J` `K` `L`) | From inside a widget: goes to the neighbouring widget. |
@@ -40,7 +41,7 @@ A standalone app (`niri-dash app <widget>`) starts inside its widget.
 | Ctrl+`d` Ctrl+`u` | Moves the cursor half a view down or up a long list (windows, notifications, networks, …). A list that is only to be read (a network's details, what blocks sleep, the laps) scrolls instead. |
 | `y` (or Ctrl+C) | Copies what is under the cursor, where the tips list it. |
 | `e` | Blows the widget up in the middle of the dashboard (round widgets open into their full form). `e` or Escape puts it back. |
-| `s` | Opens the widget's settings, the same card as in edit mode. |
+| `s` | Opens the widget's settings in a card, the same as in edit mode but without the sidebar. Escape goes back into the widget; Ctrl+E opens the rest of edit mode, the widget picked. |
 | Ctrl+`m` | Moves the widget: [move mode](#moving-and-resizing). |
 | Ctrl+`r` | Resizes the widget: [resize mode](#moving-and-resizing). |
 | Enter on a text field | Types into it. Escape gets you out again. |
@@ -156,7 +157,7 @@ always move in the pane that has the keys. A widget that is *picked* is the one 
 
 | Key | Does |
 |---|---|
-| Tab, Shift+Tab | Goes to the other pane. |
+| Tab, Shift+Tab | Goes to the other pane. In a widget's settings card, steps round its rows instead: only Escape leaves the card. |
 | `[` `]` | The sidebar's previous and next tab (Widgets, Arrange, Colors, Style), with the keys on it. Not while a widget's settings cover the tabs. |
 | `u` | Takes back the last change to the layout (see [Undo](#undo)). |
 | Ctrl+E | Closes edit mode. |
@@ -184,7 +185,7 @@ for it is refused with a message. The status line shows the size after each step
 
 | Key | Does |
 |---|---|
-| `j` `k` | Move between rows. |
+| `j` `k` | Move between rows. In the settings card Tab and Shift+Tab do too, going round from the last row to the first. |
 | `g` `G` | The first and last row. |
 | `h` `l` | Step a value, or flip a switch. |
 | Enter, Space | Press, or start typing in a text field. In the settings card, toggle or type. |

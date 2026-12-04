@@ -149,6 +149,10 @@ pub struct Harness {
     width: usize,
     /// How many events the dashboard has been handed.
     delivered: Rc<std::cell::Cell<u64>>,
+
+    /// What sees each pointer event before the UI does, as the shells have it (see `hold`).
+    pointer: Box<dyn Fn(&WindowEvent)>,
+
     /// The mock system of [`Harness::with_mock`] and where its commands wait. It answers here, on
     /// the harness's own thread, whenever the dashboard takes a turn: on a thread of its own it
     /// would answer when the machine let it, and the same keys wouldn't give the same run.
@@ -293,9 +297,11 @@ impl Harness {
             .dispatch_event(WindowEvent::WindowActiveChanged(true));
         ui.invoke_reset();
         app.reset_nav();
+        let pointer = super::hold::watcher(&app);
         let mut me = Self {
             ui,
             app,
+            pointer,
             inbox: Inbox::new(inbox),
             events,
             event_loop: EventLoop::try_new().expect("an event loop"),
@@ -617,10 +623,14 @@ impl Harness {
     pub fn click(&mut self, x: f32, y: f32) {
         let position = LogicalPosition::new(x, y);
         let button = PointerEventButton::Left;
-        let window = self.ui.window();
-        window.dispatch_event(WindowEvent::PointerMoved { position });
-        window.dispatch_event(WindowEvent::PointerPressed { position, button });
-        window.dispatch_event(WindowEvent::PointerReleased { position, button });
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            (self.pointer)(&event);
+            self.ui.window().dispatch_event(event);
+        }
         self.pump();
     }
 }

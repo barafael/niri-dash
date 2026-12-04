@@ -160,7 +160,7 @@ export struct SchemeItem {
 export enum StyleKey { radius, gap, padding, border-width, font-family, font-small, font-body, font-title, font-weight-display, motion, glass, backdrop-opacity, card-opacity }
 export enum RowKind { stepper, toggle, text }
 
-// One setting of the widget open in the sidebar; `index` is its position in Rust's list.
+// One setting of the widget whose settings card is open; `index` is its position in Rust's list.
 export struct SettingRow {
     index: int,
     kind: RowKind,
@@ -256,7 +256,7 @@ component SideList inherits Flickable {
     }
 }
 
-// A setting in the sidebar: a label with a switch, a − value + stepper, or a line to type into
+// A setting in the settings card: a label with a switch, a − value + stepper, or a line to type into
 // below it (`text`). Set to something other than the default, it is highlighted and gets a reset
 // button.
 component SettingControl inherits Rectangle {
@@ -519,6 +519,9 @@ export component Dash inherits Window {
     // The widget being worked on in edit mode (0 = none), its name and its settings. Its settings
     // open in a card in the middle of the screen, if it has any.
     in-out property <int> settings-id;
+    // The card was opened on its own, by `s` in a widget or on its toolbar: edit mode without the
+    // sidebar, and closing the card goes back into the widget.
+    in-out property <bool> card-alone;
     // The widget `add-widget` just added (0 if there was no room): Rust says so.
     in-out property <int> added-id;
     in property <string> settings-title;
@@ -598,6 +601,7 @@ export component Dash inherits Window {
         if (!self.editing) {
             self.cursor = PointerShape.normal;
             self.settings-id = 0;
+            self.card-alone = false;
         }
         self.adjust-id = 0;
     }
@@ -608,8 +612,8 @@ export component Dash inherits Window {
     property <length> margin: 24px;
     property <length> bar: 44px;
     property <length> drawer-w: 340px;
-    // The sidebar is open whenever the settings (edit mode) are.
-    property <bool> drawer-shown: self.editing;
+    // The sidebar is open in edit mode, unless only a widget's settings card is.
+    out property <bool> drawer-shown: self.editing && !self.card-alone;
     // The widget picker animates only while it can be seen: what changes while the drawer is
     // closed (the list filled in at start, a filter restored) is just there, with no animation
     // running unseen (and repainting, and sending screen readers trees).
@@ -749,6 +753,15 @@ export component Dash inherits Window {
         root.adjust-id = id;
         return true;
     }
+    // A press on a widget picks it, as its label does: the keys go to it. Not in edit mode, nor
+    // while a widget is blown up or open for adjusting (a press elsewhere puts that away).
+    public function press-widget(id: int) {
+        if (root.solo || root.editing || root.adjust-id != 0 || Nav.expanded-id != 0
+            || (Nav.mode == NavMode.widget && Nav.active-id == id)) {
+            return;
+        }
+        root.nav-enter(id);
+    }
     public function take-keyboard() {
         keys.focus();
     }
@@ -855,12 +868,12 @@ export component Dash inherits Window {
             { key: "Tab", does: "leave the field" },
         ]
         : root.settings-id != 0 && root.cfg-open && root.side-keys ? [
-            { key: "j k", does: "row" },
+            { key: "j k Tab", does: "row" },
             { key: "h l", does: "change" },
             { key: "Enter", does: "toggle or type" },
             { key: "Backspace", does: "reset" },
-            { key: "Tab", does: "back to the widgets" },
             { key: "u", does: root.can-undo ? "undo" : "" },
+            { key: "Ctrl+E", does: root.card-alone ? "edit mode" : "" },
             { key: "Esc q", does: "close" },
         ]
         : root.side-keys ? [
@@ -1036,6 +1049,13 @@ export component Dash inherits Window {
     property <int> k-adjust: root.styles.length + (root.style-customized ? 1 : 0);
     // The settings card is open: the widget being worked on has settings to show.
     property <bool> cfg-open: root.editing && root.settings-id != 0 && root.setting-rows.length > 0;
+    // A card alone lasts as long as a card is open: a widget without settings, picked from it,
+    // gets the rest of edit mode, sidebar and all.
+    changed cfg-open => {
+        if (!self.cfg-open && self.card-alone) {
+            self.card-alone = false;
+        }
+    }
     // Arrange: "Arrange" and "Shuffle", the settings, "Copy" and "Undo".
     property <int> side-count: root.cfg-open ? root.setting-rows.length
         : root.drawer-tab == DrawerTab.widgets ? 4 + root.palette-slots.length
@@ -1065,6 +1085,25 @@ export component Dash inherits Window {
     changed side-count => {
         if (self.side-cursor >= self.side-count) {
             self.side-cursor = max(0, self.side-count - 1);
+        }
+    }
+    // Close the settings card. One opened on its own goes back into its widget.
+    function close-card() {
+        if (root.card-alone) {
+            let id = root.settings-id;
+            root.set-editing(false);
+            root.nav-enter(id);
+        } else {
+            root.settings-id = 0;
+        }
+    }
+    // `s` in a widget, or on its toolbar: its settings, the keys on them, and no sidebar.
+    function card-for(id: int) {
+        root.open-settings(id);
+        if (root.settings-id == id) {
+            root.card-alone = true;
+            root.side-keys = true;
+            root.canvas-keys = false;
         }
     }
     function side-tab(d: int) {
@@ -1175,15 +1214,25 @@ export component Dash inherits Window {
         let target = root.settings-id;
         let plain = !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta;
         if ((e.text == "e" || e.text == "E") && e.modifiers.control) {
-            root.set-editing(false);
+            // From a card opened on its own: the rest of edit mode, the widget still picked.
+            if (root.card-alone) {
+                root.card-alone = false;
+            } else {
+                root.set-editing(false);
+            }
             return true;
         }
         if (!plain) {
             return false;
         }
         if (e.text == Key.Tab || e.text == Key.Backtab) {
-            root.side-keys = !root.side-keys;
-            root.canvas-keys = !root.side-keys;
+            if (root.cfg-open && root.side-keys) {
+                // Tab stays in the card, round its rows; only Escape leaves it.
+                root.side-tab(e.text == Key.Backtab ? -1 : 1);
+            } else {
+                root.side-keys = !root.side-keys;
+                root.canvas-keys = !root.side-keys;
+            }
             return true;
         }
         // The sidebar's tabs; not while a widget's settings cover them.
@@ -1339,7 +1388,7 @@ export component Dash inherits Window {
                     root.nav-off();
                 } else if (root.editing && root.settings-id != 0) {
                     // The card closes, and the widget is let go.
-                    root.settings-id = 0;
+                    root.close-card();
                 } else if (root.editing) {
                     root.set-editing(false);
                 } else if (!e.repeat) {
@@ -1405,11 +1454,7 @@ export component Dash inherits Window {
                     root.remove-widget(id);
                 } else if (e.text == "s") {
                     root.adjust-id = 0;
-                    root.open-settings(id);
-                    if (root.settings-id == id) {
-                        root.side-keys = true;
-                        root.canvas-keys = false;
-                    }
+                    root.card-for(id);
                 } else if (e.text == "u") {
                     root.adjust-id = 0;
                     root.undo();
@@ -1491,13 +1536,7 @@ export component Dash inherits Window {
             if (Nav.mode == NavMode.widget && !root.solo && !root.editing) {
                 // s opens the widget's settings, in every widget.
                 if (e.text == "s" && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta) {
-                    let id = Nav.active-id;
-                    root.open-settings(id);
-                    if (root.settings-id == id) {
-                        // The keys go to the settings, as s says.
-                        root.side-keys = true;
-                        root.canvas-keys = false;
-                    }
+                    root.card-for(Nav.active-id);
                     return accept;
                 }
                 // e blows the widget up in the middle of the dashboard, and back.
@@ -1709,7 +1748,12 @@ export component Dash inherits Window {
                 configure(id) => {
                     root.adjust-id = 0;
                     root.canvas-keys = false;
-                    root.configure-widget(id);
+                    if (root.editing) {
+                        root.configure-widget(id);
+                    } else {
+                        // From the toolbar of a widget open for adjusting: the card alone.
+                        root.card-for(id);
+                    }
                 }
                 remove(id) => {
                     if (root.adjust-id == id) {
@@ -2257,7 +2301,7 @@ export component Dash inherits Window {
             Rectangle {
                 background: Theme.backdrop.with-alpha(0.6);
                 TouchArea {
-                    clicked => { root.settings-id = 0; }
+                    clicked => { root.close-card(); }
                 }
             }
             card := Rectangle {
@@ -2300,7 +2344,7 @@ export component Dash inherits Window {
                             accessible-label: "Close settings";
                             size: 32px;
                             tint: Theme.dim;
-                            clicked => { root.settings-id = 0; }
+                            clicked => { root.close-card(); }
                         }
                     }
                     cfg-side := SideList {
