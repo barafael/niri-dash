@@ -7,8 +7,10 @@
 //! capabilities and a read-only root, and sees nothing of the host but those binaries.
 
 use clap::{Parser, Subcommand, ValueEnum};
-use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, ExitStatus, Stdio};
+use std::{
+    path::{Path, PathBuf},
+    process::{Command, ExitCode, ExitStatus, Stdio},
+};
 
 const IMAGE: &str = "localhost/niri-dash-testbox";
 
@@ -29,12 +31,15 @@ enum Action {
     /// Every phase if none is named.
     Test {
         phases: Vec<Phase>,
+
         /// Only the scenarios of the `system` phase's `live` test with this in their name.
         #[arg(long)]
         only: Option<String>,
     },
+
     /// Builds the image only.
     Build,
+
     /// A shell in the box, with the phases' test binaries in /test, for looking into a failure.
     Shell,
 }
@@ -45,14 +50,21 @@ enum Phase {
     /// The real system against mocks of NetworkManager, BlueZ and UPower, and the contract every
     /// system keeps (crates/system/tests).
     System,
+
     /// The dashboard on a private accessibility bus, read by libatspi.
     Atspi,
+
     /// Orca reading the dashboard, with KWin as its display.
     Orca,
 }
 
 /// A test program: the package it is in, its name, the arguments it is run with, and the files
 /// of the source tree it reads beside itself.
+// TODO: every 'static in the codebase is a hint that something is wrong in the design.
+// If information is statically known, then maybe it can be an enumeration (of every 'static string value used, which must be a closed set).
+// Usually, it can be fixed by enum, or by removing code in general, or by loading from a file.
+// The same goes for not explicit 'static str, but just string literals strewn about.
+// When having replaced a static str with an enum, look for follow-up refactorings which have then become feasible. Strum, derive_more, etc.
 struct Test {
     package: &'static str,
     name: &'static str,
@@ -82,6 +94,7 @@ impl Phase {
                 package: "niri-dash",
                 name: "atspi",
                 args: &[],
+                // consider taking the atspi_client into rust, if possible.
                 files: &["tests/atspi_client.py"],
             }],
             Self::Orca => &[Test {
@@ -105,33 +118,44 @@ impl Phase {
 enum Error {
     #[error("no repository above the xtask")]
     NoRoot,
+
     #[error("running {program}: {source}")]
     Run {
+        // TODO: but if it has to be a string, then keep it. And store the full command invocation.
         program: String,
         #[source]
         source: std::io::Error,
     },
+
     #[error("building the image: {0}")]
     Image(ExitStatus),
+
     #[error("building {package}'s tests: {status}")]
     Tests {
+        // TODO: fine here and simile.
         package: &'static str,
         status: ExitStatus,
     },
+
+    // TODO: try making the test cases part of an enum; see if you like the results. Strings are pretty broad, for their flexibility.
     #[error("cargo didn't build the {0} test")]
     NotBuilt(&'static str),
+
     #[error("{}: {source}", path.display())]
     File {
         path: PathBuf,
         #[source]
         source: std::io::Error,
     },
+
     #[error("{} has no file name", .0.display())]
     NoFileName(PathBuf),
 }
 
 impl Error {
     /// Running `program` failed: `map_err(Error::run(program))`.
+    // TODO: returning a function like this is not required here.
+    // And similar.
     fn run(program: &str) -> impl FnOnce(std::io::Error) -> Error {
         move |source| Error::Run {
             program: program.to_string(),
@@ -148,6 +172,7 @@ impl Error {
     }
 }
 
+// TODO: type aliases like this hurt local reasoning. Better to unfold them.
 type Result<T, E = Error> = std::result::Result<T, E>;
 
 fn main() -> ExitCode {
@@ -166,6 +191,7 @@ fn run(command: Action) -> Result<bool> {
         .parent()
         .ok_or(Error::NoRoot)?
         .to_path_buf();
+    // TODO: also extract these constants for env vars.
     let engine = std::env::var("CONTAINER_ENGINE").unwrap_or_else(|_| "podman".into());
     match command {
         Action::Build => {
@@ -210,6 +236,9 @@ fn build_tests(
     let output = cargo
         .stderr(Stdio::inherit())
         .output()
+        // TODO: perhaps, introduce error enum constants; we don't run that many subprograms.
+        // And it is not that useful to abstract over the program where the run errored at.
+        // The container engine is fine to be hardcoded to `podman`, not overridable via env vars.
         .map_err(Error::run("cargo"))?;
     if !output.status.success() {
         return Err(Error::Tests {
@@ -290,6 +319,7 @@ fn set_mode(path: &Path, mode: u32) -> Result<()> {
 fn stage_tests(root: &Path, phases: &[Phase]) -> Result<Stage> {
     let mut stage = Stage::new(root)?;
     let tests: Vec<&Test> = phases.iter().flat_map(|p| p.tests()).collect();
+    // TODO: these identifiers should be an enum.
     for package in ["niri-dash-system", "niri-dash"] {
         let mine: Vec<&Test> = tests
             .iter()
@@ -299,6 +329,10 @@ fn stage_tests(root: &Path, phases: &[Phase]) -> Result<Stage> {
         if mine.is_empty() {
             continue;
         }
+        // TODO: a lot of the churn here comes from a bunch of needless references in the input, which are then anyway parsed and allocated here.
+        // Instead, use the types straight away and allocate the structure directly (less 'static, less references).
+        // Overall, the xtask files should _read like python_, not necessarily by using python-isms, but by being direct, short, and simple.
+        // Use this as the improvement metric for your refactorings.
         let names: Vec<&str> = mine.iter().map(|t| t.name).collect();
         for (name, path) in build_tests(root, package, &names)? {
             // Under the name cargo gave it (`orca-<hash>`), not the test's own: Orca won't start
@@ -326,9 +360,10 @@ fn stage_tests(root: &Path, phases: &[Phase]) -> Result<Stage> {
 
 /// `podman run` as every box is run: no network, no capabilities, no new privileges, a read-only
 /// root with a scratch home, and the test programs mounted read-only.
-fn boxed(engine: &str, stage: &Stage) -> Command {
+fn test_boxed(engine: &str, stage: &Stage) -> Command {
     let mut run = Command::new(engine);
     run.args([
+        // TODO: here, string literals are fine.
         "run",
         "--rm",
         "--network=none",
@@ -342,6 +377,7 @@ fn boxed(engine: &str, stage: &Stage) -> Command {
     run
 }
 
+// TODO: rename: test is too generic.
 fn test(engine: &str, root: &Path, phases: Vec<Phase>, only: Option<String>) -> Result<bool> {
     let phases = if phases.is_empty() {
         Phase::value_variants().to_vec()
@@ -355,8 +391,9 @@ fn test(engine: &str, root: &Path, phases: Vec<Phase>, only: Option<String>) -> 
     for phase in &phases {
         for test in phase.tests() {
             println!("\n== {} / {}", phase.name(), test.name);
-            let mut run = boxed(engine, &stage);
+            let mut run = test_boxed(engine, &stage);
             if let Some(only) = &only {
+                // TODO: all the NIRI_DASH_... should perhaps become part of niri-dash-locations crate, all env vars in one place?
                 run.args(["-e", &format!("NIRI_DASH_SYSTEM_ONLY={only}")]);
             }
             let status = run
@@ -382,7 +419,7 @@ fn test(engine: &str, root: &Path, phases: Vec<Phase>, only: Option<String>) -> 
 fn shell(engine: &str, root: &Path) -> Result<bool> {
     build_image(engine, root)?;
     let stage = stage_tests(root, Phase::value_variants())?;
-    let status = boxed(engine, &stage)
+    let status = test_boxed(engine, &stage)
         .args([
             "-it",
             "--entrypoint",
