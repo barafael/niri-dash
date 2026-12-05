@@ -213,6 +213,22 @@ pub struct Style {
     pub card_opacity: f32,
 }
 
+/// What a style variable's value should have been.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Expected {
+    #[error("expected a number")]
+    Number,
+
+    #[error("expected a whole number")]
+    WholeNumber,
+
+    #[error("expected a string")]
+    Text,
+
+    #[error("expected #true or #false")]
+    Bool,
+}
+
 impl Style {
     pub fn get(&self, var: StyleVar) -> StyleValue {
         use StyleValue::*;
@@ -233,29 +249,28 @@ impl Style {
         }
     }
 
-    /// Set a variable from a KDL value, clamped to a sensible range. Errors describe what was
+    /// Set a variable from a KDL value, clamped to a sensible range. Errors say what was
     /// expected.
-    pub fn set(&mut self, var: StyleVar, value: &KdlValue) -> Result<(), &'static str> {
+    pub fn set(&mut self, var: StyleVar, value: &KdlValue) -> Result<(), Expected> {
         let num = float(value).map(|n| n as f32);
-        let need = |n: Option<f32>| n.ok_or("expected a number");
+        let need = |n: Option<f32>| n.ok_or(Expected::Number);
         match var {
             StyleVar::Radius => self.radius = need(num)?.max(0.0),
             StyleVar::Gap => self.gap = need(num)?.clamp(0.0, 64.0),
             StyleVar::Padding => self.padding = need(num)?.clamp(0.0, 64.0),
             StyleVar::BorderWidth => self.border_width = need(num)?.clamp(0.0, 8.0),
             StyleVar::FontFamily => {
-                self.font_family = value.as_string().ok_or("expected a string")?.into()
+                self.font_family = value.as_string().ok_or(Expected::Text)?.into()
             }
             StyleVar::FontSmall => self.font_small = need(num)?.clamp(6.0, 40.0),
             StyleVar::FontBody => self.font_body = need(num)?.clamp(6.0, 40.0),
             StyleVar::FontTitle => self.font_title = need(num)?.clamp(6.0, 60.0),
             StyleVar::FontWeightDisplay => {
-                self.font_weight_display = whole(value)
-                    .ok_or("expected a whole number")?
-                    .clamp(100, 900)
+                self.font_weight_display =
+                    whole(value).ok_or(Expected::WholeNumber)?.clamp(100, 900)
             }
             StyleVar::Motion => self.motion = need(num)?.clamp(0.0, 5.0),
-            StyleVar::Glass => self.glass = value.as_bool().ok_or("expected #true or #false")?,
+            StyleVar::Glass => self.glass = value.as_bool().ok_or(Expected::Bool)?,
             StyleVar::BackdropOpacity => self.backdrop_opacity = need(num)?.clamp(0.0, 1.0),
             StyleVar::CardOpacity => self.card_opacity = need(num)?.clamp(0.0, 1.0),
         }
