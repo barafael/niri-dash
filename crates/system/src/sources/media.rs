@@ -145,7 +145,14 @@ impl Media {
         me
     }
 
-    fn call(&self, method: &'static str) {
+    /// Asks the current player to do `cmd`, by its MPRIS method.
+    fn call(&self, cmd: crate::media::Command) {
+        use crate::media::Command::*;
+        let method = match cmd {
+            PlayPause => "PlayPause",
+            Next => "Next",
+            Previous => "Previous",
+        };
         let ctx = self.ctx.clone();
         let name = self.current.clone();
         self.ctx.act("Media", async move {
@@ -171,12 +178,7 @@ impl Stateful for Media {
     }
 
     fn on_command(&mut self, cmd: crate::media::Command) {
-        use crate::media::Command::*;
-        match cmd {
-            PlayPause => self.call("PlayPause"),
-            Next => self.call("Next"),
-            Previous => self.call("Previous"),
-        }
+        self.call(cmd);
     }
 
     fn on_inner(&mut self, state: Option<State>) {
