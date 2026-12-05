@@ -2,7 +2,7 @@
 //! schedule, strangers a scan turns up, and pairing with its prompts.
 
 use super::time::{hash, into, mix, noise};
-use crate::bluetooth::{Activity, Answer, Command, Device, Prompt, PromptKind, State};
+use crate::bluetooth::{Activity, Answer, Command, Device, Profile, Prompt, PromptKind, State};
 use crate::power::DeviceKind;
 
 /// How long a scan runs by itself, and how long connecting and pairing steps take.
@@ -17,7 +17,7 @@ const HEADPHONES: &str = "AC:80:0A:11:22:33";
 /// How long a device someone connected or disconnected stays that way.
 const HANDS_OFF: f64 = 900.0;
 
-fn device(address: &str, name: &str, kind: DeviceKind, profiles: &[&'static str]) -> Device {
+fn device(address: &str, name: &str, kind: DeviceKind, profiles: &[Profile]) -> Device {
     Device {
         path: format!("/org/bluez/hci0/dev_{}", address.replace(':', "_")),
         address: address.into(),
@@ -38,7 +38,7 @@ fn device(address: &str, name: &str, kind: DeviceKind, profiles: &[&'static str]
     }
 }
 
-fn paired(address: &str, name: &str, kind: DeviceKind, profiles: &[&'static str]) -> Device {
+fn paired(address: &str, name: &str, kind: DeviceKind, profiles: &[Profile]) -> Device {
     Device {
         paired: true,
         trusted: true,
@@ -53,13 +53,13 @@ fn strangers() -> Vec<Device> {
             "5C:44:3E:90:12:01",
             "Kitchen Speaker",
             DeviceKind::Headphones,
-            &["Audio sink"],
+            &[Profile::Audio],
         ),
         device(
             "D4:9A:20:71:0C:55",
             "Bike Computer",
             DeviceKind::Other,
-            &["Heart rate"],
+            &[Profile::HeartRate],
         ),
         Device {
             claimed: "BT-KB-3".into(),
@@ -68,7 +68,7 @@ fn strangers() -> Vec<Device> {
                 "00:1A:7D:DA:71:13",
                 "Old Keyboard",
                 DeviceKind::Keyboard,
-                &["Human interface device"],
+                &[Profile::Input],
             )
         },
         Device {
@@ -77,7 +77,7 @@ fn strangers() -> Vec<Device> {
                 "7A:12:9F:3B:40:A2",
                 "Galaxy S24",
                 DeviceKind::Phone,
-                &["Phonebook", "Audio source"],
+                &[Profile::Audio, Profile::Phonebook],
             )
         },
     ]
@@ -112,14 +112,14 @@ impl Bluetooth {
             "F4:73:35:44:55:66",
             "MX Keys",
             DeviceKind::Keyboard,
-            &["Human interface device"],
+            &[Profile::Input],
         );
         keys.connected = true;
         let mut mouse = paired(
             "F4:73:35:77:88:99",
             "MX Master 3S",
             DeviceKind::Mouse,
-            &["Human interface device"],
+            &[Profile::Input],
         );
         mouse.connected = true;
         mouse.random_address = true;
@@ -130,7 +130,7 @@ impl Bluetooth {
                     HEADPHONES,
                     "Fairbuds",
                     DeviceKind::Headphones,
-                    &["Audio sink", "Hands-free"],
+                    &[Profile::Audio, Profile::Headset],
                 ),
                 keys,
                 mouse,
@@ -138,7 +138,7 @@ impl Bluetooth {
                     "A0:C5:89:0B:CD:EF",
                     "Pixel",
                     DeviceKind::Phone,
-                    &["Audio source", "Phonebook"],
+                    &[Profile::Audio, Profile::Phonebook],
                 ),
             ],
             hands_off: Vec::new(),

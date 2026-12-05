@@ -2,6 +2,42 @@
 
 use crate::power::DeviceKind;
 
+/// What a device does, from the services it offers (the common ones). In the order of their
+/// labels, so a sorted list reads alphabetically.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(test, derive(strum::EnumIter))]
+pub enum Profile {
+    Audio,
+    BatteryLevel,
+    FileTransfer,
+    Headset,
+    HeartRate,
+    Input,
+    LeAudio,
+    Messages,
+    Network,
+    Phonebook,
+    RemoteControl,
+}
+
+impl Profile {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Audio => "Audio",
+            Self::BatteryLevel => "Battery level",
+            Self::FileTransfer => "File transfer",
+            Self::Headset => "Headset (calls)",
+            Self::HeartRate => "Heart rate",
+            Self::Input => "Input (keyboard, mouse, controller)",
+            Self::LeAudio => "LE Audio",
+            Self::Messages => "Messages",
+            Self::Network => "Network (tethering)",
+            Self::Phonebook => "Phonebook",
+            Self::RemoteControl => "Remote control",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Device {
     pub path: String,
@@ -26,7 +62,8 @@ pub struct Device {
     pub battery: i32,
     /// Signal strength in dBm while it is seen by a scan.
     pub rssi: Option<i16>,
-    pub profiles: Vec<&'static str>,
+    /// What it offers, in its labels' order.
+    pub profiles: Vec<Profile>,
     pub busy: bool,
 }
 
@@ -160,7 +197,7 @@ pub fn facts(d: &Device) -> Vec<(String, String)> {
         },
     );
     for (i, p) in d.profiles.iter().enumerate() {
-        add(if i == 0 { "Offers" } else { "" }, (*p).into());
+        add(if i == 0 { "Offers" } else { "" }, p.label().into());
     }
     if d.paired && d.legacy {
         add("Pairing", "Old PIN pairing (weaker)".into());
@@ -199,4 +236,19 @@ pub enum Command {
 #[derive(Debug)]
 pub enum Event {
     State(Box<State>),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Profile;
+    use strum::IntoEnumIterator;
+
+    /// A device's profiles are sorted by the enum's order, which is meant to be its labels'.
+    #[test]
+    fn profiles_are_in_their_labels_order() {
+        let labels: Vec<&str> = Profile::iter().map(Profile::label).collect();
+        let mut sorted = labels.clone();
+        sorted.sort_unstable();
+        assert_eq!(labels, sorted);
+    }
 }

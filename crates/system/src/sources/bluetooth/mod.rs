@@ -10,7 +10,7 @@ mod agent;
 use super::connector::Connector;
 use super::power::DeviceKind;
 use super::{Ctx, Dedup, Mailbox, Trigger, clean_label, prop, prop_str, signals_from};
-pub use crate::bluetooth::{Activity, Answer, Device, Prompt, PromptKind, State};
+pub use crate::bluetooth::{Activity, Answer, Device, Profile, Prompt, PromptKind, State};
 use crate::live::Stateful;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -112,23 +112,23 @@ fn explain(name: &str, msg: &str) -> String {
     }
 }
 
-/// What a device does, from the service UUIDs it offers (the common ones).
-fn profile(uuid: &str) -> Option<&'static str> {
+/// What a device does, from a service UUID it offers (the common ones).
+fn profile(uuid: &str) -> Option<Profile> {
     let short = uuid
         .strip_suffix("-0000-1000-8000-00805f9b34fb")
         .and_then(|u| u.strip_prefix("0000"))?;
     Some(match short {
-        "110a" | "110b" | "110d" => "Audio",
-        "1108" | "1112" | "111e" | "111f" => "Headset (calls)",
-        "110c" | "110e" | "110f" => "Remote control",
-        "1124" | "1812" => "Input (keyboard, mouse, controller)",
-        "1105" | "1106" => "File transfer",
-        "1115" | "1116" | "1117" => "Network (tethering)",
-        "112f" => "Phonebook",
-        "1132" | "1133" | "1134" => "Messages",
-        "180f" => "Battery level",
-        "180d" => "Heart rate",
-        "184e" | "184f" | "1850" | "1853" => "LE Audio",
+        "110a" | "110b" | "110d" => Profile::Audio,
+        "1108" | "1112" | "111e" | "111f" => Profile::Headset,
+        "110c" | "110e" | "110f" => Profile::RemoteControl,
+        "1124" | "1812" => Profile::Input,
+        "1105" | "1106" => Profile::FileTransfer,
+        "1115" | "1116" | "1117" => Profile::Network,
+        "112f" => Profile::Phonebook,
+        "1132" | "1133" | "1134" => Profile::Messages,
+        "180f" => Profile::BatteryLevel,
+        "180d" => Profile::HeartRate,
+        "184e" | "184f" | "1850" | "1853" => Profile::LeAudio,
         _ => return None,
     })
 }
@@ -160,7 +160,7 @@ fn device_from(path: &str, props: &Props) -> Device {
     let name = clean_label(&prop_str(props, "Name").unwrap_or_default());
     // BlueZ makes the alias up from the address when there is no name.
     let named = !name.is_empty() || (!alias.is_empty() && alias.replace('-', ":") != address);
-    let mut profiles: Vec<&'static str> = strings(props, "UUIDs")
+    let mut profiles: Vec<Profile> = strings(props, "UUIDs")
         .iter()
         .filter_map(|u| profile(u))
         .collect();
@@ -1357,11 +1357,11 @@ mod tests {
     fn profiles() {
         assert_eq!(
             profile("0000110b-0000-1000-8000-00805f9b34fb"),
-            Some("Audio")
+            Some(Profile::Audio)
         );
         assert_eq!(
             profile("00001812-0000-1000-8000-00805f9b34fb"),
-            Some("Input (keyboard, mouse, controller)")
+            Some(Profile::Input)
         );
         assert_eq!(profile("0000fe2c-0000-1000-8000-00805f9b34fb"), None);
         assert_eq!(profile("not-a-uuid"), None);
@@ -1392,7 +1392,7 @@ mod tests {
         assert_eq!(d.kind, DeviceKind::Headphones);
         assert!(d.paired && d.named);
         assert_eq!(d.bars(), 3);
-        assert_eq!(d.profiles, ["Audio"]);
+        assert_eq!(d.profiles, [Profile::Audio]);
         // No name: BlueZ's alias is the address with dashes.
         let props: Props = HashMap::from([
             ("Address".to_string(), v(Value::from("AA:BB:CC:DD:EE:FF"))),
