@@ -29,7 +29,7 @@ use crate::layout::{Layout, ROUND_MAX, ROUND_SIZE, Rect};
 
 use crate::tiles::{Group, Kind};
 use kdl::{KdlNode, KdlValue};
-use strum::{AsRefStr, EnumIter, EnumString, IntoEnumIterator};
+use strum::{AsRefStr, EnumIter, EnumString, IntoEnumIterator, IntoStaticStr};
 use web_time::Instant;
 
 mod affinity;
@@ -153,8 +153,9 @@ impl Default for Params {
     }
 }
 
-/// One setting of [`Params`], as the sidebar lists it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One setting of [`Params`], as the sidebar lists it. Its name is its key in config.kdl.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumString, IntoStaticStr)]
+#[strum(serialize_all = "kebab-case")]
 pub enum Knob {
     Algo,
     Order,
@@ -180,27 +181,7 @@ pub enum Knob {
 impl Knob {
     /// The key in config.kdl.
     pub fn key(self) -> &'static str {
-        match self {
-            Knob::Algo => "algo",
-            Knob::Order => "order",
-            Knob::Seed => "seed",
-            Knob::Restarts => "restarts",
-            Knob::Jitter => "jitter",
-            Knob::Shrink => "shrink",
-            Knob::Grow => "grow",
-            Knob::Aspect => "aspect",
-            Knob::Overshoot => "overshoot",
-            Knob::Hole => "hole",
-            Knob::MaxGrow => "max-grow",
-            Knob::WeightExponent => "weight-exponent",
-            Knob::CutBias => "cut-bias",
-            Knob::Affinity => "affinity",
-            Knob::Reach => "reach",
-            Knob::Placement => "placement",
-            Knob::Edge => "edge",
-            Knob::Balance => "balance",
-            Knob::Effort => "effort",
-        }
+        self.into()
     }
 
     pub fn label(self) -> &'static str {
@@ -419,27 +400,7 @@ impl Params {
     /// The `autolayout` line for config.kdl: every setting, so it reads back as it was.
     pub fn to_kdl(&self) -> String {
         let mut line = String::from("autolayout");
-        for k in [
-            Knob::Algo,
-            Knob::Order,
-            Knob::Seed,
-            Knob::Restarts,
-            Knob::Jitter,
-            Knob::Shrink,
-            Knob::Grow,
-            Knob::Aspect,
-            Knob::Overshoot,
-            Knob::Hole,
-            Knob::MaxGrow,
-            Knob::WeightExponent,
-            Knob::CutBias,
-            Knob::Affinity,
-            Knob::Reach,
-            Knob::Placement,
-            Knob::Edge,
-            Knob::Balance,
-            Knob::Effort,
-        ] {
+        for k in Knob::iter() {
             let v = self.text(k);
             if matches!(k, Knob::Algo | Knob::Order | Knob::Placement) {
                 line.push_str(&format!(" {}={v:?}", k.key()));
@@ -488,24 +449,7 @@ impl Params {
                     _ => bad("expected a number from 1 to 64"),
                 },
                 _ => {
-                    let knob = [
-                        Knob::Jitter,
-                        Knob::Shrink,
-                        Knob::Grow,
-                        Knob::Aspect,
-                        Knob::Overshoot,
-                        Knob::Hole,
-                        Knob::MaxGrow,
-                        Knob::WeightExponent,
-                        Knob::CutBias,
-                        Knob::Affinity,
-                        Knob::Reach,
-                        Knob::Edge,
-                        Knob::Balance,
-                        Knob::Effort,
-                    ]
-                    .into_iter()
-                    .find(|k| k.key() == key);
+                    let knob = key.parse::<Knob>().ok();
                     match (knob, float) {
                         (Some(k), Some(f)) => {
                             let (lo, hi, _) = Self::span(k);
@@ -1636,6 +1580,36 @@ fn gravity(
 mod tests {
     use super::*;
     use crate::layout::Shape;
+
+    /// config.kdl stores the keys: they stay what they were when each knob had its own string.
+    #[test]
+    fn knob_keys_are_kept() {
+        let keys: Vec<&str> = Knob::iter().map(Knob::key).collect();
+        assert_eq!(
+            keys,
+            [
+                "algo",
+                "order",
+                "seed",
+                "restarts",
+                "jitter",
+                "shrink",
+                "grow",
+                "aspect",
+                "overshoot",
+                "hole",
+                "max-grow",
+                "weight-exponent",
+                "cut-bias",
+                "affinity",
+                "reach",
+                "placement",
+                "edge",
+                "balance",
+                "effort",
+            ]
+        );
+    }
 
     fn item(id: u32, kind: Kind, round: bool) -> Item {
         Item {
