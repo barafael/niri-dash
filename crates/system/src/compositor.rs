@@ -62,6 +62,16 @@ pub fn detect(rt: &tokio::runtime::Handle) -> Compositor {
     found
 }
 
+/// What can be asked of one compositor and not of another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
+pub enum Ask {
+    #[strum(to_string = "Picking a color")]
+    PickColor,
+
+    #[strum(to_string = "Logging out")]
+    LogOut,
+}
+
 /// Something only one compositor can do was asked of another.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -70,10 +80,7 @@ pub enum Error {
     #[error(transparent)]
     Kde(#[from] kde::Error),
     #[error("{what} not available on {platform}")]
-    Unsupported {
-        what: &'static str,
-        platform: Compositor,
-    },
+    Unsupported { what: Ask, platform: Compositor },
 }
 
 /// Start what the compositor reports by itself: niri's event stream (windows, keyboard layouts,
@@ -182,7 +189,7 @@ pub async fn pick_color(ctx: &Ctx) -> Result<Option<[f64; 3]>, Error> {
             .map_err(niri::Error::from)??),
         Compositor::Kwin => Ok(kde::pick_color(ctx).await?),
         Compositor::Other => Err(Error::Unsupported {
-            what: "Picking a color",
+            what: Ask::PickColor,
             platform: Compositor::Other,
         }),
     }
@@ -197,7 +204,7 @@ pub async fn logout(ctx: &Ctx) -> Result<(), Error> {
         .await?),
         Compositor::Kwin => Ok(kde::logout(ctx).await?),
         Compositor::Other => Err(Error::Unsupported {
-            what: "Logging out",
+            what: Ask::LogOut,
             platform: Compositor::Other,
         }),
     }
@@ -235,7 +242,7 @@ mod tests {
             assert_eq!(caps.unavailable(), format!("not available on {name}"));
         }
         let e = Error::Unsupported {
-            what: "Logging out",
+            what: Ask::LogOut,
             platform: Other,
         };
         assert_eq!(e.to_string(), "Logging out not available on this desktop");

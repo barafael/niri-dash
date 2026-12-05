@@ -8,11 +8,20 @@ use crate::tiles::Kind;
 use std::path::{Path, PathBuf};
 use strum::IntoEnumIterator;
 
+/// What was being done to a file.
+#[derive(Debug, Clone, Copy, strum::Display)]
+#[strum(serialize_all = "lowercase")]
+enum Action {
+    Removing,
+    Creating,
+    Writing,
+}
+
 /// A file operation on a desktop entry (or the window rules) failed.
 #[derive(Debug, thiserror::Error)]
 #[error("{action} {}: {source}", path.display())]
 pub struct Error {
-    action: &'static str,
+    action: Action,
     path: PathBuf,
     #[source]
     source: std::io::Error,
@@ -20,7 +29,7 @@ pub struct Error {
 
 impl Error {
     /// `source`, from doing `action` to the file at `path`.
-    fn new(action: &'static str, path: &Path, source: std::io::Error) -> Self {
+    fn new(action: Action, path: &Path, source: std::io::Error) -> Self {
         Self {
             action,
             path: path.to_path_buf(),
@@ -105,7 +114,7 @@ fn remove_ours() -> Result<usize, Error> {
             .is_some_and(|f| f.starts_with("niri-dash-") && f.ends_with(".desktop"))
             && std::fs::read_to_string(&path).is_ok_and(|t| t.contains(MARKER));
         if ours {
-            std::fs::remove_file(&path).map_err(|e| Error::new("removing", &path, e))?;
+            std::fs::remove_file(&path).map_err(|e| Error::new(Action::Removing, &path, e))?;
             n += 1;
         }
     }
@@ -120,12 +129,13 @@ pub fn entries(remove: bool) -> Result<(), Error> {
         return Ok(());
     }
     let dir = dir();
-    std::fs::create_dir_all(&dir).map_err(|e| Error::new("creating", &dir, e))?;
+    std::fs::create_dir_all(&dir).map_err(|e| Error::new(Action::Creating, &dir, e))?;
     let exec = exec();
     let mut n = 0;
     for kind in Kind::iter().filter(|&k| crate::tiles::listed(k)) {
         let path = dir.join(format!("{}.desktop", app_id(kind)));
-        std::fs::write(&path, entry(kind, &exec)).map_err(|e| Error::new("writing", &path, e))?;
+        std::fs::write(&path, entry(kind, &exec))
+            .map_err(|e| Error::new(Action::Writing, &path, e))?;
         n += 1;
     }
     println!(
@@ -198,7 +208,7 @@ pub fn window_rules(output: Option<&Path>) -> Result<(), Error> {
     match output {
         None => print!("{text}"),
         Some(path) => {
-            std::fs::write(path, text).map_err(|e| Error::new("writing", path, e))?;
+            std::fs::write(path, text).map_err(|e| Error::new(Action::Writing, path, e))?;
             eprintln!(
                 "wrote {}; add `include \"{}\"` to your niri config",
                 path.display(),
