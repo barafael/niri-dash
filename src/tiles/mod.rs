@@ -6,6 +6,7 @@
 
 use crate::WidgetKind;
 use crate::layout::{Layout, WeatherConfig};
+pub use niri_dash_board::KindInfo;
 use niri_dash_board::{Footprint, Tile};
 #[cfg(not(target_arch = "wasm32"))]
 use enumflags2::BitFlags;
@@ -88,7 +89,7 @@ impl Kind {
 
     /// What this kind of widget is: one entry per kind, so a new kind doesn't build until it is
     /// described here.
-    pub fn info(self) -> &'static KindInfo {
+    pub fn info(self) -> &'static KindInfo<Kind> {
         use crate::widget_settings::Opt::*;
         match self {
             Kind::Clock => &KindInfo {
@@ -599,9 +600,6 @@ impl Kind {
     }
 }
 
-/// The fixed facts about a kind of widget.
-pub type KindInfo = niri_dash_board::KindInfo<Kind>;
-
 /// Which widgets belong together on a dashboard. The order here is the order
 /// [`crate::autolayout`] lays the groups out in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, IntoStaticStr, VariantArray)]
@@ -699,7 +697,7 @@ impl Tile for Kind {
 
     const AFFINITIES: &'static [(&'static [Kind], f32)] = AFFINITIES;
 
-    fn info(self) -> &'static KindInfo {
+    fn info(self) -> &'static KindInfo<Kind> {
         Kind::info(self)
     }
 

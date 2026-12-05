@@ -14,7 +14,7 @@ use std::rc::Rc;
 use strum::{IntoEnumIterator, VariantArray};
 
 /// The per-widget settings as the UI reads them, defaults filled in.
-fn to_opts(p: &Placed, us: bool) -> crate::WidgetOpts {
+fn to_opts(p: &Placed<Kind>, us: bool) -> crate::WidgetOpts {
     use crate::widget_settings::{Opt, get_bool, get_int, get_str};
     let v = &p.settings;
     let b = |o| get_bool(v, o, us);
@@ -40,14 +40,14 @@ fn to_opts(p: &Placed, us: bool) -> crate::WidgetOpts {
 }
 
 /// A mascot widget's character.
-pub(super) fn character(p: &Placed, us: bool) -> crate::mascots::Character {
+pub(super) fn character(p: &Placed<Kind>, us: bool) -> crate::mascots::Character {
     use crate::widget_settings::{Opt, get_str};
     get_str(&p.settings, Opt::Character, us)
         .parse()
         .expect("the setting only takes character names")
 }
 
-fn to_inst(p: &Placed, us: bool) -> WidgetInst {
+fn to_inst(p: &Placed<Kind>, us: bool) -> WidgetInst {
     WidgetInst {
         pinned: p.pinned,
         has_settings: !p.kind.info().settings.is_empty(),
@@ -156,7 +156,7 @@ impl App {
 
     /// The widgets of `kind` on show: the standalone app's own, or the visible ones on the
     /// dashboard.
-    pub(super) fn placed_of(&self, kind: Kind) -> Vec<Placed> {
+    pub(super) fn placed_of(&self, kind: Kind) -> Vec<Placed<Kind>> {
         let layout = self.layout.borrow();
         match self.solo {
             Some(k) if k == kind => vec![layout.solo_widget(kind)],

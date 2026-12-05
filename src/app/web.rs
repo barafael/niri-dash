@@ -207,8 +207,9 @@ impl Dashboard {
     /// the layout stays whole and the dashboard scales to it instead, like a slide.
     fn zoom_for(&self, page_width: f64, page_height: f64) -> f64 {
         let layout = self.app.layout.borrow();
-        let extent =
-            |f: fn(&crate::layout::Placed) -> i32| layout.board.widgets.iter().map(f).max();
+        let extent = |f: fn(&crate::layout::Placed<crate::tiles::Kind>) -> i32| {
+            layout.board.widgets.iter().map(f).max()
+        };
         let columns = extent(|p| p.col + p.w).unwrap_or(DEFAULT_GRID.0);
         let rows = extent(|p| p.row + p.h).unwrap_or(DEFAULT_GRID.1);
         let cell = f64::from(crate::layout::AUTO_CELL);

@@ -5,6 +5,7 @@
 use super::App;
 use crate::Dash;
 use crate::layout::Snapshot;
+use crate::tiles::Kind;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -14,7 +15,7 @@ const DEPTH: usize = 50;
 #[derive(Default)]
 pub(super) struct History {
     /// What each change was ("remove Wi-Fi"), and the layout before it; the newest last.
-    entries: RefCell<Vec<(String, Snapshot)>>,
+    entries: RefCell<Vec<(String, Snapshot<Kind>)>>,
     /// The run of changes the last one belongs to (one move mode, a row of arranges): the
     /// changes of a run go back together.
     run: RefCell<Option<String>>,
@@ -23,7 +24,7 @@ pub(super) struct History {
 impl App {
     /// Keep `before` as the way back from a change, `label`led for the toast. A change in the
     /// same `run` as the one before it is part of that one.
-    pub(super) fn record(&self, label: &str, run: Option<&str>, before: Snapshot) {
+    pub(super) fn record(&self, label: &str, run: Option<&str>, before: Snapshot<Kind>) {
         let mut run_now = self.history.run.borrow_mut();
         if run.is_some() && run_now.as_deref() == run {
             return;

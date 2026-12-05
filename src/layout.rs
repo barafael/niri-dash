@@ -7,7 +7,7 @@
 use crate::tiles::Kind;
 use kdl::KdlValue;
 use niri_dash_board::{Board, Turn, nav::check_hints};
-pub use niri_dash_board::{ROUND_SIZE, Rect, Shape};
+pub use niri_dash_board::{Placed, ROUND_SIZE, Rect, Refit, Shape, Snapshot};
 pub use niri_dash_system::store::doc::{COLUMNS, ROWS};
 use niri_dash_system::store::{
     self, Config, ConfigFile, Op, Paths, Rev, SyntaxError, Widget, WidgetId,
@@ -15,15 +15,6 @@ use niri_dash_system::store::{
 };
 use std::{path::PathBuf, str::FromStr};
 use strum::{AsRefStr, EnumString, IntoEnumIterator};
-
-/// A widget on the grid.
-pub type Placed = niri_dash_board::Placed<Kind>;
-
-/// What fitting the widgets into a changed grid did.
-pub type Refit = niri_dash_board::Refit<Kind>;
-
-/// The widgets at one moment, to go back to.
-pub type Snapshot = niri_dash_board::Snapshot<Kind>;
 
 /// The rectangle as config.kdl's store has it.
 fn stored_rect(r: Rect) -> store::Rect {
@@ -44,7 +35,7 @@ fn stored_shape(s: Shape) -> store::Shape {
 }
 
 /// A widget, as config.kdl has it.
-fn written(p: &Placed) -> Widget {
+fn written(p: &Placed<Kind>) -> Widget {
     Widget {
         name: p.kind.name().to_string(),
         at: stored_rect(p.rect()),
@@ -70,7 +61,7 @@ pub enum RendererChoice {
 /// What config.kdl was last told: the changes since are what [`Layout::changes`] makes of it.
 #[derive(Debug, Clone)]
 struct Told {
-    widgets: Vec<Placed>,
+    widgets: Vec<Placed<Kind>>,
     colorscheme: String,
     style: String,
     style_overrides: Vec<(String, KdlValue)>,
@@ -455,7 +446,7 @@ impl Layout {
     /// The layout from config.kdl as someone else changed it (the store kept the ids of widgets
     /// still there, so the UI doesn't rebuild them), and the warnings about it. If the file sets
     /// a different grid, the widgets are fitted into it ([`Layout::refit`]).
-    pub fn reload(&mut self, config: &Config) -> (Refit, Vec<String>) {
+    pub fn reload(&mut self, config: &Config) -> (Refit<Kind>, Vec<String>) {
         let (mut other, warnings) = Layout::from_config(config);
         other.board.next_id = other.board.next_id.max(self.board.next_id);
         let regrid = other.grid.is_some() && other.grid != self.grid;
@@ -472,7 +463,7 @@ impl Layout {
     }
 
     /// Put the default widgets back. On an explicit grid they are fitted into it.
-    pub fn reset(&mut self) -> Refit {
+    pub fn reset(&mut self) -> Refit<Kind> {
         let (fresh, _) = Self::parse(&Self::default_text()).expect("default config parses");
         // Keep the user's file around it (comments, the grid); only the widgets are reset.
         let board = &mut self.board;
@@ -502,7 +493,7 @@ impl Layout {
     /// Use a grid of `cols` x `rows` (clamped to [`COLUMNS`] and [`ROWS`]), or go back to the
     /// automatic one with `None`. An explicit grid is fitted into ([`Layout::refit`]); the
     /// automatic one only hides what doesn't fit, as [`Layout::set_screen_grid`] does.
-    pub fn set_grid(&mut self, grid: Option<(i32, i32)>) -> Refit {
+    pub fn set_grid(&mut self, grid: Option<(i32, i32)>) -> Refit<Kind> {
         let grid = grid.map(|(c, r)| {
             (
                 c.clamp(*COLUMNS.start(), *COLUMNS.end()),
@@ -521,7 +512,7 @@ impl Layout {
 
     /// The widget a standalone app shows: the first of that kind in the file (for its shape and
     /// settings), or a default one.
-    pub fn solo_widget(&self, kind: Kind) -> Placed {
+    pub fn solo_widget(&self, kind: Kind) -> Placed<Kind> {
         self.board
             .widgets
             .iter()
