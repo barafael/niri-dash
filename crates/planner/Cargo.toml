@@ -1,0 +1,34 @@
+[package]
+name = "floor-planner"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "A factory floor planner on niri-dash's board: a second app, to see how far the dashboard generalizes"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/barafael/niri-dash"
+# A measuring stick for niri-dash-board, not a product.
+publish = false
+
+[dependencies]
+niri-dash-board = { path = "../board" }
+kdl.workspace = true
+png.workspace = true
+thiserror.workspace = true
+strum.workspace = true
+# Unlike niri-dash, which brings its own platform (Wayland layer shell, a canvas), a plain window.
+slint = { version = "1.19", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "software-renderer-systemfonts",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+# Slint wants one thread and one platform per process: the UI test is one plain program.
+[[test]]
+name = "floor"
+harness = false

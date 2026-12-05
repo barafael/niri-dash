@@ -1,0 +1,103 @@
+// The machines' bodies: the planner's side, as ui/tiles/ is niri-dash's. One kind is one value
+// of MachineKind and one line of MachineBody, all known when the planner is built.
+import { Theme } from "@dash/theme.slint";
+
+export enum MachineKind { rack, lathe, mill, press, robot-cell, assembly, conveyor, paint-booth, inspection, pillar }
+
+// A placed machine as the floor draws it. Places are cells; one cell is a metre.
+export struct MachineInst {
+    id: int,
+    kind: MachineKind,
+    title: string,
+    // Its label for `f`.
+    hint: string,
+    // The rectangle around its footprint, turned.
+    col: int,
+    row: int,
+    w: int,
+    h: int,
+    // Clockwise, in quarter turns of 90 degrees.
+    turn: int,
+    // The footprint's outline as an SVG path in cells of that rectangle.
+    outline: string,
+    // A covered cell near the footprint's middle, for its label (cells, from the rectangle's top left).
+    label-x: float,
+    label-y: float,
+    tint: color,
+    pinned: bool,
+}
+
+component Caption inherits Text {
+    in property <MachineInst> inst;
+    in property <length> cell;
+    x: root.inst.label-x * root.cell - self.width / 2;
+    y: root.inst.label-y * root.cell - self.height / 2;
+    width: max(3, min(root.inst.w, root.inst.h * 2)) * root.cell;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    wrap: word-wrap;
+    font-size: clamp(9px, root.cell * 0.36, 16px);
+    color: Theme.text;
+}
+
+// Shelves along the rack's long side.
+component RackBody inherits Rectangle {
+    in property <MachineInst> inst;
+    in property <length> cell;
+    property <bool> across: root.inst.w >= root.inst.h;
+    for i in (root.across ? root.inst.w : root.inst.h) - 1: Rectangle {
+        x: root.across ? (i + 1) * root.cell : root.cell * 0.15;
+        y: root.across ? root.cell * 0.15 : (i + 1) * root.cell;
+        width: root.across ? 1px : root.inst.w * root.cell - root.cell * 0.3;
+        height: root.across ? root.inst.h * root.cell - root.cell * 0.3 : 1px;
+        background: Theme.border.with-alpha(0.6);
+    }
+    Caption { inst: root.inst; cell: root.cell; text: root.inst.title; }
+}
+
+// Chevrons the way the belt runs.
+component ConveyorBody inherits Rectangle {
+    in property <MachineInst> inst;
+    in property <length> cell;
+    property <string> arrow: root.inst.turn == 0 ? "›" : root.inst.turn == 1 ? "⌄" : root.inst.turn == 2 ? "‹" : "⌃";
+    for i in max(root.inst.w, root.inst.h): Text {
+        x: root.inst.w >= root.inst.h ? i * root.cell : 0;
+        y: root.inst.w >= root.inst.h ? 0 : i * root.cell;
+        width: root.cell;
+        height: root.cell;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.arrow;
+        font-size: root.cell * 0.7;
+        color: Theme.text.with-alpha(0.7);
+    }
+}
+
+// A concrete column: hatched.
+component PillarBody inherits Rectangle {
+    in property <MachineInst> inst;
+    in property <length> cell;
+    Path {
+        width: root.cell;
+        height: root.cell;
+        viewbox-width: 1;
+        viewbox-height: 1;
+        commands: "M 0.2 0.2 L 0.8 0.8 M 0.8 0.2 L 0.2 0.8";
+        stroke: Theme.dim;
+        stroke-width: 2px;
+    }
+}
+
+// A machine's body, by its kind; fills the rectangle around its footprint.
+export component MachineBody inherits Rectangle {
+    in property <MachineInst> inst;
+    in property <length> cell;
+    if root.inst.kind == MachineKind.rack: RackBody { inst: root.inst; cell: root.cell; }
+    if root.inst.kind == MachineKind.conveyor: ConveyorBody { inst: root.inst; cell: root.cell; }
+    if root.inst.kind == MachineKind.pillar: PillarBody { inst: root.inst; cell: root.cell; }
+    if root.inst.kind != MachineKind.rack && root.inst.kind != MachineKind.conveyor && root.inst.kind != MachineKind.pillar: Caption {
+        inst: root.inst;
+        cell: root.cell;
+        text: root.inst.title;
+    }
+}

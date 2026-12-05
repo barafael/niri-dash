@@ -1,0 +1,313 @@
+// The floor planner's window: a hall of machines on the left, what can be added and done on the
+// right. Theme and buttons are niri-dash's (`@dash`); the floor and its machines are the planner's.
+import { Theme } from "@dash/theme.slint";
+import { TextButton } from "@dash/controls/buttons.slint";
+import { MachineKind, MachineInst, MachineBody } from "machines.slint";
+
+export { MachineKind, MachineInst, Theme }
+
+export struct PaletteEntry {
+    kind: MachineKind,
+    title: string,
+    description: string,
+    // Its footprint as an SVG path in cells, w x h of them.
+    outline: string,
+    w: int,
+    h: int,
+}
+
+// A machine on the floor: its footprint's outline, its body, and its label for `f`.
+component MachineView inherits Rectangle {
+    in property <MachineInst> inst;
+    in property <length> cell;
+    in property <bool> selected;
+    in property <bool> dragged;
+    in property <string> hint-typed;
+    in property <bool> hinting;
+    x: root.inst.col * root.cell;
+    y: root.inst.row * root.cell;
+    width: root.inst.w * root.cell;
+    height: root.inst.h * root.cell;
+    opacity: root.dragged ? 0.4 : 1;
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: root.inst.w;
+        viewbox-height: root.inst.h;
+        commands: root.inst.outline;
+        fill: root.inst.tint.with-alpha(root.selected ? 0.55 : 0.35);
+        stroke: root.selected ? Theme.accent : root.inst.pinned ? Theme.warn : root.inst.tint;
+        stroke-width: root.selected ? 3px : 1.5px;
+    }
+    MachineBody {
+        inst: root.inst;
+        cell: root.cell;
+    }
+    if root.hinting && root.inst.hint != "": Rectangle {
+        x: root.inst.label-x * root.cell - self.width / 2;
+        y: root.inst.label-y * root.cell - self.height / 2;
+        width: hint-text.preferred-width + 10px;
+        height: 22px;
+        border-radius: 6px;
+        background: Theme.accent;
+        hint-text := Text {
+            text: root.inst.hint;
+            color: Theme.on-accent;
+            font-size: 13px;
+            font-weight: 700;
+        }
+    }
+}
+
+export component Planner inherits Window {
+    title: "Floor planner";
+    preferred-width: 1400px;
+    preferred-height: 860px;
+    background: Theme.panel;
+
+    in property <[MachineInst]> machines;
+    in property <[PaletteEntry]> palette;
+    in property <int> cols: 36;
+    in property <int> rows: 22;
+    in property <int> selected: 0;
+    in property <string> status;
+    // `f` was pressed: the labels show, and what has been typed of one.
+    in property <bool> hinting;
+    in property <string> hint-typed;
+    // How far in: 1 fits the hall to the window.
+    in-out property <float> zoom: 1;
+
+    // The planner's verbs, all done in Rust.
+    callback add(MachineKind);
+    callback select(int);
+    callback turn();
+    callback pin();
+    callback remove();
+    callback arrange();
+    callback undo();
+    // Whether machine `id` fits at (col, row) without moving anything, and moving it there.
+    callback can-move(int, int, int) -> bool;
+    callback move-to(int, int, int);
+    // A key: whether it did something.
+    callback key(string) -> bool;
+
+    // While dragging a machine: which, and where it would land.
+    property <int> drag-id: 0;
+    property <int> drag-col;
+    property <int> drag-row;
+    property <bool> drag-ok;
+
+    property <length> side: 300px;
+    property <length> margin: 16px;
+    property <length> fit: min((self.width - self.side - 3 * self.margin) / self.cols, (self.height - 2 * self.margin) / self.rows);
+    out property <length> cell: self.fit * self.zoom;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (root.key(event.text)) {
+                return accept;
+            }
+            reject
+        }
+
+        // The hall, which scrolls once zoomed past the window.
+        hall := Flickable {
+            x: root.margin;
+            y: root.margin;
+            width: root.width - root.side - 3 * root.margin;
+            height: root.height - 2 * root.margin;
+            content-width: max(self.width, root.cols * root.cell);
+            content-height: max(self.height, root.rows * root.cell);
+            interactive: false;
+
+            floor := Rectangle {
+                width: root.cols * root.cell;
+                height: root.rows * root.cell;
+                background: Theme.card;
+                border-radius: 4px;
+                // A line every metre, stronger every five.
+                Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: root.cols;
+                    viewbox-height: root.rows;
+                    commands: root.grid-lines(1);
+                    stroke: Theme.subtle;
+                    stroke-width: 1px;
+                }
+                Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: root.cols;
+                    viewbox-height: root.rows;
+                    commands: root.grid-lines(5);
+                    stroke: Theme.border;
+                    stroke-width: 1px;
+                }
+                TouchArea {
+                    clicked => {
+                        root.select(0);
+                        keys.focus();
+                    }
+                    scroll-event(e) => {
+                        if (e.delta-y > 0) {
+                            root.zoom = min(4, root.zoom * 1.15);
+                        } else if (e.delta-y < 0) {
+                            root.zoom = max(1, root.zoom / 1.15);
+                        }
+                        accept
+                    }
+                }
+                for m in root.machines: MachineView {
+                    inst: m;
+                    cell: root.cell;
+                    selected: m.id == root.selected;
+                    dragged: m.id == root.drag-id;
+                    hinting: root.hinting;
+                    hint-typed: root.hint-typed;
+                    touch := TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                root.select(m.id);
+                                keys.focus();
+                            }
+                        }
+                        moved => {
+                            if (self.pressed && !m.pinned) {
+                                root.drag-id = m.id;
+                                root.drag-col = m.col + round((self.mouse-x - self.pressed-x) / root.cell);
+                                root.drag-row = m.row + round((self.mouse-y - self.pressed-y) / root.cell);
+                                root.drag-ok = root.can-move(m.id, root.drag-col, root.drag-row);
+                            }
+                        }
+                        clicked => {
+                            if (root.drag-id == m.id) {
+                                root.move-to(m.id, root.drag-col, root.drag-row);
+                            }
+                            root.drag-id = 0;
+                        }
+                    }
+                }
+                // Where the dragged machine would land: green if it fits.
+                for m in root.machines: Path {
+                    visible: m.id == root.drag-id;
+                    x: root.drag-col * root.cell;
+                    y: root.drag-row * root.cell;
+                    width: m.w * root.cell;
+                    height: m.h * root.cell;
+                    viewbox-width: m.w;
+                    viewbox-height: m.h;
+                    commands: m.outline;
+                    fill: (root.drag-ok ? Theme.good : Theme.bad).with-alpha(0.25);
+                    stroke: root.drag-ok ? Theme.good : Theme.bad;
+                    stroke-width: 2px;
+                }
+            }
+        }
+
+        // What there is to add, and what can be done.
+        Rectangle {
+            x: root.width - root.side - root.margin;
+            y: root.margin;
+            width: root.side;
+            height: root.height - 2 * root.margin;
+            background: Theme.card;
+            border-radius: Theme.radius-small;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                Text {
+                    text: "Floor planner";
+                    font-size: 20px;
+                    color: Theme.text;
+                }
+                Text {
+                    text: root.cols + " × " + root.rows + " m · " + root.machines.length + " placed";
+                    font-size: Theme.font-small;
+                    color: Theme.dim;
+                }
+                for e in root.palette: Rectangle {
+                    height: 44px;
+                    border-radius: 8px;
+                    background: add-touch.has-hover ? Theme.hover : transparent;
+                    add-touch := TouchArea {
+                        clicked => {
+                            root.add(e.kind);
+                            keys.focus();
+                        }
+                    }
+                    HorizontalLayout {
+                        padding: 4px;
+                        spacing: 10px;
+                        Rectangle {
+                            width: 44px;
+                            Path {
+                                property <float> scale: min(36 / max(e.w, e.h), 8);
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                width: e.w * self.scale * 1px;
+                                height: e.h * self.scale * 1px;
+                                viewbox-width: e.w;
+                                viewbox-height: e.h;
+                                commands: e.outline;
+                                fill: Theme.accent-soft;
+                                stroke: Theme.accent;
+                                stroke-width: 1px;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: e.title;
+                                color: Theme.text;
+                                font-size: Theme.font-body;
+                            }
+                            Text {
+                                text: e.description;
+                                color: Theme.dim;
+                                font-size: Theme.font-small;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    TextButton { text: "Turn"; enabled: root.selected != 0; clicked => { root.turn(); keys.focus(); } }
+                    TextButton { text: "Pin"; enabled: root.selected != 0; clicked => { root.pin(); keys.focus(); } }
+                    TextButton { text: "Remove"; danger: true; enabled: root.selected != 0; clicked => { root.remove(); keys.focus(); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    TextButton { text: "Arrange"; primary: true; clicked => { root.arrange(); keys.focus(); } }
+                    TextButton { text: "Undo"; clicked => { root.undo(); keys.focus(); } }
+                }
+                Text {
+                    text: root.status;
+                    wrap: word-wrap;
+                    font-size: Theme.font-small;
+                    color: Theme.dim;
+                }
+                Text {
+                    text: "f label · h j k l select · H J K L move · r turn · p pin · x remove · a arrange · u undo";
+                    wrap: word-wrap;
+                    font-size: Theme.font-small;
+                    color: Theme.faint;
+                }
+            }
+        }
+    }
+
+    // Lines every `step` cells across the hall, as a path in cells.
+    pure function grid-lines(step: int) -> string {
+        // Slint has no loops in functions; Rust hands the lines over instead.
+        step == 1 ? root.lines-1 : root.lines-5
+    }
+    in property <string> lines-1;
+    in property <string> lines-5;
+
+    init => {
+        keys.focus();
+    }
+}
