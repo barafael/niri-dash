@@ -10,7 +10,7 @@
 //!
 //! `NIRI_DASH_EDIT_SEEDS=1,2,3` and `NIRI_DASH_EDIT_OPS=400` set the random sequences.
 
-use niri_dash::testing::{self, Harness, Sandbox, Tile};
+use niri_dash::testing::{self, Harness, IntoEnumIterator, Kind, Sandbox, Tile};
 use niri_dash::{Nav, NavMode, NavOp, RowKind, SettingRow};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model, SharedString};
@@ -85,7 +85,7 @@ fn tile(h: &Harness, id: u32) -> Option<Tile> {
     h.tiles().into_iter().find(|t| t.id == id)
 }
 
-fn id_of(h: &Harness, kind: &str) -> u32 {
+fn id_of(h: &Harness, kind: Kind) -> u32 {
     h.tiles()
         .iter()
         .find(|t| t.kind == kind)
@@ -140,7 +140,7 @@ impl Rng {
 /// each toggle both ways, each text set and cleared, then all reset. A step the sidebar offers
 /// must change the value; one it doesn't offer must not.
 fn settings_every_widget(issues: &mut Issues) {
-    for kind in testing::kind_names() {
+    for kind in Kind::iter() {
         let labels = testing::setting_labels(kind);
         if labels.is_empty() {
             continue;
@@ -307,9 +307,9 @@ fn settings_every_widget(issues: &mut Issues) {
 fn settings_bad_text(issues: &mut Issues) {
     let config = "grid columns=16 rows=9\nlayout {\n    clock col=0 row=0 width=4 height=2\n    weather col=4 row=0 width=4 height=2\n}\n";
     let mut h = dashboard(config);
-    let clock = id_of(&h, "clock");
+    let clock = id_of(&h, Kind::Clock);
     h.ui().invoke_configure_widget(clock as i32);
-    let zones = testing::setting_labels("clock")
+    let zones = testing::setting_labels(Kind::Clock)
         .iter()
         .position(|l| *l == "Other time zones")
         .expect("clock has time zones") as i32;
@@ -352,10 +352,10 @@ fn cow_draws(issues: &mut Issues) {
     let config = "grid columns=16 rows=9\nlayout {\n    mascot col=0 row=0 width=4 height=3 {\n        character \"cow\"\n    }\n}\n";
     let mut h = dashboard(config);
     h.render();
-    let mascot = id_of(&h, "mascot");
+    let mascot = id_of(&h, Kind::Mascot);
     h.ui().invoke_configure_widget(mascot as i32);
     h.pump();
-    let at = testing::setting_labels("mascot")
+    let at = testing::setting_labels(Kind::Mascot)
         .iter()
         .position(|l| *l == "Cow file")
         .expect("the mascot has a cow file") as i32;
@@ -421,7 +421,7 @@ fn bluetooth_row_stays_in_sight(issues: &mut Issues) {
     let mut h = dashboard(config);
     h.settle(50);
     h.press("f");
-    type_label(&mut h, "bluetooth");
+    type_label(&mut h, Kind::Bluetooth);
     h.press("G");
     h.press("enter");
     h.pump();
@@ -460,8 +460,8 @@ enum Op {
     Move(u32, i32, i32),
     Resize(u32, i32, i32, i32, i32),
     Shape(u32),
-    Add(&'static str),
-    AddAt(&'static str, i32, i32),
+    Add(Kind),
+    AddAt(Kind, i32, i32),
     Remove(u32),
     Grid(i32, i32),
     GridAuto,
@@ -474,7 +474,7 @@ enum Op {
 fn random_op(rng: &mut Rng, h: &Harness) -> Op {
     let tiles = h.tiles();
     let (cols, rows, _) = h.grid();
-    let kinds = testing::kind_names();
+    let kinds: Vec<Kind> = Kind::iter().collect();
     let any = |rng: &mut Rng| -> Option<&Tile> {
         (!tiles.is_empty()).then(|| &tiles[rng.below(tiles.len() as i64) as usize])
     };
@@ -515,7 +515,7 @@ fn random_op(rng: &mut Rng, h: &Harness) -> Op {
         ),
         (87..=94, Some(t)) => Op::PreviewThenDrop(t.id, pos(rng, cols), pos(rng, rows)),
         (_, Some(t)) => Op::PreviewThenCancel(t.id, pos(rng, cols), pos(rng, rows)),
-        _ => Op::Add("clock"),
+        _ => Op::Add(Kind::Clock),
     }
 }
 
@@ -650,7 +650,7 @@ fn pointer_editing(issues: &mut Issues) {
     let cell = h.cell();
 
     // Drag the clock two cells right, onto the volume knob, which has to make room.
-    let clock = id_of(&h, "clock");
+    let clock = id_of(&h, Kind::Clock);
     let c0 = tile(&h, clock).unwrap();
     let from = h.cell_origin(c0.col as f32 + 1.0, c0.row as f32 + 1.0);
     let to = (from.0 + 4.0 * cell, from.1);
@@ -670,7 +670,7 @@ fn pointer_editing(issues: &mut Issues) {
     issues.check(&h, "pointer: dragging the clock onto the volume knob");
 
     // Drag the weather far past the bottom right corner: it should end up in the corner.
-    let weather = id_of(&h, "weather");
+    let weather = id_of(&h, Kind::Weather);
     let w0 = tile(&h, weather).unwrap();
     let from = h.cell_origin(w0.col as f32 + 1.0, w0.row as f32 + 1.0);
     h.drag(from, (from.0 + 30.0 * cell, from.1 + 30.0 * cell), 10);
@@ -686,7 +686,7 @@ fn pointer_editing(issues: &mut Issues) {
     issues.check(&h, "pointer: dragging past the grid");
 
     // Resize the notes from the bottom right corner, one cell wider and taller.
-    let notes = id_of(&h, "notes");
+    let notes = id_of(&h, Kind::Notes);
     let n0 = tile(&h, notes).unwrap();
     let (gx, gy) = h.cell_origin((n0.col + n0.w) as f32, (n0.row + n0.h) as f32);
     let grip = (gx - gap, gy - gap);
@@ -705,8 +705,8 @@ fn pointer_editing(issues: &mut Issues) {
     // remove.
     let toolbar = |h: &Harness, t: &Tile, nth: usize| {
         let buttons = 2
-            + usize::from(testing::can_be_round(&t.kind))
-            + usize::from(!testing::setting_labels(&t.kind).is_empty());
+            + usize::from(testing::can_be_round(t.kind))
+            + usize::from(!testing::setting_labels(t.kind).is_empty());
         let (rx, ry) = h.cell_origin((t.col + t.w) as f32, t.row as f32);
         let width = 4.0 + 34.0 * buttons as f32;
         let left = rx - gap - 12.0 - width;
@@ -715,7 +715,7 @@ fn pointer_editing(issues: &mut Issues) {
             ry + gap + 12.0 + 17.0,
         )
     };
-    let sysmon = id_of(&h, "system-monitor");
+    let sysmon = id_of(&h, Kind::SystemMonitor);
     let s0 = tile(&h, sysmon).unwrap();
     let (x, y) = toolbar(&h, &s0, 0);
     h.click(x, y);
@@ -741,7 +741,7 @@ fn pointer_editing(issues: &mut Issues) {
         ));
     }
     issues.check(&h, "pointer: the shape button");
-    let clip = id_of(&h, "clipboard");
+    let clip = id_of(&h, Kind::Clipboard);
     let k0 = tile(&h, clip).unwrap();
     // The clipboard has neither settings nor a round shape: the lock first, then remove.
     let (x, y) = toolbar(&h, &k0, 0);
@@ -768,7 +768,7 @@ fn pointer_editing(issues: &mut Issues) {
     // Out of edit mode: a double click on a widget's empty part carries it; a click drops it.
     h.ui().invoke_set_editing(false);
     h.settle(300);
-    let cal = id_of(&h, "calendar");
+    let cal = id_of(&h, Kind::Calendar);
     let a0 = tile(&h, cal).unwrap();
     // The calendar's day grid is display only: an empty part.
     let (px, py) = h.cell_origin(a0.col as f32 + 2.0, a0.row as f32 + 3.0);
@@ -818,7 +818,7 @@ fn pointer_resize_handles(issues: &mut Issues) {
     h.settle(300);
     let gap = h.ui().global::<niri_dash::Theme>().get_gap();
     let cell = h.cell();
-    let notes = id_of(&h, "notes");
+    let notes = id_of(&h, Kind::Notes);
     let home = tile(&h, notes).unwrap();
     // A point on `side` of the card, `along` (0 to 1) the way along it where it is an edge.
     let point = |h: &Harness, t: &Tile, sx: i32, sy: i32, along: f32| {
@@ -866,7 +866,7 @@ fn pointer_resize_handles(issues: &mut Issues) {
             place_back(&mut h);
         }
         // Across the whole widget and beyond: it stops at its minimum, the far sides in place.
-        let (min_w, min_h) = testing::min_size("notes");
+        let (min_w, min_h) = testing::min_size(Kind::Notes);
         let at = point(&h, &home, sx, sy, 0.5);
         let far = 12.0 * cell;
         h.drag(at, (at.0 - sx as f32 * far, at.1 - sy as f32 * far), 9);
@@ -961,7 +961,7 @@ fn pointer_resize_handles(issues: &mut Issues) {
     }
     place_back(&mut h);
     // A round widget stays square from any handle, the far side still in place.
-    let volume = id_of(&h, "volume");
+    let volume = id_of(&h, Kind::Volume);
     let round = tile(&h, volume).unwrap();
     let centre = h.cell_origin(round.col as f32 + 1.0, round.row as f32 + 1.0);
     let radius = cell - gap;
@@ -997,7 +997,7 @@ fn pointer_long_press(issues: &mut Issues) {
     let mut h = dashboard(MIXED);
     h.settle(300);
     let cell = h.cell();
-    let cal = id_of(&h, "calendar");
+    let cal = id_of(&h, Kind::Calendar);
     let c0 = tile(&h, cal).unwrap();
     let on_cal = h.cell_origin(c0.col as f32 + 2.0, c0.row as f32 + 3.0);
 
@@ -1066,7 +1066,7 @@ fn pointer_long_press(issues: &mut Issues) {
     {
         let mut h = dashboard(MIXED);
         h.settle(300);
-        let cal = id_of(&h, "calendar");
+        let cal = id_of(&h, Kind::Calendar);
         let c0 = tile(&h, cal).unwrap();
         let on_cal = h.cell_origin(c0.col as f32 + 2.0, c0.row as f32 + 3.0);
         let hold = |h: &mut Harness| {
@@ -1133,7 +1133,7 @@ fn pointer_long_press(issues: &mut Issues) {
     // buttons, and its lock button asks the surface to hide.
     let mut h = dashboard(MIXED);
     h.settle(300);
-    let session = id_of(&h, "session");
+    let session = id_of(&h, Kind::Session);
     let s0 = tile(&h, session).unwrap();
     let on_button = h.cell_origin(s0.col as f32 + 0.5, s0.row as f32 + 0.5);
     h.controls();
@@ -1152,7 +1152,7 @@ fn pointer_long_press(issues: &mut Issues) {
     // The same press goes on to drag the widget.
     let mut h = dashboard(MIXED);
     h.settle(300);
-    let cal = id_of(&h, "calendar");
+    let cal = id_of(&h, Kind::Calendar);
     let on_cal = h.cell_origin(c0.col as f32 + 2.0, c0.row as f32 + 3.0);
     h.down(on_cal.0, on_cal.1, PointerEventButton::Left);
     h.settle(700);
@@ -1188,7 +1188,7 @@ fn pointer_long_press(issues: &mut Issues) {
     }
     h.ui().invoke_set_editing(true);
     h.settle(300);
-    let cal = id_of(&h, "calendar");
+    let cal = id_of(&h, Kind::Calendar);
     let at = h.cell_origin(c0.col as f32 + 2.0, c0.row as f32 + 3.0);
     h.down(at.0, at.1, PointerEventButton::Left);
     h.settle(700);
@@ -1210,7 +1210,7 @@ fn pointer_drag_precision(issues: &mut Issues) {
     h.ui().invoke_set_editing(true);
     h.settle(300);
     let cell = h.cell();
-    let clock = id_of(&h, "clock");
+    let clock = id_of(&h, Kind::Clock);
     let mut landed = Vec::new();
     for (dc, dr) in [(3, 0), (0, 2), (5, 3), (-2, -1)] {
         for steps in [1, 2, 5, 20, 60] {
@@ -1236,7 +1236,7 @@ fn pointer_drag_precision(issues: &mut Issues) {
     for (dc, dr) in [(4, 0), (2, 0), (1, 0), (3, 1)] {
         for steps in [1, 3, 12, 40] {
             let mut fresh = dashboard(MIXED);
-            let clock = id_of(&fresh, "clock");
+            let clock = id_of(&fresh, Kind::Clock);
             fresh.ui().invoke_set_editing(true);
             fresh.settle(300);
             let from = fresh.cell_origin(1.0, 1.0);
@@ -1270,7 +1270,7 @@ fn pointer_drag_precision(issues: &mut Issues) {
 // The keyboard in edit mode.
 
 /// Type the hint label of the first widget of `kind`.
-fn type_label(h: &mut Harness, kind: &str) {
+fn type_label(h: &mut Harness, kind: Kind) {
     let label = h
         .ui()
         .get_widgets()
@@ -1287,7 +1287,7 @@ fn type_label(h: &mut Harness, kind: &str) {
 /// through them, without they do nothing; in move or resize mode too.
 fn tab_stays_in_the_widget(issues: &mut Issues) {
     use slint::platform::Key;
-    for kind in testing::kind_names() {
+    for kind in Kind::iter() {
         let config = format!(
             "grid columns=16 rows=9\nlayout {{\n    clock col=0 row=0 width=4 height=2\n    {kind} col=4 row=2 width=4 height=4\n    calendar col=10 row=2 width=4 height=4\n}}\n"
         );
@@ -1327,11 +1327,11 @@ fn tab_stays_in_the_widget(issues: &mut Issues) {
 /// Move and resize modes (Ctrl+M, Ctrl+R) from inside a widget, without edit mode.
 fn keyboard_modes(issues: &mut Issues) {
     let mut h = dashboard(MIXED);
-    let clock = id_of(&h, "clock");
+    let clock = id_of(&h, Kind::Clock);
     let op = |h: &Harness| h.ui().global::<Nav>().get_op();
     let mode = |h: &Harness| h.ui().global::<Nav>().get_mode();
     h.press("f");
-    type_label(&mut h, "clock");
+    type_label(&mut h, Kind::Clock);
     if mode(&h) != NavMode::Widget {
         issues.add("modes: the clock's label didn't enter it");
     }
@@ -1390,9 +1390,9 @@ fn keyboard_modes(issues: &mut Issues) {
 
     // The veil keeps the pointer off the widget in hand: a double click on the calendar's empty
     // day grid, which would otherwise pick it up, does nothing.
-    let cal = id_of(&h, "calendar");
+    let cal = id_of(&h, Kind::Calendar);
     h.press("f");
-    type_label(&mut h, "calendar");
+    type_label(&mut h, Kind::Calendar);
     h.press("ctrl+m");
     h.settle(100);
     let a0 = tile(&h, cal).unwrap();
@@ -1414,11 +1414,11 @@ fn keyboard_modes(issues: &mut Issues) {
 /// a widget removed with x comes back where it was.
 fn undo_keys(issues: &mut Issues) {
     let mut h = dashboard(MIXED);
-    let clock = id_of(&h, "clock");
+    let clock = id_of(&h, Kind::Clock);
     let at = |h: &Harness| tile(h, clock).map(|t| (t.col, t.row, t.w, t.h));
     let start = at(&h);
     h.press("f");
-    type_label(&mut h, "clock");
+    type_label(&mut h, Kind::Clock);
     h.press("ctrl+m");
     h.press("j");
     h.press("l");
@@ -1447,7 +1447,7 @@ fn undo_keys(issues: &mut Issues) {
 
     h.press("ctrl+e");
     h.press("f");
-    type_label(&mut h, "clock");
+    type_label(&mut h, Kind::Clock);
     h.press("x");
     if at(&h).is_some() {
         issues.add("undo: x in edit mode didn't remove the clock");
@@ -1471,7 +1471,7 @@ fn keyboard_editing(issues: &mut Issues) {
 
     // In from inside a widget.
     h.press("f");
-    type_label(&mut h, "wifi");
+    type_label(&mut h, Kind::Wifi);
     if mode(&h) != NavMode::Widget {
         issues.add("keyboard: typing the Wi-Fi label didn't enter it");
     }
@@ -1644,8 +1644,8 @@ fn keyboard_editing(issues: &mut Issues) {
     if mode(&h) != NavMode::Hints {
         issues.add("keyboard: f in edit mode doesn't show the hints");
     }
-    type_label(&mut h, "clock");
-    let clock = id_of(&h, "clock");
+    type_label(&mut h, Kind::Clock);
+    let clock = id_of(&h, Kind::Clock);
     if mode(&h) != NavMode::Off {
         issues.add("keyboard: picking a widget in edit mode entered it");
     }
@@ -1660,7 +1660,7 @@ fn keyboard_editing(issues: &mut Issues) {
     }
 
     // Its settings: a stepper, a switch, the text field. (Time format, Seconds, Date, Zones.)
-    let labels = testing::setting_labels("clock");
+    let labels = testing::setting_labels(Kind::Clock);
     let at = |l: &str| labels.iter().position(|x| *x == l).unwrap();
     let row = |h: &Harness, l: &str| rows(h)[labels.iter().position(|x| *x == l).unwrap()].clone();
     // The label put the keys on the widgets; Tab takes them to its settings.
@@ -1823,8 +1823,8 @@ fn keyboard_editing(issues: &mut Issues) {
 
     // Shape and removal, on the volume knob.
     h.press("f");
-    type_label(&mut h, "volume");
-    let volume = id_of(&h, "volume");
+    type_label(&mut h, Kind::Volume);
+    let volume = id_of(&h, Kind::Volume);
     let round = tile(&h, volume).unwrap().round;
     h.press("o");
     if tile(&h, volume).unwrap().round == round {
@@ -1979,7 +1979,7 @@ fn grid_shrink_and_grow(issues: &mut Issues) {
 fn sidebar_follows(issues: &mut Issues) {
     let mut h = dashboard(PACKED);
     h.ui().invoke_set_editing(true);
-    let clock = id_of(&h, "clock");
+    let clock = id_of(&h, Kind::Clock);
     h.ui().invoke_configure_widget(clock as i32);
     h.pump();
     h.ui().invoke_move_widget(clock as i32, 0, 2);
@@ -2000,7 +2000,7 @@ fn sidebar_follows(issues: &mut Issues) {
     // Packed: adding has nowhere to go and says so.
     let n = h.tiles().len();
     for _ in 0..3 {
-        h.ui().invoke_add_widget(testing::ui_kind("calendar"));
+        h.ui().invoke_add_widget(testing::ui_kind(Kind::Calendar));
         h.pump();
     }
     issues.check(&h, "sidebar: adding to a full grid");
@@ -2009,7 +2009,8 @@ fn sidebar_follows(issues: &mut Issues) {
         issues.add("sidebar: adding to a full grid added a widget that isn't shown");
     }
     // Resetting brings the default layout, and the settings close.
-    h.ui().invoke_configure_widget(id_of(&h, "calendar") as i32);
+    h.ui()
+        .invoke_configure_widget(id_of(&h, Kind::Calendar) as i32);
     h.ui().invoke_reset_layout();
     h.pump();
     issues.check(&h, "sidebar: reset the layout");
@@ -2137,7 +2138,7 @@ fn shortcut_hints(issues: &mut Issues) {
     let has = |h: &Harness, what: &str| hints(h).iter().any(|s| s.contains(what));
     let mut h = dashboard(MIXED);
     h.settle(300);
-    let clock = id_of(&h, "clock");
+    let clock = id_of(&h, Kind::Clock);
     // Outside edit mode they say how to begin, and what a widget has once entered.
     if !has(&h, "pick a widget") || !has(&h, "edit mode") {
         issues.add(format!(
@@ -2146,7 +2147,7 @@ fn shortcut_hints(issues: &mut Issues) {
         ));
     }
     h.press("f");
-    type_label(&mut h, "clock");
+    type_label(&mut h, Kind::Clock);
     for want in ["Ctrl+M move", "Ctrl+R resize", "e expand"] {
         if !has(&h, want) {
             issues.add(format!("hints: in the clock, no {want:?}: {:?}", hints(&h)));
@@ -2235,8 +2236,8 @@ fn pinning(issues: &mut Issues) {
     };
     let mut h = dashboard(MIXED);
     h.press("ctrl+e");
-    let clock = id_of(&h, "clock");
-    let calendar = id_of(&h, "calendar");
+    let clock = id_of(&h, Kind::Clock);
+    let calendar = id_of(&h, Kind::Calendar);
     let was = rect(&h, clock);
 
     h.ui().invoke_toggle_pin(clock as i32);
@@ -2350,13 +2351,13 @@ fn pinning(issues: &mut Issues) {
 /// where the first Escape closes the card and the second leaves.
 fn settings_card_keys(issues: &mut Issues) {
     let mut h = dashboard(MIXED);
-    let clock = id_of(&h, "clock");
+    let clock = id_of(&h, Kind::Clock);
     let nav = |h: &Harness| {
         let n = h.ui().global::<Nav>();
         (n.get_mode(), n.get_active_id())
     };
     h.press("f");
-    type_label(&mut h, "clock");
+    type_label(&mut h, Kind::Clock);
     if h.ui().get_editing() {
         issues.add("card: entering the clock opened edit mode");
     }
@@ -2377,7 +2378,7 @@ fn settings_card_keys(issues: &mut Issues) {
     issues.check(&h, "card: s in the clock");
 
     // The keys are on the rows: j goes down to Seconds, a switch that Space flips.
-    let labels = testing::setting_labels("clock");
+    let labels = testing::setting_labels(Kind::Clock);
     let at = labels.iter().position(|l| *l == "Seconds").unwrap();
     for _ in 0..at {
         h.press("j");
@@ -2465,10 +2466,10 @@ fn settings_card_keys(issues: &mut Issues) {
     let none = h
         .tiles()
         .into_iter()
-        .find(|t| testing::setting_labels(&t.kind).is_empty());
+        .find(|t| testing::setting_labels(t.kind).is_empty());
     if let Some(t) = none {
         h.press("f");
-        type_label(&mut h, &t.kind);
+        type_label(&mut h, t.kind);
         h.press("s");
         if h.ui().get_editing() {
             issues.add(format!(
@@ -2497,7 +2498,7 @@ fn click_picks(issues: &mut Issues) {
             t.row as f32 + tall as f32 / 2.0,
         )
     };
-    for kind in ["clock", "calendar", "clock"] {
+    for kind in [Kind::Clock, Kind::Calendar, Kind::Clock] {
         let t = tile(&h, id_of(&h, kind)).unwrap();
         let (x, y) = middle(&h, &t);
         h.click(x, y);
@@ -2514,7 +2515,7 @@ fn click_picks(issues: &mut Issues) {
     h.press("esc");
     h.ui().invoke_set_editing(true);
     h.settle(300);
-    let t = tile(&h, id_of(&h, "calendar")).unwrap();
+    let t = tile(&h, id_of(&h, Kind::Calendar)).unwrap();
     let (x, y) = middle(&h, &t);
     h.click(x, y);
     h.settle(100);
@@ -2538,14 +2539,14 @@ fn resize_gives_room_back(issues: &mut Issues) {
     let mut h = dashboard(ROOMY);
     h.ui().set_editing(true);
     h.settle(300);
-    let clock = id_of(&h, "clock");
+    let clock = id_of(&h, Kind::Clock);
     // Where the UI shows it, preview included (the layout itself only changes on a drop).
-    let at = |h: &Harness, kind: &str| {
+    let at = |h: &Harness, kind: Kind| {
         let id = id_of(h, kind) as i32;
         let w = h.ui().get_widgets().iter().find(|w| w.id == id).unwrap();
         (w.col, w.row, w.w, w.h)
     };
-    let home = (at(&h, "notes"), at(&h, "wifi"));
+    let home = (at(&h, Kind::Notes), at(&h, Kind::Wifi));
     let preview = |h: &mut Harness, w: i32, hh: i32| {
         let ok = h.ui().invoke_preview_resize(clock as i32, 0, 0, w, hh);
         h.settle(50);
@@ -2554,7 +2555,7 @@ fn resize_gives_room_back(issues: &mut Issues) {
     if !preview(&mut h, 6, 2) {
         issues.add("resize: growing the clock by two cells found no room");
     }
-    if at(&h, "notes") == home.0 {
+    if at(&h, Kind::Notes) == home.0 {
         issues.add("resize: growing the clock into the notes didn't push them aside");
     }
     // Grow further (down too), then shrink step by step: each size is planned from where the
@@ -2563,17 +2564,17 @@ fn resize_gives_room_back(issues: &mut Issues) {
     for (w, hh) in [(7, 3), (6, 2), (5, 2), (4, 2)] {
         preview(&mut h, w, hh);
     }
-    if (at(&h, "notes"), at(&h, "wifi")) != home {
+    if (at(&h, Kind::Notes), at(&h, Kind::Wifi)) != home {
         issues.add(format!(
             "resize: after shrinking back, the notes are at {:?} and wifi at {:?} instead of {:?}",
-            at(&h, "notes"),
-            at(&h, "wifi"),
+            at(&h, Kind::Notes),
+            at(&h, Kind::Wifi),
             home
         ));
     }
     h.ui().invoke_end_preview();
     h.settle(50);
-    if (at(&h, "notes"), at(&h, "wifi")) != home {
+    if (at(&h, Kind::Notes), at(&h, Kind::Wifi)) != home {
         issues.add("resize: ending the resize without a drop moved something");
     }
     issues.check(&h, "resize: grow and shrink in one resize");

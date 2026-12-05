@@ -636,8 +636,10 @@ impl Harness {
 }
 
 pub use super::a11y::{Element, Spoken};
-pub use super::probe::{Tile, can_be_round, kind_names, min_size, setting_labels, ui_kind};
+pub use super::probe::{Tile, can_be_round, min_size, setting_labels, ui_kind};
 pub use super::stress::{Failure, Monkey, Sandbox};
+pub use crate::tiles::Kind;
+pub use strum::IntoEnumIterator;
 
 /// What a test program is to run only part of, as libtest takes it: its first argument that is
 /// not a flag, so `cargo test --test edit -- grid` runs the scenarios with `grid` in their name,

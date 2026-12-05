@@ -10,14 +10,12 @@ use crate::{Nav, NavMode};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model};
 use std::collections::HashSet;
-use strum::IntoEnumIterator;
 
 /// One widget of the layout, visible or not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tile {
     pub id: u32,
-    /// The name config.kdl uses.
-    pub kind: String,
+    pub kind: Kind,
     pub round: bool,
     pub col: i32,
     pub row: i32,
@@ -30,13 +28,13 @@ pub struct Tile {
 }
 
 /// A tile without its id, to compare with one read back from the file.
-type ShapeKey = (String, bool, i32, i32, i32, i32, Vec<(String, String)>);
+type ShapeKey = (Kind, bool, i32, i32, i32, i32, Vec<(String, String)>);
 
 impl Tile {
     /// Where it is and what it is, without the id (which a reload hands out anew).
     fn shape_key(&self) -> ShapeKey {
         (
-            self.kind.clone(),
+            self.kind,
             self.round,
             self.col,
             self.row,
@@ -47,30 +45,23 @@ impl Tile {
     }
 }
 
-/// Every widget kind's config name, in the palette's order.
-pub fn kind_names() -> Vec<&'static str> {
-    Kind::iter().map(Kind::name).collect()
-}
-
 /// The setting labels a kind has, in the sidebar's order.
-pub fn setting_labels(kind: &str) -> Vec<&'static str> {
-    Kind::from_str_opt(kind)
-        .map(|k| k.info().settings.iter().map(|o| o.label()).collect())
-        .unwrap_or_default()
+pub fn setting_labels(kind: Kind) -> Vec<&'static str> {
+    kind.info().settings.iter().map(|o| o.label()).collect()
 }
 
-/// The UI's name for a kind, by its config name.
-pub fn ui_kind(kind: &str) -> crate::WidgetKind {
-    crate::tiles::kind_to_ui(Kind::from_str_opt(kind).expect("a widget kind"))
+/// The UI's name for a kind.
+pub fn ui_kind(kind: Kind) -> crate::WidgetKind {
+    crate::tiles::kind_to_ui(kind)
 }
 
 /// The (w, h) a kind may not shrink below, rectangular.
-pub fn min_size(kind: &str) -> (i32, i32) {
-    Kind::from_str_opt(kind).map_or((1, 1), |k| k.info().min_size)
+pub fn min_size(kind: Kind) -> (i32, i32) {
+    kind.info().min_size
 }
 
-pub fn can_be_round(kind: &str) -> bool {
-    Kind::from_str_opt(kind).is_some_and(|k| k.info().can_be_round)
+pub fn can_be_round(kind: Kind) -> bool {
+    kind.info().can_be_round
 }
 
 fn tiles_of(layout: &Layout) -> Vec<Tile> {
@@ -80,7 +71,7 @@ fn tiles_of(layout: &Layout) -> Vec<Tile> {
         .iter()
         .map(|p| Tile {
             id: p.id,
-            kind: p.kind.name().to_string(),
+            kind: p.kind,
             round: p.shape == Shape::Round,
             col: p.col,
             row: p.row,
@@ -191,10 +182,10 @@ impl Harness {
             if t.round && t.w != t.h {
                 out.push(format!("round {} #{} is {}x{}", t.kind, t.id, t.w, t.h));
             }
-            if t.round && !can_be_round(&t.kind) {
+            if t.round && !can_be_round(t.kind) {
                 out.push(format!("{} #{} is round but can't be", t.kind, t.id));
             }
-            let (mw, mh) = if t.round { (1, 1) } else { min_size(&t.kind) };
+            let (mw, mh) = if t.round { (1, 1) } else { min_size(t.kind) };
             if t.w < mw || t.h < mh {
                 out.push(format!(
                     "{} #{} is {}x{}, below its minimum {mw}x{mh}",
@@ -213,11 +204,9 @@ impl Harness {
                     t.kind, t.id, t.col, t.row, t.w, t.h
                 ));
             }
-            if let Some(kind) = Kind::from_str_opt(&t.kind) {
-                let p = layout.get(t.id).expect("the tile's widget");
-                for w in crate::widget_settings::check(kind, &p.settings) {
-                    out.push(format!("#{}: {w}", t.id));
-                }
+            let p = layout.get(t.id).expect("the tile's widget");
+            for w in crate::widget_settings::check(t.kind, &p.settings) {
+                out.push(format!("#{}: {w}", t.id));
             }
         }
         if !(crate::layout::COLUMNS.contains(&cols) && crate::layout::ROWS.contains(&rows)) {

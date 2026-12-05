@@ -4,7 +4,7 @@
 //! Slint wants one thread and one platform per process, so this is a plain program
 //! (`harness = false`) that runs each scenario in turn on a fresh dashboard.
 
-use niri_dash::testing::{Element, Harness};
+use niri_dash::testing::{Element, Harness, Kind};
 use niri_dash::{Control, testing};
 use niri_dash_system::{
     Demo, bluetooth, brightness, claude, clipboard, color, power, privacy, session, sleep, tray,
@@ -209,7 +209,7 @@ fn clipboard_history_follows_the_widget() {
     assert_eq!(clips(&h), 0);
 
     h.ui()
-        .invoke_add_widget_at(testing::ui_kind("clipboard"), 0, 0);
+        .invoke_add_widget_at(testing::ui_kind(Kind::Clipboard), 0, 0);
     h.pump();
     assert!(matches!(
         h.inbox.take::<clipboard::Command>(),

@@ -11,13 +11,24 @@ use niri_dash_system::Feed;
 use niri_dash_system::{Capabilities, Compositor};
 use std::str::FromStr;
 use strum::{
-    AsRefStr, EnumCount, EnumIter, EnumString, IntoEnumIterator, IntoStaticStr, VariantArray,
+    AsRefStr, Display, EnumCount, EnumIter, EnumString, IntoEnumIterator, IntoStaticStr,
+    VariantArray,
 };
 
 /// A widget type. Its name ([`Kind::name`]) is what config.kdl uses, and what the command line
 /// takes (`niri-dash app wifi`), so a typo there gets a "similar value" hint from clap.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, EnumIter, EnumCount, EnumString, AsRefStr, IntoStaticStr,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    EnumIter,
+    EnumCount,
+    EnumString,
+    AsRefStr,
+    IntoStaticStr,
+    Display,
 )]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[strum(serialize_all = "kebab-case")]

@@ -6,7 +6,7 @@
 
 use accesskit::{Action, NodeId, Role, TreeUpdate};
 use accesskit_consumer::Tree;
-use niri_dash::testing::{Harness, Sandbox, can_be_round, kind_names, min_size};
+use niri_dash::testing::{Harness, IntoEnumIterator, Kind, Sandbox, can_be_round, min_size};
 use slint::Model;
 use std::collections::HashSet;
 
@@ -168,7 +168,7 @@ fn walk(h: &mut Harness, said: &mut Vec<String>, problems: &mut Vec<String>) {
 }
 
 /// `kind` alone on the dashboard: its transcript and what's wrong with it.
-fn audit(kind: &str, shape: &str) -> (Vec<String>, Vec<String>) {
+fn audit(kind: Kind, shape: &str) -> (Vec<String>, Vec<String>) {
     let config = format!("layout {{\n    {kind} col=0 row=0 {shape}\n}}\n");
     let mut h = Harness::with_mock(&config);
     // What the mock system has to say arrives on its own time.
@@ -211,8 +211,8 @@ fn main() {
     let only = niri_dash::testing::filter();
     let mut bad = 0;
     let mut total = 0;
-    for kind in kind_names() {
-        if only.as_deref().is_some_and(|o| o != kind) {
+    for kind in Kind::iter() {
+        if only.as_deref().is_some_and(|o| o != kind.name()) {
             continue;
         }
         let (min_w, min_h) = min_size(kind);

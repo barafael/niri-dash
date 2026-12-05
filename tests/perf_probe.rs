@@ -10,7 +10,7 @@
 //!
 //! Headless, on the mock system, with the dashboard's files in a temporary directory.
 
-use niri_dash::testing::{Harness, Sandbox, default_config, kind_names, min_size};
+use niri_dash::testing::{Harness, IntoEnumIterator, Kind, Sandbox, default_config, min_size};
 use niri_dash_system::{Demo, bluetooth, claude, notifications, perf, power, tray, wifi, windows};
 use std::time::{Duration, Instant};
 
@@ -348,7 +348,7 @@ fn main() {
     }
     if mode == "all" || mode == "kinds" {
         println!("\nper widget, alone, large screen (cell {} px):", 100);
-        for kind in kind_names() {
+        for kind in Kind::iter() {
             let (w, hh) = min_size(kind);
             let (w, hh) = (w.max(4), hh.max(3));
             let cfg = format!(

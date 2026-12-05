@@ -5,7 +5,7 @@
 //! `cargo test --test keys -- wifi` limits it to one kind; what each widget's tips say goes to
 //! standard output.
 
-use niri_dash::testing::{Harness, Sandbox, can_be_round, kind_names, min_size};
+use niri_dash::testing::{Harness, IntoEnumIterator, Kind, Sandbox, can_be_round, min_size};
 use slint::{ComponentHandle, Model};
 
 /// The dashboard's own keys while a widget is entered: these do something, and its line of the
@@ -44,7 +44,7 @@ fn state(h: &Harness) -> (Result<Option<String>, String>, Vec<String>) {
 }
 
 /// `kind` alone on a dashboard of this size: what its tips say, and what's wrong.
-fn audit(kind: &str, shape: &str, size: (u32, u32)) -> (Vec<String>, Vec<String>) {
+fn audit(kind: Kind, shape: &str, size: (u32, u32)) -> (Vec<String>, Vec<String>) {
     let config = format!("layout {{\n    {kind} col=0 row=0 {shape}\n}}\n");
     let mut h = Harness::with_mock_sized(&config, size);
     h.settle(30);
@@ -98,8 +98,8 @@ fn main() {
     unsafe { std::env::set_var("LC_ALL", "C") };
     let only = niri_dash::testing::filter();
     let (mut bad, mut total) = (0, 0);
-    for kind in kind_names() {
-        if only.as_deref().is_some_and(|o| o != kind) {
+    for kind in Kind::iter() {
+        if only.as_deref().is_some_and(|o| o != kind.name()) {
             continue;
         }
         let (min_w, min_h) = min_size(kind);
