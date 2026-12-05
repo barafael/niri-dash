@@ -372,6 +372,8 @@ impl Capabilities {
 
 /// A part of the system a widget reads from. A standalone app only runs the ones its widget
 /// shows.
+#[enumflags2::bitflags]
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feed {
     Perf,

@@ -212,7 +212,7 @@ pub(super) fn start_system(
     Ok(sys::live(
         events,
         sys::Options {
-            feeds: solo.map(crate::tiles::feeds),
+            feeds: solo.map_or(enumflags2::BitFlags::all(), crate::tiles::feeds),
             wayland,
             // Only the dashboard runs night light; a standalone app asks it.
             hold_night_light: solo.is_none(),

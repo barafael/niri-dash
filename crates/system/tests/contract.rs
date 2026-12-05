@@ -6,6 +6,7 @@
 #[path = "../../../testbox/inside.rs"]
 mod inside;
 
+use enumflags2::BitFlags;
 use niri_dash_system::{
     Event, Options, Refused, Sink, System, Tell, audio, brightness, host, live, mock, power,
     session, simulated, wifi,
@@ -38,7 +39,7 @@ fn systems() -> Vec<Candidate> {
                 live(
                     events,
                     Options {
-                        feeds: None,
+                        feeds: BitFlags::all(),
                         wayland: false,
                         hold_night_light: false,
                         store: None,

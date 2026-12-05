@@ -7,6 +7,8 @@
 use crate::WidgetKind;
 use crate::layout::{Layout, WeatherConfig};
 #[cfg(not(target_arch = "wasm32"))]
+use enumflags2::BitFlags;
+#[cfg(not(target_arch = "wasm32"))]
 use niri_dash_system::Feed;
 use niri_dash_system::{Capabilities, Compositor};
 use std::str::FromStr;
@@ -724,43 +726,43 @@ pub fn caveat(caps: Capabilities, kind: Kind) -> Option<(String, bool)> {
 #[cfg(not(target_arch = "wasm32"))]
 /// The sources a standalone app of `kind` has to run. Clock and calendar tick on their own, the
 /// clipboard comes from the Wayland side.
-pub fn feeds(kind: Kind) -> &'static [Feed] {
+pub fn feeds(kind: Kind) -> BitFlags<Feed> {
     match kind {
-        Kind::Clock | Kind::Calendar | Kind::Clipboard | Kind::Session => &[],
+        Kind::Clock | Kind::Calendar | Kind::Clipboard | Kind::Session => BitFlags::empty(),
         Kind::SystemMonitor | Kind::Memory | Kind::Disks | Kind::Network | Kind::Gpu => {
-            &[Feed::Perf]
+            Feed::Perf.into()
         }
-        Kind::Windows => &[Feed::Compositor],
-        Kind::ClaudeSessions => &[Feed::Claude],
-        Kind::ClaudeUsage => &[Feed::ClaudeUsage],
-        Kind::Wifi => &[Feed::Wifi],
-        Kind::Bluetooth => &[Feed::Bluetooth],
-        Kind::Battery => &[Feed::Power, Feed::Inhibit],
-        Kind::Volume => &[Feed::Audio],
-        Kind::Brightness => &[Feed::Brightness],
-        Kind::Notifications => &[Feed::Notifications],
-        Kind::Tray => &[Feed::Tray],
-        Kind::Media => &[Feed::Media],
-        Kind::Weather => &[Feed::Weather],
-        Kind::Mascot => &[],
-        Kind::Privacy => &[Feed::Compositor, Feed::Privacy],
-        Kind::Notes => &[],
-        Kind::Timer => &[Feed::Notifications],
-        Kind::Stopwatch => &[],
-        Kind::ColorPicker => &[],
-        Kind::KeyboardLayout => &[Feed::Compositor],
+        Kind::Windows => Feed::Compositor.into(),
+        Kind::ClaudeSessions => Feed::Claude.into(),
+        Kind::ClaudeUsage => Feed::ClaudeUsage.into(),
+        Kind::Wifi => Feed::Wifi.into(),
+        Kind::Bluetooth => Feed::Bluetooth.into(),
+        Kind::Battery => Feed::Power | Feed::Inhibit,
+        Kind::Volume => Feed::Audio.into(),
+        Kind::Brightness => Feed::Brightness.into(),
+        Kind::Notifications => Feed::Notifications.into(),
+        Kind::Tray => Feed::Tray.into(),
+        Kind::Media => Feed::Media.into(),
+        Kind::Weather => Feed::Weather.into(),
+        Kind::Mascot => BitFlags::empty(),
+        Kind::Privacy => Feed::Compositor | Feed::Privacy,
+        Kind::Notes => BitFlags::empty(),
+        Kind::Timer => Feed::Notifications.into(),
+        Kind::Stopwatch => BitFlags::empty(),
+        Kind::ColorPicker => BitFlags::empty(),
+        Kind::KeyboardLayout => Feed::Compositor.into(),
         // A standalone night-light app asks the daemon, which holds the gamma control (or the
         // pause of KWin's night light).
-        Kind::NightLight => &[Feed::NightLight],
-        Kind::RemovableDrives => &[Feed::Drives],
-        Kind::Phone => &[Feed::Phone],
-        Kind::AudioDevices => &[Feed::Audio],
+        Kind::NightLight => Feed::NightLight.into(),
+        Kind::RemovableDrives => Feed::Drives.into(),
+        Kind::Phone => Feed::Phone.into(),
+        Kind::AudioDevices => Feed::Audio.into(),
         // The sleep timer's actor always runs; there is nothing to watch.
-        Kind::SleepTimer => &[],
+        Kind::SleepTimer => BitFlags::empty(),
         // Its notices are local ones, like the timer's.
-        Kind::Pomodoro => &[Feed::Notifications],
-        Kind::About => &[],
-        Kind::NiriDashInfo => &[],
+        Kind::Pomodoro => Feed::Notifications.into(),
+        Kind::About => BitFlags::empty(),
+        Kind::NiriDashInfo => BitFlags::empty(),
     }
 }
 

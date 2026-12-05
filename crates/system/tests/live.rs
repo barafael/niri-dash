@@ -8,6 +8,7 @@
 #[path = "../../../testbox/inside.rs"]
 mod inside;
 
+use enumflags2::BitFlags;
 use niri_dash_system::{
     Event, Feed, Options, Sink, Tell, bluetooth, live, notifications, power, wifi,
 };
@@ -21,12 +22,12 @@ struct System {
 }
 
 impl System {
-    fn start(feeds: &'static [Feed]) -> Self {
+    fn start(feeds: BitFlags<Feed>) -> Self {
         let (sink, events) = Sink::<Event>::channel();
         let started = live(
             sink,
             Options {
-                feeds: Some(feeds),
+                feeds,
                 wayland: false,
                 hold_night_light: false,
                 store: None,
@@ -455,7 +456,7 @@ struct Scenario {
 
 /// Wi-Fi goes off when told to, and comes back.
 fn wifi_toggles() -> Result<(), String> {
-    let sys = System::start(&[Feed::Wifi]);
+    let sys = System::start(Feed::Wifi.into());
     let first = sys
         .wifi(WAIT, |s| s.available)
         .ok_or("no Wi-Fi device was reported")?;
@@ -473,7 +474,7 @@ fn wifi_toggles() -> Result<(), String> {
 
 /// The Bluetooth adapter goes off when told to, and comes back.
 fn bluetooth_toggles() -> Result<(), String> {
-    let sys = System::start(&[Feed::Bluetooth]);
+    let sys = System::start(Feed::Bluetooth.into());
     let first = sys
         .bluetooth(WAIT, |s| s.available)
         .ok_or("no Bluetooth adapter was reported")?;
@@ -492,7 +493,7 @@ fn bluetooth_toggles() -> Result<(), String> {
 /// The battery of a device that UPower knows (a mouse) is reported with its charge. (The
 /// machine's own battery comes from sysfs, which a container can't fake.)
 fn peripheral_battery_is_reported() -> Result<(), String> {
-    let sys = System::start(&[Feed::Power]);
+    let sys = System::start(Feed::Power.into());
     let state = sys
         .wait_for(WAIT, |e| match e {
             Event::Power(power::Event::State(s)) if !s.peripherals.is_empty() => Some(s.clone()),
@@ -514,7 +515,7 @@ fn peripheral_battery_is_reported() -> Result<(), String> {
 fn notification_is_kept_and_dismissed() -> Result<(), String> {
     use std::collections::HashMap;
     use zbus::zvariant::Value;
-    let sys = System::start(&[Feed::Notifications]);
+    let sys = System::start(Feed::Notifications.into());
     let notes = |sys: &System, want: &dyn Fn(&notifications::State) -> bool| {
         sys.wait_for(WAIT, |e| match e {
             Event::Notifications(notifications::Event::State(s)) if want(s) => Some(s.clone()),
@@ -577,7 +578,7 @@ fn check(ok: bool, why: impl FnOnce() -> String) -> Result<(), String> {
 /// The air changes under a running system: networks come, merge, fade and go; the person joins
 /// one, leaves it, forgets it, looks at another's details, and turns the radio off and on.
 fn wifi_follows_the_air() -> Result<(), String> {
-    let sys = System::start(&[Feed::Wifi]);
+    let sys = System::start(Feed::Wifi.into());
     let world = Bus::system()?;
     let ssids = |s: &Seen| -> Vec<String> {
         s.wifi
@@ -749,7 +750,7 @@ fn wifi_follows_the_air() -> Result<(), String> {
 fn bluetooth_session() -> Result<(), String> {
     const KEYS: &str = "11:22:33:44:55:66";
     const BUDS: &str = "AA:BB:CC:DD:EE:02";
-    let sys = System::start(&[Feed::Bluetooth]);
+    let sys = System::start(Feed::Bluetooth.into());
     let world = Bus::system()?;
     let find = |s: &Seen, address: &str| -> Option<bluetooth::Device> {
         let b = s.bluetooth.as_ref()?;
@@ -885,7 +886,7 @@ fn bluetooth_session() -> Result<(), String> {
 
 /// Device batteries come and go and drain, as a mouse's does in a day.
 fn peripheral_batteries_live() -> Result<(), String> {
-    let sys = System::start(&[Feed::Power]);
+    let sys = System::start(Feed::Power.into());
     let world = Bus::system()?;
     let level = |s: &Seen, name: &str| -> Option<i32> {
         s.power
@@ -950,7 +951,7 @@ fn peripheral_batteries_live() -> Result<(), String> {
 /// A busy notification session: several programs, an urgent one, a replacement, a program that
 /// withdraws its own, do not disturb, an action, dismissing and clearing.
 fn notifications_busy_session() -> Result<(), String> {
-    let sys = System::start(&[Feed::Notifications]);
+    let sys = System::start(Feed::Notifications.into());
     let world = Bus::session()?;
     let with = |s: &Seen, id: u32| -> Option<notifications::Notification> {
         s.notes.as_ref()?.items.iter().find(|n| n.id == id).cloned()
@@ -1090,7 +1091,7 @@ fn the_whole_system_under_strain() -> Result<(), String> {
     let started = live(
         sink,
         Options {
-            feeds: None,
+            feeds: BitFlags::all(),
             wayland: false,
             hold_night_light: false,
             store: None,
@@ -1214,7 +1215,7 @@ fn the_whole_system_under_strain() -> Result<(), String> {
 
     // Stop it by letting go of every sender; a new system takes the bus names over.
     drop(sys);
-    let again = System::start(&[Feed::Notifications]);
+    let again = System::start(Feed::Notifications.into());
     again
         .until("a second system becoming the notification server", |s| {
             s.notes.as_ref().filter(|n| n.server).map(|_| ())
@@ -1230,7 +1231,7 @@ fn the_whole_system_under_strain() -> Result<(), String> {
 /// at the opposite of the last state it reported, so taps that come before that state changes
 /// all aim at the same target, and a burst of quick taps does the work of one.
 fn quick_taps_on_a_radio() -> Result<(), String> {
-    let sys = System::start(&[Feed::Wifi, Feed::Bluetooth]);
+    let sys = System::start(Feed::Wifi | Feed::Bluetooth);
     let world = Bus::system()?;
     sys.until("both radios on", |s| {
         (s.wifi.as_ref()?.enabled && s.bluetooth.as_ref()?.powered).then_some(())

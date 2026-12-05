@@ -14,6 +14,8 @@ thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 strum.workspace = true
+# Which feeds a standalone app runs (`Feed`).
+enumflags2.workspace = true
 # config.kdl, which the store keeps (`store`).
 kdl.workspace = true
 # Where config.kdl and state.json are (`paths`); a browser has none, and the page keeps them.

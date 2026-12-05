@@ -13,14 +13,15 @@ use crate::sources::{
     inhibit::Inhibit, kdeconnect::KdeConnect, media::Media, notifications::Notifications,
     tray::Tray, udisks::Drives, weather::Weather, wifi::Wifi,
 };
+use enumflags2::BitFlags;
 use smithay_client_toolkit::reexports::client::Connection;
 use std::future::Future;
 use std::time::Duration;
 
 /// How the live system is started.
 pub struct Options {
-    /// The feeds to run; None runs all of them (the dashboard).
-    pub feeds: Option<&'static [Feed]>,
+    /// The feeds to run: all of them for the dashboard.
+    pub feeds: BitFlags<Feed>,
     /// Use Wayland, on a connection of the system's own (to `WAYLAND_DISPLAY`): for the
     /// clipboard, night light's gamma tables and, on KWin, the window list. false: none of these,
     /// as in an offscreen snapshot.
@@ -128,13 +129,12 @@ fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
 /// stay idle) and the actors in front of them.
 fn start(
     ctx: &Ctx,
-    feeds: Option<&'static [Feed]>,
+    feeds: BitFlags<Feed>,
     hold_night_light: bool,
     wayland: Option<wayland::Handles>,
     store: Sender<store::Command>,
 ) -> Router {
-    let wants = |f: Feed| feeds.is_none_or(|fs| fs.contains(&f));
-    let feed = |f: Feed| ctx.live_if(wants(f));
+    let feed = |f: Feed| ctx.live_if(feeds.contains(f));
     sources::perf::start(feed(Feed::Perf));
     compositor::start(feed(Feed::Compositor));
     sources::power::start(feed(Feed::Power));
