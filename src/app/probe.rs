@@ -59,8 +59,9 @@ pub fn can_be_round(kind: Kind) -> bool {
 }
 
 fn tiles_of(layout: &Layout) -> Vec<Tile> {
-    let shown: HashSet<u32> = layout.visible().iter().map(|p| p.id).collect();
+    let shown: HashSet<u32> = layout.board.visible().iter().map(|p| p.id).collect();
     layout
+        .board
         .widgets
         .iter()
         .map(|p| Tile {
@@ -154,7 +155,7 @@ impl Harness {
     /// The grid in use, and whether config.kdl sets it (rather than the screen).
     pub fn grid(&self) -> (i32, i32, bool) {
         let l = self.app().layout.borrow();
-        (l.cols, l.rows, l.grid.is_some())
+        (l.board.cols, l.board.rows, l.grid.is_some())
     }
 
     /// Everything that disagrees or breaks a rule, empty if all is well. Call when no drag is
@@ -165,7 +166,7 @@ impl Harness {
         let ui = self.ui();
         let layout = app.layout.borrow();
         let tiles = tiles_of(&layout);
-        let (cols, rows) = (layout.cols, layout.rows);
+        let (cols, rows) = (layout.board.cols, layout.board.rows);
 
         // The rules of a layout.
         let mut seen = HashSet::new();
@@ -198,7 +199,7 @@ impl Harness {
                     t.kind, t.id, t.col, t.row, t.w, t.h
                 ));
             }
-            let p = layout.get(t.id).expect("the tile's widget");
+            let p = layout.board.get(t.id).expect("the tile's widget");
             for w in crate::widget_settings::check(t.kind, &p.settings) {
                 out.push(format!("#{}: {w}", t.id));
             }
@@ -215,6 +216,7 @@ impl Harness {
                 .map(|w| (w.id as u32, w.col, w.row, w.w, w.h))
                 .collect();
             let want: Vec<_> = layout
+                .board
                 .visible()
                 .iter()
                 .map(|p| (p.id, p.col, p.row, p.w, p.h))
@@ -223,11 +225,11 @@ impl Harness {
                 out.push(format!("the UI shows {shown:?}, the layout has {want:?}"));
             }
         }
-        if ui.get_hidden_widgets() as usize != layout.hidden_count() {
+        if ui.get_hidden_widgets() as usize != layout.board.hidden_count() {
             out.push(format!(
                 "the UI says {} hidden, the layout has {}",
                 ui.get_hidden_widgets(),
-                layout.hidden_count()
+                layout.board.hidden_count()
             ));
         }
         if (ui.get_cols(), ui.get_rows()) != (cols, rows) {
@@ -272,6 +274,7 @@ impl Harness {
         if nav.get_mode() == NavMode::Widget
             && !ui.get_solo()
             && !layout
+                .board
                 .visible()
                 .iter()
                 .any(|p| p.id as i32 == nav.get_active_id())
@@ -285,7 +288,7 @@ impl Harness {
         // The sidebar's settings are the open widget's.
         let open = ui.get_settings_id();
         if open != 0 {
-            match layout.get(open as u32) {
+            match layout.board.get(open as u32) {
                 None => out.push(format!("settings open for #{open}, which is gone")),
                 Some(p) => {
                     let rows = ui.get_setting_rows();

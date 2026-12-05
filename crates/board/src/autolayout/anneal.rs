@@ -12,15 +12,16 @@
 //! Nothing makes it grow, so empty space stays empty.
 
 use super::{
-    Cells, EdgeMode, Grid, Item, Params, Rect, Rng, Tried, affinity::Affinity, capped, cascade,
+    Cells, EdgeMode, Grid, Item, Params, Rect, Rng, Tried, affinity::affinity, capped, cascade,
 };
+use crate::Tile;
 
 /// Moves per widget at effort 1.
 const STEPS_PER_WIDGET: f32 = 4000.0;
 
 /// What a layout costs, the pieces that can be told one widget at a time.
-pub(super) struct Energy<'a> {
-    items: &'a [Item],
+pub(super) struct Energy<'a, K: Tile> {
+    items: &'a [Item<K>],
     p: &'a Params,
     cols: i32,
     rows: i32,
@@ -30,11 +31,11 @@ pub(super) struct Energy<'a> {
     n: f32,
 }
 
-impl<'a> Energy<'a> {
-    pub fn new(items: &'a [Item], grid: Grid, p: &'a Params, affinity: &Affinity) -> Self {
+impl<'a, K: Tile> Energy<'a, K> {
+    pub fn new(items: &'a [Item<K>], grid: Grid, p: &'a Params) -> Self {
         let like = items
             .iter()
-            .map(|a| items.iter().map(|b| affinity.get(a.kind, b.kind)).collect())
+            .map(|a| items.iter().map(|b| affinity(a.kind, b.kind)).collect())
             .collect();
         Self {
             items,
@@ -166,15 +167,11 @@ impl Mass {
 
 /// How much liking is satisfied, for the line under the buttons: of the pairs that like each
 /// other at least this much, how many touch; and how many of those that dislike each other do.
-pub(super) fn tally(
-    items: &[Item],
-    rects: &[(usize, Rect)],
-    affinity: &Affinity,
-) -> (usize, usize, usize) {
+pub(super) fn tally<K: Tile>(items: &[Item<K>], rects: &[(usize, Rect)]) -> (usize, usize, usize) {
     let (mut liked, mut touching, mut disliked) = (0, 0, 0);
     for (n, &(i, a)) in rects.iter().enumerate() {
         for &(j, b) in &rects[n + 1..] {
-            let v = affinity.get(items[i].kind, items[j].kind);
+            let v = affinity(items[i].kind, items[j].kind);
             let touch = touches(&a, &b);
             if v >= 0.5 {
                 liked += 1;
@@ -195,14 +192,13 @@ fn touches(a: &Rect, b: &Rect) -> bool {
 }
 
 /// The cost of a layout `placed` under `p`, for choosing between tries.
-pub(super) fn energy(
-    items: &[Item],
+pub(super) fn energy<K: Tile>(
+    items: &[Item<K>],
     placed: &[(usize, Rect)],
     grid: Grid,
     p: &Params,
-    affinity: &Affinity,
 ) -> f32 {
-    let e = Energy::new(items, grid, p, affinity);
+    let e = Energy::new(items, grid, p);
     let mut rects = vec![None; items.len()];
     for &(i, r) in placed {
         rects[i] = Some(r);
@@ -213,12 +209,11 @@ pub(super) fn energy(
 /// One search. `order` is the widgets' order (the start is first fit along it) and `seed`
 /// makes the search repeat itself. Widgets that find no room even at their smallest size are
 /// added to `dropped`.
-pub(super) fn anneal(
-    items: &[Item],
+pub(super) fn anneal<K: Tile>(
+    items: &[Item<K>],
     order: &[usize],
     walls: Grid,
     p: &Params,
-    affinity: &Affinity,
     seed: u32,
     mut dropped: Vec<usize>,
 ) -> Tried {
@@ -247,7 +242,7 @@ pub(super) fn anneal(
         })
         .collect();
 
-    let e = Energy::new(items, walls, p, affinity);
+    let e = Energy::new(items, walls, p);
     let mut rng = Rng(u64::from(seed).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x1234_5678_9ABC_DEF1);
     let mut mass = Mass::default();
     for r in rects.iter().flatten() {
@@ -313,8 +308,8 @@ fn collect(order: &[usize], rects: &[Option<Rect>]) -> Vec<(usize, Rect)> {
 
 /// What a move may do, the same for a whole run: which widgets move, how small each may get, and
 /// the grid.
-struct Moves<'a> {
-    items: &'a [Item],
+struct Moves<'a, K: Tile> {
+    items: &'a [Item<K>],
     /// The widgets that may move.
     active: &'a [usize],
     /// The smallest each widget may get.
@@ -323,7 +318,7 @@ struct Moves<'a> {
     rows: i32,
 }
 
-impl Moves<'_> {
+impl<K: Tile> Moves<'_, K> {
     /// A random move that is legal, or none (it ran into something): new rectangles for one or
     /// two widgets (the second may be none), at most `radius` cells away for a shift.
     fn propose(
@@ -427,7 +422,12 @@ impl Moves<'_> {
 }
 
 /// How the energy changes if `m` is made.
-fn delta(e: &Energy, rects: &[Option<Rect>], mass: &Mass, m: &[Option<(usize, Rect)>; 2]) -> f32 {
+fn delta<K: Tile>(
+    e: &Energy<K>,
+    rects: &[Option<Rect>],
+    mass: &Mass,
+    m: &[Option<(usize, Rect)>; 2],
+) -> f32 {
     let moved: Vec<usize> = m.iter().flatten().map(|&(i, _)| i).collect();
     let before = e.part(&moved, &|i| rects[i]);
     let after = e.part(&moved, &|i| {

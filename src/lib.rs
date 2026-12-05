@@ -15,7 +15,7 @@
 slint::include_modules!();
 
 mod app;
-mod autolayout;
+use niri_dash_board::autolayout;
 #[cfg(test)]
 mod book;
 mod build_info;
@@ -34,7 +34,7 @@ mod desktop;
 mod gpu;
 mod layout;
 mod mascots;
-mod nav;
+use niri_dash_board::nav;
 mod pomodoro;
 #[cfg(not(target_arch = "wasm32"))]
 mod shell;

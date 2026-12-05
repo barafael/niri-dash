@@ -1,17 +1,14 @@
-//! Keyboard navigation between widgets: the hint labels `f` shows on each tile, and which tile
+//! Keyboard navigation between tiles: the hint labels `f` shows on each tile, and which tile
 //! Ctrl+h/j/k/l moves to.
 //!
-//! Each kind of widget has a label of its own, two letters ([`crate::tiles::KindInfo::hint`]):
-//! `vo` for the volume, `cl` for the clock, `cs` for claude-sessions. As all of them are two
-//! letters and no two are the same, none is the start of another, and a widget keeps its label
-//! wherever it goes and whatever else is on the dashboard. Several widgets of one kind add a
-//! number (`cl1`, `cl2`). A widget can also have one given in config.kdl (`hint="x"`), which
-//! the file's checks keep clear of the others (`crate::layout`).
+//! Each kind of tile has a label of its own, two letters ([`crate::KindInfo::hint`]): in
+//! niri-dash `vo` for the volume, `cl` for the clock. As all of them are two letters and no two
+//! are the same, none is the start of another, and a tile keeps its label wherever it goes and
+//! whatever else is on the board. Several tiles of one kind add a number (`cl1`, `cl2`). A tile
+//! can also have one given in the config (`hint="x"`), which [`check_hints`] keeps clear of the
+//! others.
 
-use crate::layout::Rect;
-
-use crate::tiles::Kind;
-use strum::IntoEnumIterator;
+use crate::{Placed, Rect, Tile};
 
 /// `f` shows the hints and, before anything is typed, hides them again (app.slint), so no
 /// label may start with it.
@@ -22,12 +19,12 @@ const TRIGGER: char = 'f';
 /// config.kdl, already checked there), or else its kind's. Widgets of one kind without labels
 /// of their own are numbered in id order, the numbers all one width so `1` isn't the start of
 /// `10` (`no01` to `no12`).
-pub fn assign_hints(widgets: &[(u32, Kind, Option<&str>)]) -> Vec<String> {
+pub fn assign_hints<K: Tile>(widgets: &[(u32, K, Option<&str>)]) -> Vec<String> {
     let mut labels: Vec<String> = widgets
         .iter()
         .map(|&(_, _, own)| own.unwrap_or_default().to_string())
         .collect();
-    for kind in Kind::iter() {
+    for &kind in K::ALL {
         let mut of_kind: Vec<usize> = (0..widgets.len())
             .filter(|&i| widgets[i].1 == kind && labels[i].is_empty())
             .collect();
@@ -45,20 +42,72 @@ pub fn assign_hints(widgets: &[(u32, Kind, Option<&str>)]) -> Vec<String> {
     labels
 }
 
-/// The widget whose label is `typed`: `Ok(Some(i))` for a full match, `Ok(None)` while `typed` is
-/// still the start of some label, `Err(())` when it matches nothing.
-pub fn pick(labels: &[String], typed: &str) -> Result<Option<usize>, ()> {
+/// What may be a tile's own label (`hint="…"`): letters and digits, lower case, and not
+/// starting with `f` or `q` (the first shows and hides the labels, the second leaves them).
+pub fn hint_ok(hint: &str) -> bool {
+    !hint.is_empty()
+        && hint
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && !hint.starts_with(['f', 'q'])
+}
+
+/// Drop the `hint`s that can't be used, saying why: not [`hint_ok`], or clashing with a kind's
+/// own label ([`crate::KindInfo::hint`]) or one before it in the file. Two labels clash when one
+/// is the start of the other: typing the longer would stop at the shorter.
+pub fn check_hints<K: Tile>(widgets: &mut [Placed<K>], warnings: &mut Vec<String>) {
+    let clash = |a: &str, b: &str| a.starts_with(b) || b.starts_with(a);
+    let mut taken: Vec<String> = Vec::new();
+    for w in widgets {
+        let Some(hint) = w.hint.take() else { continue };
+        let name = w.kind.name();
+        if !hint_ok(&hint) {
+            warnings.push(format!(
+                "{name}: hint \"{hint}\" must be lower-case letters and digits, not starting with f or q"
+            ));
+        } else if let Some(kind) = K::ALL.iter().find(|k| clash(k.info().hint, &hint)) {
+            warnings.push(format!(
+                "{name}: hint \"{hint}\" clashes with \"{}\" ({})",
+                kind.info().hint,
+                kind.name()
+            ));
+        } else if let Some(other) = taken.iter().find(|t| clash(t, &hint)) {
+            warnings.push(format!(
+                "{name}: hint \"{hint}\" clashes with \"{other}\" before it"
+            ));
+        } else {
+            taken.push(hint.clone());
+            w.hint = Some(hint);
+        }
+    }
+}
+
+/// What typing some letters of a label came to ([`pick`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Picked {
+    /// The whole label of the tile at this index.
+    Tile(usize),
+
+    /// The start of some label: more letters to come.
+    Start,
+
+    /// No label starts so.
+    Nothing,
+}
+
+/// The tile whose label is `typed`, of the `labels` of all of them.
+pub fn pick(labels: &[String], typed: &str) -> Picked {
     let typed = typed.to_lowercase();
     if typed.is_empty() {
-        return Ok(None);
+        return Picked::Start;
     }
     if let Some(i) = labels.iter().position(|l| *l == typed) {
-        return Ok(Some(i));
+        return Picked::Tile(i);
     }
     if labels.iter().any(|l| l.starts_with(&typed)) {
-        Ok(None)
+        Picked::Start
     } else {
-        Err(())
+        Picked::Nothing
     }
 }
 
@@ -324,6 +373,7 @@ pub fn pack(tips: &[Tip], width: f32) -> Vec<Vec<Tip>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Kind;
 
     fn tip(key: &str, does: &str) -> Tip {
         Tip {
@@ -437,13 +487,16 @@ mod tests {
 
     #[test]
     fn every_kind_has_two_letters_of_its_own() {
-        let hints: Vec<String> = Kind::iter().map(|k| k.info().hint.to_string()).collect();
+        let hints: Vec<String> = Kind::ALL
+            .iter()
+            .map(|k| k.info().hint.to_string())
+            .collect();
         for h in &hints {
             assert!(
                 h.len() == 2 && h.chars().all(|c| c.is_ascii_lowercase()),
                 "{h:?}"
             );
-            assert!(crate::layout::hint_ok(h), "{h:?}");
+            assert!(hint_ok(h), "{h:?}");
         }
         assert_sound(&hints);
     }
@@ -490,7 +543,7 @@ mod tests {
 
     #[test]
     fn many_of_every_kind() {
-        let kinds: Vec<Kind> = Kind::iter().collect();
+        let kinds: Vec<Kind> = Kind::ALL.to_vec();
         let all: Vec<(u32, Kind)> = (0..120)
             .map(|i| (i, kinds[i as usize % kinds.len()]))
             .collect();
@@ -500,10 +553,10 @@ mod tests {
     #[test]
     fn picking() {
         let l: Vec<String> = ["ca", "cb", "da"].map(String::from).into();
-        assert_eq!(pick(&l, "c"), Ok(None));
-        assert_eq!(pick(&l, "CB"), Ok(Some(1)));
-        assert_eq!(pick(&l, "x"), Err(()));
-        assert_eq!(pick(&l, "cx"), Err(()));
+        assert_eq!(pick(&l, "c"), Picked::Start);
+        assert_eq!(pick(&l, "CB"), Picked::Tile(1));
+        assert_eq!(pick(&l, "x"), Picked::Nothing);
+        assert_eq!(pick(&l, "cx"), Picked::Nothing);
     }
 
     #[test]

@@ -7,6 +7,7 @@ use crate::nav::Dir;
 use crate::tiles::{Group, Kind};
 use crate::tiles::{caveat, kind_from_ui, kind_to_ui};
 use crate::{Dash, PaletteGroup, PaletteItem, WidgetInst};
+use niri_dash_board::Turn;
 use niri_dash_system::store::StateOp;
 use slint::{ComponentHandle, Model};
 use std::rc::Rc;
@@ -79,12 +80,13 @@ impl App {
             return;
         }
         self.ui()
-            .set_hidden_widgets(self.layout.borrow().hidden_count() as i32);
+            .set_hidden_widgets(self.layout.borrow().board.hidden_count() as i32);
         let preview = self.preview.borrow();
         let us = self.locale.us;
         let mut new: Vec<WidgetInst> = self
             .layout
             .borrow()
+            .board
             .visible()
             .into_iter()
             .map(|p| {
@@ -103,7 +105,10 @@ impl App {
         let ids: Vec<(u32, Kind, Option<&str>)> = new
             .iter()
             .map(|w| {
-                let own = layout.get(w.id as u32).and_then(|p| p.hint.as_deref());
+                let own = layout
+                    .board
+                    .get(w.id as u32)
+                    .and_then(|p| p.hint.as_deref());
                 (w.id as u32, kind_from_ui(w.kind), own)
             })
             .collect();
@@ -157,6 +162,7 @@ impl App {
             Some(k) if k == kind => vec![layout.solo_widget(kind)],
             Some(_) => Vec::new(),
             None => layout
+                .board
                 .visible()
                 .into_iter()
                 .filter(|p| p.kind == kind)
@@ -175,7 +181,7 @@ impl App {
     fn note_picked(&self) {
         let ui = self.ui();
         let id = ui.get_settings_id();
-        ui.set_settings_pinned(id != 0 && self.layout.borrow().is_pinned(id as u32));
+        ui.set_settings_pinned(id != 0 && self.layout.borrow().board.is_pinned(id as u32));
     }
 
     fn set_preview(&self, p: Option<Preview>) {
@@ -189,9 +195,9 @@ impl App {
     /// Why widget `id` can't go to `target`, for the toast.
     fn refusal(&self, id: u32, target: crate::layout::Rect) -> &'static str {
         let l = self.layout.borrow();
-        if l.is_pinned(id) {
+        if l.board.is_pinned(id) {
             "Pinned: unpin it first (p)"
-        } else if l.pins(id).iter().any(|r| r.overlaps(&target)) {
+        } else if l.board.pins(id).iter().any(|r| r.overlaps(&target)) {
             "A pinned widget is in the way"
         } else {
             "No room there"
@@ -202,8 +208,12 @@ impl App {
     /// it went).
     fn place_by_key(&self, id: u32, target: crate::layout::Rect, prefer: (i32, i32)) {
         self.set_preview(None);
-        let before = self.layout.borrow().snapshot();
-        let placed = self.layout.borrow_mut().place_reflow(id, target, prefer);
+        let before = self.layout.borrow().board.snapshot();
+        let placed = self
+            .layout
+            .borrow_mut()
+            .board
+            .place_reflow(id, target, prefer);
         if placed {
             // One move or resize mode is one change: `u` puts the widget back where it started.
             self.record(&format!("move {}", self.title(id)), Some("keys"), before);
@@ -216,7 +226,7 @@ impl App {
     /// Move mode (Ctrl+M): move widget `id` one cell that way.
     fn nudge(&self, id: u32, dir: Dir) {
         let (dc, dr) = dir.step();
-        let Some(r) = self.layout.borrow().get(id).map(Placed::rect) else {
+        let Some(r) = self.layout.borrow().board.get(id).map(Placed::rect) else {
             return;
         };
         let target = crate::layout::Rect {
@@ -235,7 +245,7 @@ impl App {
         for edge in std::iter::once(first).chain(second) {
             let target = {
                 let l = self.layout.borrow();
-                let Some(p) = l.get(id) else { return };
+                let Some(p) = l.board.get(id) else { return };
                 crate::nav::resized(
                     p.rect(),
                     edge,
@@ -247,10 +257,11 @@ impl App {
             // At its smallest, shrinking does nothing.
             let Some(target) = target else { return };
             self.set_preview(None);
-            let before = self.layout.borrow().snapshot();
+            let before = self.layout.borrow().board.snapshot();
             if self
                 .layout
                 .borrow_mut()
+                .board
                 .place_reflow(id, target, edge.step())
             {
                 self.record(&format!("resize {}", self.title(id)), Some("keys"), before);
@@ -269,13 +280,14 @@ impl App {
     fn title(&self, id: u32) -> &'static str {
         self.layout
             .borrow()
+            .board
             .get(id)
             .map_or("a widget", |p| p.kind.info().title)
     }
 
     /// Tell the status line how big the widget is now.
     fn size_note(&self, id: u32) {
-        let note = self.layout.borrow().get(id).map(|p| {
+        let note = self.layout.borrow().board.get(id).map(|p| {
             let r = p.rect();
             format!("{} {}×{}", p.kind.info().title, r.w, r.h)
         });
@@ -284,7 +296,7 @@ impl App {
 
     /// The main direction of a move, used to prefer pushing others that way.
     fn direction(&self, id: u32, col: i32, row: i32) -> (i32, i32) {
-        let Some((from_col, from_row)) = self.layout.borrow().get(id).map(|p| (p.col, p.row))
+        let Some((from_col, from_row)) = self.layout.borrow().board.get(id).map(|p| (p.col, p.row))
         else {
             return (0, 1);
         };
@@ -302,8 +314,8 @@ impl App {
         let prefer = self.direction(id, col, row);
         let result = {
             let l = self.layout.borrow();
-            l.get(id).and_then(|p| {
-                l.reflow(
+            l.board.get(id).and_then(|p| {
+                l.board.reflow(
                     id,
                     crate::layout::Rect {
                         col,
@@ -321,7 +333,7 @@ impl App {
     }
 
     fn preview_resize(&self, id: u32, target: crate::layout::Rect) -> bool {
-        let result = self.layout.borrow().plan_resize(id, target);
+        let result = self.layout.borrow().board.plan_resize(id, target);
         let ok = result.is_some();
         self.set_preview(result.map(|(_, moves)| Preview { dragged: id, moves }));
         ok
@@ -329,10 +341,11 @@ impl App {
 
     fn preview_add(&self, kind: Kind, col: i32, row: i32) -> bool {
         let (w, h) = kind.info().default_size;
-        let result = self
-            .layout
-            .borrow()
-            .reflow(0, crate::layout::Rect { col, row, w, h }, (0, 1));
+        let result =
+            self.layout
+                .borrow()
+                .board
+                .reflow(0, crate::layout::Rect { col, row, w, h }, (0, 1));
         let ok = result.is_some();
         self.set_preview(result.map(|moves| Preview { dragged: 0, moves }));
         ok
@@ -346,7 +359,7 @@ impl App {
         let (cols, rows) = (ui.get_cols(), ui.get_rows());
         let changed = {
             let l = self.layout.borrow();
-            (l.cols, l.rows) != (cols, rows)
+            (l.board.cols, l.board.rows) != (cols, rows)
         };
         if changed {
             self.layout.borrow_mut().set_screen_grid(cols, rows);
@@ -382,8 +395,8 @@ impl App {
                 placeholder: Default::default(),
             };
         let rows = vec![
-            row(0, "Columns", l.cols, &COLUMNS),
-            row(1, "Rows", l.rows, &ROWS),
+            row(0, "Columns", l.board.cols, &COLUMNS),
+            row(1, "Rows", l.board.rows, &ROWS),
         ];
         drop(l);
         set_if_changed(&self.grid_controls, rows, |a, b| a == b);
@@ -429,7 +442,9 @@ impl App {
     fn open_settings(&self, id: u32) {
         let (title, any) = {
             let layout = self.layout.borrow();
-            let Some(p) = layout.get(id) else { return };
+            let Some(p) = layout.board.get(id) else {
+                return;
+            };
             let info = p.kind.info();
             (info.title, !info.settings.is_empty())
         };
@@ -447,7 +462,7 @@ impl App {
         let id = ui.get_settings_id();
         let us = self.locale.us;
         let layout = self.layout.borrow();
-        let Some(p) = (id != 0).then(|| layout.get(id as u32)).flatten() else {
+        let Some(p) = (id != 0).then(|| layout.board.get(id as u32)).flatten() else {
             if id != 0 {
                 ui.set_settings_id(0);
             }
@@ -498,7 +513,7 @@ impl App {
         let us = self.locale.us;
         let kind = {
             let mut layout = self.layout.borrow_mut();
-            let Some(kind) = layout.get(id).map(|p| p.kind) else {
+            let Some(kind) = layout.board.get(id).map(|p| p.kind) else {
                 return;
             };
             let Some(&opt) = kind.info().settings.get(index as usize) else {
@@ -536,8 +551,12 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     ui.on_move_widget(move |id, c, r| {
         a.set_preview(None);
         let prefer = a.direction(id as u32, c, r);
-        let before = a.layout.borrow().snapshot();
-        if a.layout.borrow_mut().move_reflow(id as u32, c, r, prefer) {
+        let before = a.layout.borrow().board.snapshot();
+        if a.layout
+            .borrow_mut()
+            .board
+            .move_reflow(id as u32, c, r, prefer)
+        {
             a.record(&format!("move {}", a.title(id as u32)), None, before);
             a.layout_changed();
         } else {
@@ -545,6 +564,7 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
             let target = a
                 .layout
                 .borrow()
+                .board
                 .get(id as u32)
                 .map(|p| crate::layout::Rect {
                     col: c,
@@ -581,8 +601,8 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     ui.on_resize_widget(move |id, col, row, w, h| {
         a.set_preview(None);
         let target = crate::layout::Rect { col, row, w, h };
-        let before = a.layout.borrow().snapshot();
-        if a.layout.borrow_mut().resize_reflow(id as u32, target) {
+        let before = a.layout.borrow().board.snapshot();
+        if a.layout.borrow_mut().board.resize_reflow(id as u32, target) {
             a.record(&format!("resize {}", a.title(id as u32)), None, before);
             a.layout_changed();
         } else {
@@ -593,8 +613,13 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     ui.on_add_widget_at(move |k, c, r| {
         a.set_preview(None);
         let kind = kind_from_ui(k);
-        let before = a.layout.borrow().snapshot();
-        if a.layout.borrow_mut().add_at(kind, c, r).is_some() {
+        let before = a.layout.borrow().board.snapshot();
+        if a.layout
+            .borrow_mut()
+            .board
+            .add_at(kind, Turn::R0, c, r)
+            .is_some()
+        {
             a.record(&format!("add {}", kind.info().title), None, before);
             a.layout_changed();
         } else {
@@ -604,16 +629,17 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     });
     let a = app.clone();
     ui.on_toggle_shape(move |id| {
-        let before = a.layout.borrow().snapshot();
-        if a.layout.borrow_mut().toggle_shape(id as u32) {
+        let before = a.layout.borrow().board.snapshot();
+        if a.layout.borrow_mut().board.toggle_shape(id as u32) {
             a.record(&format!("reshape {}", a.title(id as u32)), None, before);
             a.layout_changed();
-        } else if a.layout.borrow().is_pinned(id as u32) {
+        } else if a.layout.borrow().board.is_pinned(id as u32) {
             a.toast("Pinned: unpin it first (p)");
         } else {
             let round = a
                 .layout
                 .borrow()
+                .board
                 .get(id as u32)
                 .is_some_and(|p| p.shape == crate::layout::Shape::Round);
             a.toast(if round {
@@ -625,8 +651,8 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     });
     let a = app.clone();
     ui.on_toggle_pin(move |id| {
-        let before = a.layout.borrow().snapshot();
-        let toggled = a.layout.borrow_mut().toggle_pin(id as u32);
+        let before = a.layout.borrow().board.snapshot();
+        let toggled = a.layout.borrow_mut().board.toggle_pin(id as u32);
         if let Some(pinned) = toggled {
             let title = a.title(id as u32);
             let label = if pinned { "pin " } else { "unpin " };
@@ -642,8 +668,8 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     let a = app.clone();
     ui.on_remove_widget(move |id| {
         let title = a.title(id as u32);
-        let before = a.layout.borrow().snapshot();
-        a.layout.borrow_mut().remove(id as u32);
+        let before = a.layout.borrow().board.snapshot();
+        a.layout.borrow_mut().board.remove(id as u32);
         a.record(&format!("remove {title}"), None, before);
         a.layout_changed();
         // Closes the settings tab if they were this widget's.
@@ -681,8 +707,8 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     let a = app.clone();
     ui.on_add_widget(move |k| {
         let kind = kind_from_ui(k);
-        let before = a.layout.borrow().snapshot();
-        let added = a.layout.borrow_mut().add(kind);
+        let before = a.layout.borrow().board.snapshot();
+        let added = a.layout.borrow_mut().board.add(kind);
         if added.is_some() {
             a.record(&format!("add {}", kind.info().title), None, before);
         }
@@ -696,7 +722,7 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     });
     let a = app.clone();
     ui.on_reset_layout(move || {
-        let before = a.layout.borrow().snapshot();
+        let before = a.layout.borrow().board.snapshot();
         let refit = a.layout.borrow_mut().reset();
         a.record("reset the layout", None, before);
         a.layout_changed();
@@ -713,7 +739,7 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
     ui.on_grid_step(move |index, delta| {
         let (cols, rows) = {
             let l = a.layout.borrow();
-            (l.cols, l.rows)
+            (l.board.cols, l.board.rows)
         };
         let grid = match index {
             0 => (cols + delta, rows),

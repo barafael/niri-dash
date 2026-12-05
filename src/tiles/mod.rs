@@ -6,6 +6,7 @@
 
 use crate::WidgetKind;
 use crate::layout::{Layout, WeatherConfig};
+use niri_dash_board::{Footprint, Tile};
 #[cfg(not(target_arch = "wasm32"))]
 use enumflags2::BitFlags;
 #[cfg(not(target_arch = "wasm32"))]
@@ -25,12 +26,14 @@ use strum::{
     Copy,
     PartialEq,
     Eq,
+    Hash,
     EnumIter,
     EnumCount,
     EnumString,
     AsRefStr,
     IntoStaticStr,
     Display,
+    VariantArray,
 )]
 #[cfg_attr(not(target_arch = "wasm32"), derive(clap::ValueEnum))]
 #[strum(serialize_all = "kebab-case")]
@@ -100,6 +103,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[Hours, Seconds, Date, Zones],
                 icon: "preferences-system-time",
+                footprint: Footprint::Sized,
             },
             Kind::Calendar => &KindInfo {
                 title: "Calendar",
@@ -113,6 +117,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[FirstDay, WeekNumbers],
                 icon: "x-office-calendar",
+                footprint: Footprint::Sized,
             },
             Kind::SystemMonitor => &KindInfo {
                 title: "System monitor",
@@ -126,6 +131,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[History, Cores],
                 icon: "utilities-system-monitor",
+                footprint: Footprint::Sized,
             },
             Kind::Windows => &KindInfo {
                 title: "Windows",
@@ -139,6 +145,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "preferences-system-windows",
+                footprint: Footprint::Sized,
             },
             Kind::ClaudeSessions => &KindInfo {
                 title: "Claude sessions",
@@ -152,6 +159,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "utilities-terminal",
+                footprint: Footprint::Sized,
             },
             Kind::Wifi => &KindInfo {
                 title: "Wi-Fi",
@@ -165,6 +173,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "network-wireless",
+                footprint: Footprint::Sized,
             },
             Kind::Bluetooth => &KindInfo {
                 title: "Bluetooth",
@@ -178,6 +187,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "bluetooth",
+                footprint: Footprint::Sized,
             },
             Kind::Battery => &KindInfo {
                 title: "Battery & power",
@@ -191,6 +201,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "battery",
+                footprint: Footprint::Sized,
             },
             Kind::Volume => &KindInfo {
                 title: "Volume",
@@ -204,6 +215,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "audio-volume-high",
+                footprint: Footprint::Sized,
             },
             Kind::Brightness => &KindInfo {
                 title: "Brightness",
@@ -217,6 +229,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "video-display",
+                footprint: Footprint::Sized,
             },
             Kind::Notifications => &KindInfo {
                 title: "Notifications",
@@ -230,6 +243,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "preferences-system-notifications",
+                footprint: Footprint::Sized,
             },
             Kind::Tray => &KindInfo {
                 title: "Tray",
@@ -243,6 +257,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "preferences-desktop",
+                footprint: Footprint::Sized,
             },
             Kind::Media => &KindInfo {
                 title: "Media player",
@@ -256,6 +271,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "multimedia-player",
+                footprint: Footprint::Sized,
             },
             Kind::Session => &KindInfo {
                 title: "Session",
@@ -269,6 +285,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[Lock, Suspend, Logout, Restart, PowerOff, Confirm],
                 icon: "system-shutdown",
+                footprint: Footprint::Sized,
             },
             Kind::Clipboard => &KindInfo {
                 title: "Clipboard history",
@@ -282,6 +299,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "edit-paste",
+                footprint: Footprint::Sized,
             },
             Kind::Weather => &KindInfo {
                 title: "Weather",
@@ -295,6 +313,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[Location, Units],
                 icon: "weather-few-clouds",
+                footprint: Footprint::Sized,
             },
             Kind::Memory => &KindInfo {
                 title: "Memory",
@@ -308,6 +327,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[History, TopApps],
                 icon: "utilities-system-monitor",
+                footprint: Footprint::Sized,
             },
             Kind::Disks => &KindInfo {
                 title: "Disks",
@@ -321,6 +341,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[HideSystem],
                 icon: "drive-harddisk",
+                footprint: Footprint::Sized,
             },
             Kind::Network => &KindInfo {
                 title: "Network",
@@ -334,6 +355,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[History],
                 icon: "network-transmit-receive",
+                footprint: Footprint::Sized,
             },
             Kind::Gpu => &KindInfo {
                 title: "GPU",
@@ -347,6 +369,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[History],
                 icon: "video-display",
+                footprint: Footprint::Sized,
             },
             Kind::ClaudeUsage => &KindInfo {
                 title: "Claude usage",
@@ -360,6 +383,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "utilities-system-monitor",
+                footprint: Footprint::Sized,
             },
             Kind::Mascot => &KindInfo {
                 title: "Mascot",
@@ -373,6 +397,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[Character, Wildness, Interval, Command, Cowfile],
                 icon: "face-smile",
+                footprint: Footprint::Sized,
             },
             Kind::KeyboardLayout => &KindInfo {
                 title: "Keyboard layout",
@@ -386,6 +411,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "input-keyboard",
+                footprint: Footprint::Sized,
             },
             Kind::ColorPicker => &KindInfo {
                 title: "Color picker",
@@ -399,6 +425,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "color-select",
+                footprint: Footprint::Sized,
             },
             Kind::Timer => &KindInfo {
                 title: "Timer",
@@ -412,6 +439,7 @@ impl Kind {
                 starts_round: true,
                 settings: &[],
                 icon: "alarm-symbolic",
+                footprint: Footprint::Sized,
             },
             Kind::Stopwatch => &KindInfo {
                 title: "Stopwatch",
@@ -425,6 +453,7 @@ impl Kind {
                 starts_round: true,
                 settings: &[],
                 icon: "chronometer",
+                footprint: Footprint::Sized,
             },
             Kind::Notes => &KindInfo {
                 title: "Sticky note",
@@ -438,6 +467,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[Note],
                 icon: "accessories-text-editor",
+                footprint: Footprint::Sized,
             },
             Kind::Privacy => &KindInfo {
                 title: "Privacy",
@@ -451,6 +481,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "security-high",
+                footprint: Footprint::Sized,
             },
             Kind::NightLight => &KindInfo {
                 title: "Night light",
@@ -464,6 +495,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "weather-clear-night",
+                footprint: Footprint::Sized,
             },
             Kind::RemovableDrives => &KindInfo {
                 title: "Removable drives",
@@ -477,6 +509,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "drive-removable-media",
+                footprint: Footprint::Sized,
             },
             Kind::Phone => &KindInfo {
                 title: "Phone",
@@ -490,6 +523,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "smartphone",
+                footprint: Footprint::Sized,
             },
             Kind::AudioDevices => &KindInfo {
                 title: "Audio devices",
@@ -503,6 +537,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "audio-card",
+                footprint: Footprint::Sized,
             },
             Kind::SleepTimer => &KindInfo {
                 title: "Sleep timer",
@@ -516,6 +551,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[SleepWhen, SleepScript, DryRun, KeepAwake],
                 icon: "system-suspend",
+                footprint: Footprint::Sized,
             },
             Kind::Pomodoro => &KindInfo {
                 title: "Pomodoro",
@@ -529,6 +565,7 @@ impl Kind {
                 starts_round: true,
                 settings: &[FocusMinutes, ShortBreak, LongBreak, Rounds, AutoStart],
                 icon: "appointment-soon",
+                footprint: Footprint::Sized,
             },
             Kind::About => &KindInfo {
                 title: "About",
@@ -542,6 +579,7 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "help-about",
+                footprint: Footprint::Sized,
             },
             Kind::NiriDashInfo => &KindInfo {
                 title: "niri-dash info",
@@ -555,42 +593,14 @@ impl Kind {
                 starts_round: false,
                 settings: &[],
                 icon: "help-about",
+                footprint: Footprint::Sized,
             },
         }
     }
 }
 
 /// The fixed facts about a kind of widget.
-#[derive(Debug)]
-pub struct KindInfo {
-    /// The name in the widget picker, the settings sidebar and the desktop entry.
-    pub title: &'static str,
-    /// The label `f` puts on it ([`crate::nav::assign_hints`]): two letters, its own, so none is
-    /// the start of another.
-    pub hint: &'static str,
-    /// The line under the title in the widget picker, and the desktop entry's comment.
-    pub description: &'static str,
-    /// (w, h) in cells of a new rectangular instance. This is also the size the widget looks best
-    /// at, the one [`crate::autolayout`] aims for.
-    pub default_size: (i32, i32),
-    /// The smallest (w, h) a rectangular instance can be resized to.
-    pub min_size: (i32, i32),
-    /// The (w, h) past which a rectangular instance only gets emptier, not more useful. Nothing
-    /// stops you from resizing beyond it; [`crate::autolayout`] avoids it.
-    pub max_size: (i32, i32),
-    /// What it belongs with: [`crate::autolayout`] keeps a group's widgets together.
-    pub group: Group,
-    /// Whether a round version makes sense (lists don't fit in a circle).
-    pub can_be_round: bool,
-    /// Whether a new instance is round (at [`ROUND_SIZE`](crate::layout::ROUND_SIZE)), and one in config.kdl without a
-    /// `shape` too.
-    pub starts_round: bool,
-    /// Its settings ([`crate::widget_settings`]), in the order the sidebar shows them.
-    pub settings: &'static [crate::widget_settings::Opt],
-    /// A themed icon name from the freedesktop icon naming spec (or one most themes have), for
-    /// the desktop entry.
-    pub icon: &'static str,
-}
+pub type KindInfo = niri_dash_board::KindInfo<Kind>;
 
 /// Which widgets belong together on a dashboard. The order here is the order
 /// [`crate::autolayout`] lays the groups out in.
@@ -679,6 +689,24 @@ pub const AFFINITIES: &[(&[Kind], f32)] = {
         (&[Session, ClaudeSessions], -0.3),
     ]
 };
+
+impl Tile for Kind {
+    type Group = Group;
+    type Opt = crate::widget_settings::Opt;
+    type Settings = Vec<(String, kdl::KdlValue)>;
+
+    const ALL: &'static [Kind] = Kind::VARIANTS;
+
+    const AFFINITIES: &'static [(&'static [Kind], f32)] = AFFINITIES;
+
+    fn info(self) -> &'static KindInfo {
+        Kind::info(self)
+    }
+
+    fn name(self) -> &'static str {
+        Kind::name(self)
+    }
+}
 
 /// How a widget's description reads here, where the compositor lacks what it needs (None: as
 /// usual), and whether it can't work here at all.
@@ -786,7 +814,12 @@ pub fn weather_config(layout: &Layout, us: bool) -> WeatherConfig {
     use crate::widget_settings::{Opt, get_str};
     let mut cfg = layout.weather.clone();
     let no_global = cfg == WeatherConfig::default();
-    if let Some(w) = layout.widgets.iter().find(|w| w.kind == Kind::Weather) {
+    if let Some(w) = layout
+        .board
+        .widgets
+        .iter()
+        .find(|w| w.kind == Kind::Weather)
+    {
         let set = |o: Opt| w.settings.iter().any(|(k, _)| k == o.as_ref());
         if set(Opt::Location) {
             cfg.location = Some(get_str(&w.settings, Opt::Location, us));
@@ -846,6 +879,9 @@ pub fn kind_from_ui(k: WidgetKind) -> Kind {
         .find(|&x| kind_to_ui(x) == k)
         .expect("every widget kind is a kind")
 }
+
+#[cfg(test)]
+mod arrange_tests;
 
 #[cfg(test)]
 mod tests {

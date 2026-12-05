@@ -59,7 +59,7 @@ impl App {
             self.toast("Nothing to undo");
             return;
         };
-        self.layout.borrow_mut().restore(before);
+        self.layout.borrow_mut().board.restore(before);
         self.clear_arrange_result();
         self.layout_changed();
         self.refresh_settings();

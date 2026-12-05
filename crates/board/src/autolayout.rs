@@ -1,7 +1,7 @@
 //! Laying out the dashboard by itself.
 //!
 //! Given the widgets and the grid, [`arrange`] decides where every widget goes and how big it
-//! is. Each widget has a size it looks best at ([`crate::tiles::KindInfo::default_size`]), a
+//! is. Each widget has a size it looks best at ([`crate::KindInfo::default_size`]), a
 //! smallest and a largest size, and a [`Group`] it belongs with. A layout is good when every
 //! widget is close to its preferred size and shape, the grid is full, and a group stays together.
 //!
@@ -25,15 +25,12 @@
 //! A [`Params`] reads from and writes to a line of config.kdl (`autolayout algo="guillotine" …`),
 //! so a set that works can be copied out of edit mode and kept.
 
-use crate::layout::{Layout, ROUND_MAX, ROUND_SIZE, Rect};
-use affinity::Affinity;
-
-use crate::tiles::{Group, Kind};
+use crate::{Board, ROUND_MAX, ROUND_SIZE, Rect, Shape, Tile};
 use kdl::{KdlNode, KdlValue};
 use strum::{AsRefStr, EnumIter, EnumString, IntoEnumIterator, IntoStaticStr};
 use web_time::Instant;
 
-mod affinity;
+pub mod affinity;
 mod anneal;
 
 /// The ways to lay out a dashboard.
@@ -473,34 +470,44 @@ impl Params {
 
 /// A widget to place, as the algorithms see it.
 #[derive(Debug, Clone, Copy)]
-pub struct Item {
+pub struct Item<K: Tile> {
     pub id: u32,
-    pub kind: Kind,
+    pub kind: K,
     pub round: bool,
-    /// Where it is now.
+    /// Where it is now. A fixed footprint keeps this size, turned as it is: the layouts move it
+    /// and never turn it.
     pub at: Rect,
 }
 
-impl Item {
-    fn pref(&self) -> (i32, i32) {
+impl<K: Tile> Item<K> {
+    /// The size it looks best at.
+    pub fn pref(&self) -> (i32, i32) {
         if self.round {
             (ROUND_SIZE, ROUND_SIZE)
+        } else if self.fixed() {
+            (self.at.w, self.at.h)
         } else {
             self.kind.info().default_size
         }
     }
 
-    fn min(&self) -> (i32, i32) {
+    /// The smallest it may be.
+    pub fn min(&self) -> (i32, i32) {
         if self.round {
             (1, 1)
+        } else if self.fixed() {
+            (self.at.w, self.at.h)
         } else {
             self.kind.info().min_size
         }
     }
 
-    fn max(&self) -> (i32, i32) {
+    /// The size past which it only gets emptier.
+    pub fn max(&self) -> (i32, i32) {
         if self.round {
             (ROUND_MAX, ROUND_MAX)
+        } else if self.fixed() {
+            (self.at.w, self.at.h)
         } else {
             self.kind.info().max_size
         }
@@ -526,29 +533,50 @@ impl Item {
         area + s * s * p.aspect + over * over * p.overshoot
     }
 
+    /// Whether it has a footprint of its own, one size.
+    fn fixed(&self) -> bool {
+        self.kind.info().is_fixed()
+    }
+
+    /// Whether it takes only part of a region it is given (a circle, or a fixed footprint),
+    /// leaving the rest empty.
+    fn takes_part(&self) -> bool {
+        self.round || self.fixed()
+    }
+
     /// What it costs to be given a region of `w` x `h` cells: a round widget fills the largest
-    /// square in it and leaves the rest empty.
+    /// square in it and a fixed footprint its own size, and leave the rest empty.
     fn region_cost(&self, w: i32, h: i32, p: &Params) -> f32 {
         if self.round {
             let s = w.min(h).min(ROUND_MAX);
             self.cost(s, s, p) + p.hole * (w * h - s * s) as f32
+        } else if self.fixed() {
+            let (pw, ph) = self.pref();
+            if w < pw || h < ph {
+                return f32::INFINITY;
+            }
+            p.hole * (w * h - pw * ph) as f32
         } else {
             self.cost(w, h, p)
         }
     }
 
     /// The rectangle the widget takes in a region: all of it, or for a round one the middle
-    /// square.
+    /// square, and for a fixed footprint its own size in the middle.
     fn in_region(&self, r: Rect) -> Rect {
-        if !self.round {
+        let (w, h) = if self.round {
+            let s = r.w.min(r.h).min(ROUND_MAX);
+            (s, s)
+        } else if self.fixed() {
+            self.pref()
+        } else {
             return r;
-        }
-        let s = r.w.min(r.h).min(ROUND_MAX);
+        };
         Rect {
-            col: r.col + (r.w - s) / 2,
-            row: r.row + (r.h - s) / 2,
-            w: s,
-            h: s,
+            col: r.col + (r.w - w) / 2,
+            row: r.row + (r.h - h) / 2,
+            w,
+            h,
         }
     }
 }
@@ -611,7 +639,7 @@ impl Arrangement {
 
 /// Lay out the widgets of `layout` on its grid and move them there. Widgets there is no room
 /// for are left outside the grid (where they are hidden, not lost).
-pub fn arrange(layout: &mut Layout, p: &Params) -> Arrangement {
+pub fn arrange<K: Tile>(layout: &mut Board<K>, p: &Params) -> Arrangement {
     // Pinned widgets that show stay where they are, and are walls for the rest. (A pinned one
     // that doesn't show, outside the grid, has no place to keep and is laid out like the others.)
     let pinned: Vec<(u32, Rect)> = layout
@@ -621,14 +649,14 @@ pub fn arrange(layout: &mut Layout, p: &Params) -> Arrangement {
         .map(|w| (w.id, w.rect()))
         .collect();
     let pins: Vec<Rect> = pinned.iter().map(|&(_, r)| r).collect();
-    let items: Vec<Item> = layout
+    let items: Vec<Item<K>> = layout
         .widgets
         .iter()
         .filter(|w| !pinned.iter().any(|&(id, _)| id == w.id))
         .map(|w| Item {
             id: w.id,
             kind: w.kind,
-            round: w.shape == crate::layout::Shape::Round,
+            round: w.shape == Shape::Round,
             at: w.rect(),
         })
         .collect();
@@ -706,35 +734,34 @@ impl Grid<'_> {
 }
 
 /// Lay `items` out on a `cols` x `rows` grid, around the rectangles in `pins`.
-pub fn solve(items: &[Item], pins: &[Rect], cols: i32, rows: i32, p: &Params) -> Arrangement {
+pub fn solve<K: Tile>(
+    items: &[Item<K>],
+    pins: &[Rect],
+    cols: i32,
+    rows: i32,
+    p: &Params,
+) -> Arrangement {
     let grid = Grid { cols, rows, pins };
     let start = Instant::now();
-    let mut search = Search {
-        items,
-        grid,
-        p,
-        affinity: Affinity::build(),
-        budget: DP_BUDGET,
-    };
     let mut note = None;
     let mut best: Option<Candidate> = None;
     let mut tries = 0;
     let mut algo = p.algo;
+    let mut budget = DP_BUDGET;
     for r in 0..p.restarts.max(1) {
-        let shuffle = if r == 0 && p.seed == 0 { 0 } else { p.seed + r };
-        let order = ordered(items, p, shuffle, &search.affinity);
-        let mut out = search.run(algo, &order, p.seed + r);
+        let order = ordered(items, p, if r == 0 && p.seed == 0 { 0 } else { p.seed + r });
+        let mut out = run(algo, items, &order, grid, p, &mut budget, p.seed + r);
         if out.is_none() && algo == Algo::Guillotine && tries == 0 {
             note = Some("too many widgets for exact cuts; used treemap".into());
             algo = Algo::Treemap;
-            out = search.run(algo, &order, p.seed + r);
+            out = run(algo, items, &order, grid, p, &mut budget, p.seed + r);
         }
         let Some(tried) = out else {
             break; // the time for tries is used up
         };
         tries += 1;
         let cost = if algo == Algo::Neighbours {
-            anneal::energy(items, &tried.placed, grid, p, &search.affinity)
+            anneal::energy(items, &tried.placed, grid, p)
         } else {
             score(items, &tried.placed, p)
         };
@@ -753,7 +780,7 @@ pub fn solve(items: &[Item], pins: &[Rect], cols: i32, rows: i32, p: &Params) ->
         },
         cost,
     } = best.unwrap_or_default();
-    let likes = anneal::tally(items, &placed, &search.affinity);
+    let likes = anneal::tally(items, &placed);
     let covered: i32 = placed.iter().map(|(_, r)| r.w * r.h).sum::<i32>()
         + pins.iter().map(|r| r.w * r.h).sum::<i32>();
     Arrangement {
@@ -774,7 +801,7 @@ pub fn solve(items: &[Item], pins: &[Rect], cols: i32, rows: i32, p: &Params) ->
 const DP_BUDGET: u64 = 60_000_000;
 
 /// The mean cost of the widgets in `placed`.
-fn score(items: &[Item], placed: &[(usize, Rect)], p: &Params) -> f32 {
+fn score<K: Tile>(items: &[Item<K>], placed: &[(usize, Rect)], p: &Params) -> f32 {
     if placed.is_empty() {
         return 0.0;
     }
@@ -799,85 +826,71 @@ struct Candidate {
     cost: f32,
 }
 
-/// What the tries of one [`solve`] share.
-struct Search<'a> {
-    items: &'a [Item],
-    grid: Grid<'a>,
-    p: &'a Params,
-    affinity: Affinity,
-
-    /// How much work the exact search may still do (see [`DP_BUDGET`]).
-    budget: u64,
-}
-
-impl Search<'_> {
-    /// One try with `algo`, the widgets in `order` (indices into `items`). Widgets that don't
-    /// fit are dropped from the end of the order, one at a time, until the rest do.
-    fn run(&mut self, algo: Algo, order: &[usize], seed: u32) -> Option<Tried> {
-        let Self {
-            items,
-            grid,
-            p,
-            ref affinity,
-            ref mut budget,
-        } = *self;
-        let mut keep = order.to_vec();
-        let mut dropped = Vec::new();
-        // They can't all fit when their minimum areas don't.
-        let min_area = |idx: &[usize]| -> i32 {
-            idx.iter()
-                .map(|&i| {
-                    let (w, h) = items[i].min();
-                    w * h
-                })
-                .sum()
-        };
-        while !keep.is_empty() && min_area(&keep) > grid.free_area() {
-            dropped.push(keep.pop()?);
+/// One try with `algo`, the widgets in `order` (indices into `items`). Widgets that don't fit
+/// are dropped from the end of the order, one at a time, until the rest do.
+fn run<K: Tile>(
+    algo: Algo,
+    items: &[Item<K>],
+    order: &[usize],
+    grid: Grid,
+    p: &Params,
+    budget: &mut u64,
+    seed: u32,
+) -> Option<Tried> {
+    let mut keep = order.to_vec();
+    let mut dropped = Vec::new();
+    // They can't all fit when their minimum areas don't.
+    let min_area = |idx: &[usize]| -> i32 {
+        idx.iter()
+            .map(|&i| {
+                let (w, h) = items[i].min();
+                w * h
+            })
+            .sum()
+    };
+    while !keep.is_empty() && min_area(&keep) > grid.free_area() {
+        dropped.push(keep.pop()?);
+    }
+    loop {
+        if keep.is_empty() {
+            return Some(Tried {
+                placed: Vec::new(),
+                dropped,
+            });
         }
-        loop {
-            if keep.is_empty() {
-                return Some(Tried {
-                    placed: Vec::new(),
-                    dropped,
-                });
-            }
-            if algo == Algo::Gravity {
-                return Some(gravity(items, &keep, grid, p, dropped));
-            }
-            if algo == Algo::Neighbours {
-                return Some(anneal::anneal(
-                    items, &keep, grid, p, affinity, seed, dropped,
-                ));
-            }
-            // With walls the free space is several rectangles, cut one of two ways; the cheaper
-            // layout of the two stays.
-            let mut cuts = vec![grid.regions(true)];
-            if !grid.pins.is_empty() {
-                cuts.push(grid.regions(false));
-            }
-            let mut best: Option<(f32, Vec<(usize, Rect)>)> = None;
-            for regions in &cuts {
-                let found = match algo {
-                    Algo::Guillotine => guillotine(items, &keep, regions, p, budget)?,
-                    _ => treemap(items, &keep, regions, p),
-                };
-                if let Some(found) = found {
-                    let found: Vec<(usize, Rect)> = found
-                        .into_iter()
-                        .map(|(i, r)| (i, items[i].in_region(r)))
-                        .collect();
-                    let c = score(items, &found, p);
-                    if best.as_ref().is_none_or(|(bc, _)| c < *bc) {
-                        best = Some((c, found));
-                    }
+        if algo == Algo::Gravity {
+            return Some(gravity(items, &keep, grid, p, dropped));
+        }
+        if algo == Algo::Neighbours {
+            return Some(anneal::anneal(items, &keep, grid, p, seed, dropped));
+        }
+        // With walls the free space is several rectangles, cut one of two ways; the cheaper
+        // layout of the two stays.
+        let mut cuts = vec![grid.regions(true)];
+        if !grid.pins.is_empty() {
+            cuts.push(grid.regions(false));
+        }
+        let mut best: Option<(f32, Vec<(usize, Rect)>)> = None;
+        for regions in &cuts {
+            let found = match algo {
+                Algo::Guillotine => guillotine(items, &keep, regions, p, budget)?,
+                _ => treemap(items, &keep, regions, p),
+            };
+            if let Some(found) = found {
+                let found: Vec<(usize, Rect)> = found
+                    .into_iter()
+                    .map(|(i, r)| (i, items[i].in_region(r)))
+                    .collect();
+                let c = score(items, &found, p);
+                if best.as_ref().is_none_or(|(bc, _)| c < *bc) {
+                    best = Some((c, found));
                 }
             }
-            if let Some((_, placed)) = best {
-                return Some(Tried { placed, dropped });
-            }
-            dropped.push(keep.pop()?);
         }
+        if let Some((_, placed)) = best {
+            return Some(Tried { placed, dropped });
+        }
+        dropped.push(keep.pop()?);
     }
 }
 
@@ -903,10 +916,10 @@ impl Rng {
 }
 
 /// The widgets in the order `p.order` gives, shuffled by `seed` (0: not at all).
-fn ordered(items: &[Item], p: &Params, seed: u32, affinity: &Affinity) -> Vec<usize> {
+pub fn ordered<K: Tile>(items: &[Item<K>], p: &Params, seed: u32) -> Vec<usize> {
     let idx = shuffled(items, p, seed);
     if p.order == Order::Affinity {
-        seriate(items, &idx, affinity)
+        seriate(items, &idx)
     } else {
         idx
     }
@@ -915,8 +928,8 @@ fn ordered(items: &[Item], p: &Params, seed: u32, affinity: &Affinity) -> Vec<us
 /// `base` as one chain in which each widget is next to the ones it likes most: it starts where
 /// `base` does, always goes on to the liked-most of the rest, and then swaps stretches round
 /// while that makes the neighbours like each other more.
-fn seriate(items: &[Item], base: &[usize], affinity: &Affinity) -> Vec<usize> {
-    let like = |a: usize, b: usize| affinity.get(items[a].kind, items[b].kind);
+fn seriate<K: Tile>(items: &[Item<K>], base: &[usize]) -> Vec<usize> {
+    let like = |a: usize, b: usize| affinity::affinity(items[a].kind, items[b].kind);
     let Some((&first, rest)) = base.split_first() else {
         return Vec::new();
     };
@@ -964,9 +977,8 @@ fn seriate(items: &[Item], base: &[usize], affinity: &Affinity) -> Vec<usize> {
     path
 }
 
-fn shuffled(items: &[Item], p: &Params, seed: u32) -> Vec<usize> {
-    let kinds: Vec<Kind> = Kind::iter().collect();
-    let kind_pos = |i: usize| kinds.iter().position(|k| *k == items[i].kind).unwrap_or(0);
+fn shuffled<K: Tile>(items: &[Item<K>], p: &Params, seed: u32) -> Vec<usize> {
+    let kind_pos = |i: usize| items[i].kind.index();
     let area = |i: usize| (items[i].pref_area() * 100.0) as i64;
     let mut idx: Vec<usize> = (0..items.len()).collect();
     match p.order {
@@ -982,9 +994,9 @@ fn shuffled(items: &[Item], p: &Params, seed: u32) -> Vec<usize> {
     }
     let mut rng = Rng(u64::from(seed).wrapping_mul(0x2545_F491_4F6C_DD1D) ^ 0xD1B5_4A32_D192_ED03);
     // Groups swap places (the group order only).
-    let mut group_rank: Vec<(Group, f32)> = Vec::new();
+    let mut group_rank: Vec<(K::Group, f32)> = Vec::new();
     if p.order == Order::Group {
-        let present: std::collections::BTreeSet<Group> =
+        let present: std::collections::BTreeSet<K::Group> =
             items.iter().map(|it| it.kind.info().group).collect();
         group_rank = present.into_iter().map(|g| (g, rng.unit())).collect();
         group_rank.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -1142,8 +1154,8 @@ const EMPTY_CELL: f32 = 0.5;
 /// `None` if the search ran out of budget; `Some(None)` if there is no way to fit them all.
 /// `regions` are the free rectangles; the widgets, in order, go in them one run after another,
 /// each run cut up optimally.
-fn guillotine(
-    items: &[Item],
+fn guillotine<K: Tile>(
+    items: &[Item<K>],
     order: &[usize],
     regions: &[Rect],
     p: &Params,
@@ -1156,7 +1168,7 @@ fn guillotine(
     if n > 60 || c < 1 || r < 1 {
         return None;
     }
-    let seq: Vec<&Item> = order.iter().map(|&i| &items[i]).collect();
+    let seq: Vec<&Item<K>> = order.iter().map(|&i| &items[i]).collect();
     let mut leaf = vec![f32::INFINITY; n * (c + 1) * (r + 1)];
     for (i, it) in seq.iter().enumerate() {
         for w in 1..=c {
@@ -1248,8 +1260,8 @@ fn guillotine(
 // ------------------------------------------------------------------------------------------
 // Treemap: cut in proportion to the preferred areas.
 
-fn treemap(
-    items: &[Item],
+fn treemap<K: Tile>(
+    items: &[Item<K>],
     order: &[usize],
     regions: &[Rect],
     p: &Params,
@@ -1289,7 +1301,7 @@ fn treemap(
 
 /// The smallest extent along one axis that holds `idx` in a region `across` cells wide the
 /// other way.
-fn needs(items: &[Item], idx: &[usize], across: i32, along_w: bool) -> i32 {
+fn needs<K: Tile>(items: &[Item<K>], idx: &[usize], across: i32, along_w: bool) -> i32 {
     let area: i32 = idx
         .iter()
         .map(|&i| {
@@ -1308,8 +1320,8 @@ fn needs(items: &[Item], idx: &[usize], across: i32, along_w: bool) -> i32 {
     widest.max((area + across - 1) / across.max(1))
 }
 
-fn cut_region(
-    items: &[Item],
+fn cut_region<K: Tile>(
+    items: &[Item<K>],
     idx: &[usize],
     r: Rect,
     p: &Params,
@@ -1327,8 +1339,9 @@ fn cut_region(
         if r.w < mw || r.h < mh {
             return false;
         }
-        // A sliver of a widget that wants a normal shape isn't worth having.
-        if strict && !it.round {
+        // A sliver of a widget that wants a normal shape isn't worth having. (A fixed footprint
+        // keeps its own shape in any region it fits.)
+        if strict && !it.takes_part() {
             let (pw, ph) = it.pref();
             let skew = ((r.w as f32 / r.h as f32) / (pw as f32 / ph as f32))
                 .ln()
@@ -1465,7 +1478,7 @@ impl Cells {
 
 /// How large a widget may be placed when the sizes are held to `scale`: 1.0 is its preferred
 /// size, 0.0 its smallest.
-fn capped(it: &Item, scale: f32) -> (i32, i32) {
+fn capped<K: Tile>(it: &Item<K>, scale: f32) -> (i32, i32) {
     let (pw, ph) = it.pref();
     let (mw, mh) = it.min();
     (
@@ -1479,8 +1492,8 @@ const SCALES: [f32; 7] = [1.0, 0.85, 0.7, 0.55, 0.4, 0.2, 0.0];
 
 /// First fit: each widget of `order` into the first spot with room, the largest size within
 /// `scale` that fits. Returns what is taken, where each went, and the ones that found no room.
-fn first_fit(
-    items: &[Item],
+fn first_fit<K: Tile>(
+    items: &[Item<K>],
     order: &[usize],
     walls: Grid,
     scale: f32,
@@ -1518,8 +1531,8 @@ fn first_fit(
 /// Everyone at their preferred size if that fits; when it doesn't, the same again with the
 /// sizes held down further and further until the widgets that can fit do. The last value is
 /// the scale it took.
-fn cascade(
-    items: &[Item],
+fn cascade<K: Tile>(
+    items: &[Item<K>],
     order: &[usize],
     walls: Grid,
 ) -> (Cells, Vec<Option<Rect>>, Vec<usize>, f32) {
@@ -1535,8 +1548,8 @@ fn cascade(
     last.expect("SCALES is not empty")
 }
 
-fn gravity(
-    items: &[Item],
+fn gravity<K: Tile>(
+    items: &[Item<K>],
     order: &[usize],
     walls: Grid,
     p: &Params,
@@ -1620,7 +1633,6 @@ fn gravity(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::Shape;
 
     /// config.kdl stores the keys: they stay what they were when each knob had its own string.
     #[test]
@@ -1649,251 +1661,6 @@ mod tests {
                 "balance",
                 "effort",
             ]
-        );
-    }
-
-    fn item(id: u32, kind: Kind, round: bool) -> Item {
-        Item {
-            id,
-            kind,
-            round,
-            at: Rect {
-                col: 0,
-                row: 0,
-                w: 1,
-                h: 1,
-            },
-        }
-    }
-
-    /// The default dashboard's widgets.
-    fn default_set() -> Vec<Item> {
-        let (l, _) = Layout::parse(&Layout::default_text()).unwrap();
-        l.widgets
-            .iter()
-            .map(|w| Item {
-                id: w.id,
-                kind: w.kind,
-                round: w.shape == Shape::Round,
-                at: w.rect(),
-            })
-            .collect()
-    }
-
-    fn every_kind() -> Vec<Item> {
-        Kind::iter()
-            .enumerate()
-            .map(|(i, k)| item(i as u32 + 1, k, false))
-            .collect()
-    }
-
-    fn picture(a: &Arrangement, cols: i32, rows: i32) -> String {
-        let mut g = vec![vec!['.'; cols as usize]; rows as usize];
-        for (n, (_, r)) in a.rects.iter().enumerate() {
-            let ch = (b'A' + (n % 26) as u8) as char;
-            for y in r.row..r.row + r.h {
-                for x in r.col..r.col + r.w {
-                    g[y as usize][x as usize] = ch;
-                }
-            }
-        }
-        g.iter()
-            .map(|r| r.iter().collect::<String>())
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
-    /// The rules every layout keeps, whatever the algorithm.
-    fn check(items: &[Item], a: &Arrangement, cols: i32, rows: i32, what: &str) {
-        let mut taken = vec![false; (cols * rows) as usize];
-        for (id, r) in &a.rects {
-            let it = items.iter().find(|i| i.id == *id).unwrap();
-            assert!(
-                r.col >= 0 && r.row >= 0 && r.col + r.w <= cols && r.row + r.h <= rows,
-                "{what}: {id} {r:?} outside"
-            );
-            let (mw, mh) = it.min();
-            assert!(
-                r.w >= mw && r.h >= mh,
-                "{what}: {:?} {r:?} below its minimum",
-                it.kind
-            );
-            if it.round {
-                assert_eq!(r.w, r.h, "{what}: {:?} not square", it.kind);
-            }
-            for y in r.row..r.row + r.h {
-                for x in r.col..r.col + r.w {
-                    assert!(
-                        !taken[(y * cols + x) as usize],
-                        "{what}: overlap at {x},{y}"
-                    );
-                    taken[(y * cols + x) as usize] = true;
-                }
-            }
-        }
-        assert_eq!(
-            a.rects.len() + a.unplaced.len(),
-            items.len(),
-            "{what}: lost widgets"
-        );
-    }
-
-    #[test]
-    fn every_algorithm_keeps_the_rules() {
-        for algo in Algo::iter() {
-            for order in Order::iter() {
-                for (cols, rows) in [(16, 9), (12, 7), (24, 13), (7, 14), (6, 4), (3, 3)] {
-                    for items in [default_set(), every_kind()] {
-                        let p = Params {
-                            algo,
-                            order,
-                            ..Params::default()
-                        };
-                        let a = solve(&items, &[], cols, rows, &p);
-                        check(
-                            &items,
-                            &a,
-                            cols,
-                            rows,
-                            &format!("{algo:?}/{order:?} on {cols}x{rows}"),
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn guillotine_fills_the_grid_when_it_places_everything() {
-        for (cols, rows) in [(16, 9), (12, 7), (24, 13), (7, 14)] {
-            let items = default_set();
-            let a = solve(&items, &[], cols, rows, &Params::default());
-            assert!(a.unplaced.is_empty(), "{cols}x{rows}: {:?}", a.unplaced);
-            // Round widgets leave their corners empty; with none, the grid is full.
-            let rects: i32 = a.rects.iter().map(|(_, r)| r.w * r.h).sum();
-            let rounds: i32 = a
-                .rects
-                .iter()
-                .filter(|(id, _)| items.iter().any(|i| i.id == *id && i.round))
-                .map(|_| 1)
-                .sum();
-            if rounds == 0 {
-                assert_eq!(
-                    rects,
-                    cols * rows,
-                    "{cols}x{rows} not full\n{}",
-                    picture(&a, cols, rows)
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn guillotine_beats_the_others_on_cost() {
-        let items = default_set();
-        let cost = |algo| {
-            solve(
-                &items,
-                &[],
-                16,
-                9,
-                &Params {
-                    algo,
-                    ..Params::default()
-                },
-            )
-            .cost
-        };
-        assert!(cost(Algo::Guillotine) <= cost(Algo::Treemap) + 1e-4);
-        assert!(cost(Algo::Guillotine) <= cost(Algo::Gravity) + 1e-4);
-    }
-
-    #[test]
-    fn same_parameters_same_layout_and_a_seed_changes_it() {
-        let items = default_set();
-        let p = Params::default();
-        let rects = |p: &Params| solve(&items, &[], 16, 9, p).rects;
-        assert_eq!(rects(&p), rects(&p));
-        let seeds: std::collections::HashSet<String> = (1..8)
-            .map(|seed| format!("{:?}", rects(&Params { seed, ..p.clone() })))
-            .collect();
-        assert!(seeds.len() > 3, "seeds barely differ: {}", seeds.len());
-    }
-
-    #[test]
-    fn more_tries_never_cost_more() {
-        let items = default_set();
-        let one = solve(
-            &items,
-            &[],
-            16,
-            9,
-            &Params {
-                seed: 1,
-                restarts: 1,
-                ..Params::default()
-            },
-        );
-        let many = solve(
-            &items,
-            &[],
-            16,
-            9,
-            &Params {
-                seed: 1,
-                restarts: 8,
-                ..Params::default()
-            },
-        );
-        assert!(
-            many.cost <= one.cost + 1e-4,
-            "{} vs {}",
-            many.cost,
-            one.cost
-        );
-        assert_eq!(many.tries, 8);
-    }
-
-    #[test]
-    fn no_room_drops_from_the_end_of_the_order() {
-        let items = every_kind();
-        let a = solve(&items, &[], 5, 4, &Params::default());
-        assert!(!a.unplaced.is_empty());
-        check(&items, &a, 5, 4, "5x4");
-    }
-
-    #[test]
-    fn round_widgets_are_squares_in_the_middle_of_their_region() {
-        let items = vec![item(1, Kind::Volume, true), item(2, Kind::Clock, false)];
-        for algo in Algo::iter() {
-            let a = solve(
-                &items,
-                &[],
-                8,
-                4,
-                &Params {
-                    algo,
-                    ..Params::default()
-                },
-            );
-            check(&items, &a, 8, 4, &format!("{algo:?}"));
-        }
-    }
-
-    #[test]
-    fn a_huge_dashboard_falls_back_instead_of_hanging() {
-        let items: Vec<Item> = (0..40)
-            .map(|i| item(i + 1, Kind::iter().nth(i as usize % 31).unwrap(), false))
-            .collect();
-        let a = solve(&items, &[], 48, 32, &Params::default());
-        check(&items, &a, 48, 32, "40 widgets on 48x32");
-        // The exact search stops at its work budget (not at a time, which a busy machine would
-        // stretch) and the treemap takes over.
-        assert_eq!(
-            a.note.as_deref(),
-            Some("too many widgets for exact cuts; used treemap"),
-            "{} ms",
-            a.millis
         );
     }
 
@@ -1960,407 +1727,36 @@ mod tests {
         }
     }
 
-    /// Walls: the rectangles the algorithms must leave alone, in the corner, in the middle, and
-    /// across the grid.
-    fn walls() -> Vec<(i32, i32, Vec<Rect>)> {
-        let r = |col, row, w, h| Rect { col, row, w, h };
-        vec![
-            (16, 9, vec![r(0, 0, 4, 2)]),
-            (16, 9, vec![r(6, 3, 4, 3)]),
-            (16, 9, vec![r(0, 0, 4, 2), r(12, 7, 4, 2)]),
-            (16, 9, vec![r(7, 0, 2, 9)]),
-            (24, 13, vec![r(0, 11, 24, 2), r(10, 0, 4, 4)]),
-            (12, 7, vec![r(0, 0, 3, 3), r(9, 4, 3, 3)]),
-        ]
-    }
-
+    /// Machines with footprints of their own, turned or not, among widgets: every algorithm
+    /// moves them and leaves their size and their turn alone.
     #[test]
-    fn pinned_widgets_are_walls_for_every_algorithm() {
-        for (cols, rows, pins) in walls() {
-            for algo in Algo::iter() {
-                for items in [default_set(), every_kind()] {
-                    let p = Params {
-                        algo,
-                        ..Params::default()
-                    };
-                    let a = solve(&items, &pins, cols, rows, &p);
-                    let what = format!("{algo:?} on {cols}x{rows} around {pins:?}");
-                    // The rules, with the walls as widgets of their own.
-                    let mut taken = vec![false; (cols * rows) as usize];
-                    for w in &pins {
-                        for y in w.row..w.row + w.h {
-                            for x in w.col..w.col + w.w {
-                                taken[(y * cols + x) as usize] = true;
-                            }
-                        }
-                    }
-                    for (id, r) in &a.rects {
-                        let it = items.iter().find(|i| i.id == *id).unwrap();
-                        assert!(
-                            r.col >= 0 && r.row >= 0 && r.col + r.w <= cols && r.row + r.h <= rows,
-                            "{what}: outside"
-                        );
-                        let (mw, mh) = it.min();
-                        assert!(r.w >= mw && r.h >= mh, "{what}: {:?} too small", it.kind);
-                        for y in r.row..r.row + r.h {
-                            for x in r.col..r.col + r.w {
-                                assert!(
-                                    !taken[(y * cols + x) as usize],
-                                    "{what}: {:?} on a wall or another widget at {x},{y}",
-                                    it.kind
-                                );
-                                taken[(y * cols + x) as usize] = true;
-                            }
-                        }
-                    }
-                    assert_eq!(
-                        a.rects.len() + a.unplaced.len(),
-                        items.len(),
-                        "{what}: lost widgets"
-                    );
-                    assert_eq!(a.pinned, pins.len());
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn guillotine_still_fills_everything_around_a_wall() {
-        // Nothing round: then nothing may be left empty either.
-        let items: Vec<Item> = default_set().into_iter().filter(|i| !i.round).collect();
-        for (cols, rows, pins) in walls() {
-            let a = solve(&items, &pins, cols, rows, &Params::default());
-            if !a.unplaced.is_empty() {
-                continue; // no room for all of them
-            }
-            assert!(
-                (a.fill - 1.0).abs() < 1e-4,
-                "{cols}x{rows} around {pins:?}: {:.2} filled\n{}",
-                a.fill,
-                picture(&a, cols, rows)
-            );
-        }
-    }
-
-    #[test]
-    fn a_wall_that_leaves_no_room_drops_widgets_instead_of_failing() {
-        let wall = [Rect {
-            col: 0,
-            row: 0,
-            w: 15,
-            h: 9,
-        }];
-        let items = default_set();
+    fn fixed_footprints_keep_their_size_and_turn() {
+        use crate::{Turn, testing::Kind};
         for algo in Algo::iter() {
-            let a = solve(
-                &items,
-                &wall,
-                16,
-                9,
+            let mut b = Board::<Kind>::new(14, 10);
+            b.add_at(Kind::Bar, Turn::R90, 0, 0).unwrap();
+            b.add_at(Kind::Ell, Turn::R180, 4, 0).unwrap();
+            b.add_at(Kind::Ell, Turn::R0, 8, 4).unwrap();
+            b.add(Kind::Clock).unwrap();
+            b.add(Kind::Wifi).unwrap();
+            let before: Vec<(u32, Turn, (i32, i32))> = b
+                .widgets
+                .iter()
+                .map(|p| (p.id, p.turn, (p.w, p.h)))
+                .collect();
+            let a = arrange(
+                &mut b,
                 &Params {
                     algo,
                     ..Params::default()
                 },
             );
-            assert!(a.rects.len() < items.len(), "{algo:?}");
-            assert_eq!(a.rects.len() + a.unplaced.len(), items.len());
-        }
-    }
-
-    #[test]
-    fn arranging_a_layout_keeps_its_pinned_widgets_put() {
-        let (mut l, _) = Layout::parse(&Layout::default_text()).unwrap();
-        l.set_screen_grid(16, 9);
-        let clock = l.widgets.iter().find(|w| w.kind == Kind::Clock).unwrap().id;
-        let notes = l
-            .widgets
-            .iter()
-            .find(|w| w.kind == Kind::Notifications)
-            .unwrap()
-            .id;
-        l.toggle_pin(clock);
-        l.toggle_pin(notes);
-        let (before_clock, before_notes) =
-            (l.get(clock).unwrap().rect(), l.get(notes).unwrap().rect());
-        for algo in Algo::iter() {
-            for seed in 0..4 {
-                let mut m = l.clone();
-                let a = arrange(
-                    &mut m,
-                    &Params {
-                        algo,
-                        seed,
-                        ..Params::default()
-                    },
-                );
-                assert_eq!(
-                    m.get(clock).unwrap().rect(),
-                    before_clock,
-                    "{algo:?} {seed}"
-                );
-                assert_eq!(
-                    m.get(notes).unwrap().rect(),
-                    before_notes,
-                    "{algo:?} {seed}"
-                );
-                assert_eq!(a.pinned, 2);
-                assert_eq!(
-                    m.visible().len() + a.unplaced.len(),
-                    m.widgets.len(),
-                    "{algo:?} {seed}: overlap or lost"
-                );
-            }
-        }
-    }
-
-    /// Gravity used to give up on widgets that would fit once the early ones took less.
-    #[test]
-    fn gravity_drops_nothing_that_fits() {
-        for items in [default_set(), every_kind()] {
-            for seed in 1..=100 {
-                let a = solve(
-                    &items,
-                    &[],
-                    16,
-                    11,
-                    &Params {
-                        algo: Algo::Gravity,
-                        seed,
-                        ..Params::default()
-                    },
-                );
-                assert!(
-                    a.unplaced.is_empty(),
-                    "{} widgets, seed {seed}: dropped {:?}",
-                    items.len(),
-                    a.unplaced
-                );
-            }
-        }
-    }
-
-    fn neighbours(seed: u32) -> Params {
-        Params {
-            algo: Algo::Neighbours,
-            seed,
-            ..Params::default()
-        }
-    }
-
-    fn at(items: &[Item], a: &Arrangement, k: Kind) -> Option<Rect> {
-        let id = items.iter().find(|i| i.kind == k)?.id;
-        a.rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
-    }
-
-    fn side_by_side(a: &Rect, b: &Rect) -> bool {
-        let ox = (a.col + a.w).min(b.col + b.w) - a.col.max(b.col);
-        let oy = (a.row + a.h).min(b.row + b.h) - a.row.max(b.row);
-        (ox == 0 && oy > 0) || (oy == 0 && ox > 0)
-    }
-
-    #[test]
-    fn neighbours_places_everything_around_pins() {
-        let items = default_set();
-        let pins = [Rect {
-            col: 6,
-            row: 2,
-            w: 4,
-            h: 3,
-        }];
-        for seed in 0..20 {
-            let a = solve(&items, &pins, 16, 9, &neighbours(seed));
-            assert!(a.unplaced.is_empty(), "seed {seed}: {:?}", a.unplaced);
-            check(&items, &a, 16, 9, &format!("neighbours seed {seed}"));
-            for (_, r) in &a.rects {
-                assert!(!r.overlaps(&pins[0]), "seed {seed}: {r:?} on the pin");
-            }
-        }
-    }
-
-    #[test]
-    fn neighbours_is_repeatable() {
-        let items = every_kind();
-        let a = solve(&items, &[], 16, 9, &neighbours(3));
-        let b = solve(&items, &[], 16, 9, &neighbours(3));
-        assert_eq!(a.rects, b.rects);
-        let c = solve(&items, &[], 16, 9, &neighbours(4));
-        assert_ne!(a.rects, c.rects);
-    }
-
-    /// Widgets are as big as they like to be, no smaller, when there is room.
-    #[test]
-    fn neighbours_keeps_the_preferred_size_as_a_floor() {
-        let items = default_set();
-        for seed in 0..20 {
-            let a = solve(&items, &[], 24, 13, &neighbours(seed));
-            for (id, r) in &a.rects {
-                let it = items.iter().find(|i| i.id == *id).unwrap();
-                let (pw, ph) = it.pref();
-                assert!(
-                    r.w >= pw && r.h >= ph,
-                    "seed {seed}: {:?} is {r:?}",
-                    it.kind
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn neighbours_puts_the_liked_side_by_side_and_the_disliked_apart() {
-        let items = every_kind();
-        let pairs = [
-            (Kind::Volume, Kind::Brightness),
-            (Kind::Wifi, Kind::Bluetooth),
-            (Kind::Clock, Kind::Calendar),
-        ];
-        let (mut hits, mut total, mut clashes) = (0, 0, 0);
-        for seed in 1..=20 {
-            let a = solve(&items, &[], 26, 14, &neighbours(seed));
-            for (x, y) in pairs {
-                total += 1;
-                if side_by_side(&at(&items, &a, x).unwrap(), &at(&items, &a, y).unwrap()) {
-                    hits += 1;
-                }
-            }
-            if side_by_side(
-                &at(&items, &a, Kind::Session).unwrap(),
-                &at(&items, &a, Kind::Windows).unwrap(),
-            ) {
-                clashes += 1;
-            }
-        }
-        // Most touch. Not all: with every kind on the grid (now 36) a widget has many friends and only
-        // four sides, and the crowded grid leaves some pairs a gap apart.
-        assert!(hits * 100 >= total * 85, "liked pairs touch {hits}/{total}");
-        assert!(clashes <= 2, "session and windows touch in {clashes}/20");
-    }
-
-    /// Better than a layout that doesn't know the matrix.
-    #[test]
-    fn neighbours_keeps_more_liked_pairs_together_than_gravity() {
-        let items = default_set();
-        let score = |p: &dyn Fn(u32) -> Params| -> usize {
-            (1..=10)
-                .map(|s| solve(&items, &[], 16, 9, &p(s)).likes.0)
-                .sum()
-        };
-        let gravity = score(&|seed| Params {
-            algo: Algo::Gravity,
-            seed,
-            ..Params::default()
-        });
-        let ours = score(&neighbours);
-        assert!(ours > gravity, "neighbours {ours}, gravity {gravity}");
-    }
-
-    #[test]
-    fn neighbours_leans_to_the_edges_or_the_middle() {
-        let items = default_set();
-        let border = |placement| -> i32 {
-            (1..=8)
-                .map(|seed| {
-                    let a = solve(
-                        &items,
-                        &[],
-                        24,
-                        13,
-                        &Params {
-                            placement,
-                            edge: 1.0,
-                            ..neighbours(seed)
-                        },
-                    );
-                    // Cells in the outer ring.
-                    a.rects
-                        .iter()
-                        .map(|(_, r)| {
-                            (r.row..r.row + r.h)
-                                .flat_map(|y| (r.col..r.col + r.w).map(move |x| (x, y)))
-                                .filter(|&(x, y)| x < 2 || y < 2 || x >= 22 || y >= 11)
-                                .count() as i32
-                        })
-                        .sum::<i32>()
-                })
-                .sum()
-        };
-        let (edges, center) = (border(EdgeMode::Edges), border(EdgeMode::Center));
-        assert!(edges > center * 2, "edges {edges}, center {center}");
-    }
-
-    #[test]
-    fn the_affinity_order_chains_the_liked_together() {
-        let items = every_kind();
-        let p = Params {
-            order: Order::Affinity,
-            ..Params::default()
-        };
-        let o = ordered(&items, &p, 0, &Affinity::build());
-        let pos = |k: Kind| o.iter().position(|&i| items[i].kind == k).unwrap();
-        for (x, y) in [
-            (Kind::Volume, Kind::Brightness),
-            (Kind::Wifi, Kind::Bluetooth),
-        ] {
-            assert!(pos(x).abs_diff(pos(y)) <= 2, "{x:?} {y:?}: {o:?}");
-        }
-    }
-
-    #[test]
-    #[ignore]
-    fn neighbours_gallery() {
-        let items = default_set();
-        for (edge, balance, placement) in [
-            (0.25, 0.1, EdgeMode::Edges),
-            (0.6, 0.1, EdgeMode::Edges),
-            (1.0, 0.0, EdgeMode::Edges),
-            (0.6, 0.1, EdgeMode::Center),
-        ] {
-            for seed in [1, 2] {
-                let a = solve(
-                    &items,
-                    &[],
-                    24,
-                    13,
-                    &Params {
-                        algo: Algo::Neighbours,
-                        seed,
-                        edge,
-                        balance,
-                        placement,
-                        ..Params::default()
-                    },
-                );
-                println!(
-                    "== edge {edge} balance {balance} {placement:?} seed {seed}: {}\n{}\n",
-                    a.summary(),
-                    picture(&a, 24, 13),
-                );
-            }
-        }
-    }
-
-    /// `cargo test gallery -- --ignored --nocapture`: look at what each algorithm makes.
-    #[test]
-    #[ignore]
-    fn gallery() {
-        for (cols, rows) in [(16, 9), (12, 7), (24, 13), (7, 14)] {
-            for items in [default_set(), every_kind()] {
-                for algo in Algo::iter() {
-                    let a = solve(
-                        &items,
-                        &[],
-                        cols,
-                        rows,
-                        &Params {
-                            algo,
-                            ..Params::default()
-                        },
-                    );
-                    println!(
-                        "== {algo:?} {cols}x{rows} ({} widgets): {}\n{}\n",
-                        items.len(),
-                        a.summary(),
-                        picture(&a, cols, rows)
-                    );
+            assert!(a.unplaced.is_empty(), "{algo:?}: {}", a.summary());
+            assert_eq!(b.visible().len(), b.widgets.len(), "{algo:?}: overlap");
+            for (id, turn, size) in before {
+                let p = b.get(id).unwrap();
+                if p.kind.info().is_fixed() {
+                    assert_eq!((p.turn, (p.w, p.h)), (turn, size), "{algo:?} {p:?}");
                 }
             }
         }

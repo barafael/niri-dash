@@ -236,7 +236,7 @@ pub fn run(args: &Args, solo: Option<Kind>) -> Result<(), Error> {
         }
         let id = args
             .configure
-            .and_then(|n| app.layout.borrow().widgets.get(n).map(|w| w.id));
+            .and_then(|n| app.layout.borrow().board.widgets.get(n).map(|w| w.id));
         if let Some(id) = id {
             app.configure_widget(id);
         }

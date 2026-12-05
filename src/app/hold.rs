@@ -86,6 +86,7 @@ impl App {
         let row = ((at.y - ui.get_grid_y()) / cell).floor() as i32;
         self.layout
             .borrow()
+            .board
             .visible()
             .into_iter()
             .find(|p| {

@@ -2987,6 +2987,7 @@ dependencies = [
  "khronos-egl",
  "libloading",
  "log",
+ "niri-dash-board",
  "niri-dash-system",
  "notify",
  "png",
@@ -3004,6 +3005,15 @@ dependencies = [
  "wayland-egl",
  "wayland-protocols",
  "web-sys",
+ "web-time",
+]
+
+[[package]]
+name = "niri-dash-board"
+version = "1.0.0-rc.1"
+dependencies = [
+ "kdl",
+ "strum",
  "web-time",
 ]
 

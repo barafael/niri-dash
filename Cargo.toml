@@ -28,7 +28,7 @@ exclude = [
 ]
 
 [workspace]
-members = [".", "crates/system", "xtask"]
+members = [".", "crates/board", "crates/system", "xtask"]
 
 [workspace.dependencies]
 log = "0.4"
@@ -48,6 +48,9 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 [dependencies]
 # What the dashboard runs on: it sends this crate's commands and gets its events, nothing else.
 niri-dash-system = { path = "crates/system", version = "1.0.0-rc.1" }
+# The grid, placement, autolayout and keyboard navigation, for any closed set of tiles: this
+# crate's are its widgets (src/tiles).
+niri-dash-board = { path = "crates/board", version = "1.0.0-rc.1" }
 log.workspace = true
 thiserror.workspace = true
 dirs.workspace = true

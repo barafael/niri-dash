@@ -1,95 +1,57 @@
-//! Widget placement on the dashboard grid, declared in `~/.config/niri-dash/config.kdl`.
+//! The dashboard's layout, declared in `~/.config/niri-dash/config.kdl`: the widgets on the grid
+//! (a [`Board`] of niri-dash's [`Kind`]s), the theme, the grid's size and the rest of the file.
 //!
 //! The file is the source of truth. Edit mode writes changes back into it in place, so comments
 //! and formatting the user wrote survive; widgets the user edits by hand are picked up live.
 
-use crate::tiles::{Kind, KindInfo};
+use crate::tiles::Kind;
 use kdl::KdlValue;
+use niri_dash_board::{Board, Turn, nav::check_hints};
+pub use niri_dash_board::{ROUND_SIZE, Rect, Shape};
+pub use niri_dash_system::store::doc::{COLUMNS, ROWS};
 use niri_dash_system::store::{
     self, Config, ConfigFile, Op, Paths, Rev, SyntaxError, Widget, WidgetId,
     doc::{child_values, float, grid_of, int, parse_doc, theme_of},
 };
-pub use niri_dash_system::store::{
-    Rect, Shape,
-    doc::{COLUMNS, ROWS},
-};
 use std::{path::PathBuf, str::FromStr};
 use strum::{AsRefStr, EnumString, IntoEnumIterator};
 
-/// The size of a round widget that doesn't give one.
-pub const ROUND_SIZE: i32 = 2;
+/// A widget on the grid.
+pub type Placed = niri_dash_board::Placed<Kind>;
 
-/// The largest round widget [`crate::autolayout`] makes.
-pub const ROUND_MAX: i32 = 3;
+/// What fitting the widgets into a changed grid did.
+pub type Refit = niri_dash_board::Refit<Kind>;
 
-impl KindInfo {
-    /// The shape a new instance (or one in config.kdl without a `shape`) has.
-    pub fn initial_shape(&self) -> Shape {
-        if self.starts_round {
-            Shape::Round
-        } else {
-            Shape::Rect
-        }
-    }
+/// The widgets at one moment, to go back to.
+pub type Snapshot = niri_dash_board::Snapshot<Kind>;
 
-    /// The (w, h) of a new instance.
-    pub fn new_size(&self) -> (i32, i32) {
-        match self.initial_shape() {
-            Shape::Rect => self.default_size,
-            Shape::Round => (ROUND_SIZE, ROUND_SIZE),
-        }
+/// The rectangle as config.kdl's store has it.
+fn stored_rect(r: Rect) -> store::Rect {
+    store::Rect {
+        col: r.col,
+        row: r.row,
+        w: r.w,
+        h: r.h,
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct Placed {
-    pub id: u32,
-    pub kind: Kind,
-    pub shape: Shape,
-    pub col: i32,
-    pub row: i32,
-    pub w: i32,
-    pub h: i32,
-    /// Pinned: it stays where it is. Nothing pushes it aside, [`crate::autolayout`] leaves it
-    /// alone and lays the others out around it, and it can't be moved or resized until it is
-    /// unpinned.
-    pub pinned: bool,
-    /// Settings from the node's children (see `widget_settings`), as written: `(name, value)`
-    /// pairs, unknown ones included so they survive saving.
-    pub settings: Vec<(String, KdlValue)>,
-    /// The label `f` puts on it, if the file chose one (`hint="x"`); else it is its kind's
-    /// ([`crate::nav::assign_hints`]).
-    pub hint: Option<String>,
+/// The shape as config.kdl's store has it.
+fn stored_shape(s: Shape) -> store::Shape {
+    match s {
+        Shape::Rect => store::Shape::Rect,
+        Shape::Round => store::Shape::Round,
+    }
 }
 
-impl Placed {
-    /// It, as config.kdl has it.
-    fn written(&self) -> Widget {
-        Widget {
-            name: self.kind.name().to_string(),
-            at: self.rect(),
-            shape: self.shape,
-            default_shape: self.kind.info().initial_shape(),
-            pinned: self.pinned,
-            settings: self.settings.clone(),
-        }
-    }
-
-    pub fn rect(&self) -> Rect {
-        Rect {
-            col: self.col,
-            row: self.row,
-            w: self.w,
-            h: self.h,
-        }
-    }
-
-    /// The smallest size it may be resized to; round widgets go down to a single cell.
-    pub fn min_size(&self) -> (i32, i32) {
-        match self.shape {
-            Shape::Rect => self.kind.info().min_size,
-            Shape::Round => (1, 1),
-        }
+/// A widget, as config.kdl has it.
+fn written(p: &Placed) -> Widget {
+    Widget {
+        name: p.kind.name().to_string(),
+        at: stored_rect(p.rect()),
+        shape: stored_shape(p.shape),
+        default_shape: stored_shape(p.kind.info().initial_shape()),
+        pinned: p.pinned,
+        settings: p.settings.clone(),
     }
 }
 
@@ -103,53 +65,6 @@ pub enum RendererChoice {
     Auto,
     Gpu,
     Software,
-}
-
-/// What may be a widget's own label (`hint="…"`): letters and digits, lower case, and not
-/// starting with `f` or `q` (the first shows and hides the labels, the second leaves them).
-pub fn hint_ok(hint: &str) -> bool {
-    !hint.is_empty()
-        && hint
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && !hint.starts_with(['f', 'q'])
-}
-
-/// Drop the `hint`s that can't be used, saying why: not [`hint_ok`], or clashing with a kind's
-/// own label ([`KindInfo::hint`]) or one before it in the file. Two labels clash when one is the
-/// start of the other: typing the longer would stop at the shorter.
-fn check_hints(widgets: &mut [Placed], warnings: &mut Vec<String>) {
-    let clash = |a: &str, b: &str| a.starts_with(b) || b.starts_with(a);
-    let mut taken: Vec<String> = Vec::new();
-    for w in widgets {
-        let Some(hint) = w.hint.take() else { continue };
-        let name = w.kind.name();
-        if !hint_ok(&hint) {
-            warnings.push(format!(
-                "{name}: hint \"{hint}\" must be lower-case letters and digits, not starting with f or q"
-            ));
-        } else if let Some(kind) = Kind::iter().find(|k| clash(k.info().hint, &hint)) {
-            warnings.push(format!(
-                "{name}: hint \"{hint}\" clashes with \"{}\" ({})",
-                kind.info().hint,
-                kind.name()
-            ));
-        } else if let Some(other) = taken.iter().find(|t| clash(t, &hint)) {
-            warnings.push(format!(
-                "{name}: hint \"{hint}\" clashes with \"{other}\" before it"
-            ));
-        } else {
-            taken.push(hint.clone());
-            w.hint = Some(hint);
-        }
-    }
-}
-
-/// The widgets at one moment: see [`Layout::snapshot`].
-#[derive(Debug, Clone)]
-pub struct Snapshot {
-    widgets: Vec<Placed>,
-    next_id: u32,
 }
 
 /// What config.kdl was last told: the changes since are what [`Layout::changes`] makes of it.
@@ -168,7 +83,8 @@ struct Told {
 
 #[derive(Debug, Clone)]
 pub struct Layout {
-    pub widgets: Vec<Placed>,
+    /// The widgets, and the grid in use: the explicit one, or what fits the screen.
+    pub board: Board<Kind>,
     /// The theme: a color scheme and a style, each a name (a file in colorschemes/ or styles/)
     /// or a path.
     pub colorscheme: String,
@@ -184,9 +100,6 @@ pub struct Layout {
     /// The `grid columns=… rows=…` the file sets, if any; without it the screen decides
     /// ([`Layout::set_screen_grid`]).
     pub grid: Option<(i32, i32)>,
-    /// The grid in use: the explicit one, or what fits the screen.
-    pub cols: i32,
-    pub rows: i32,
     /// The version of config.kdl the layout is from: what changes to it are made on.
     rev: Rev,
 
@@ -195,8 +108,6 @@ pub struct Layout {
     /// The file, to see what saving writes: the store has the real one.
     #[cfg(test)]
     file: ConfigFile,
-
-    next_id: u32,
 }
 
 const HEADER: &str = r#"// niri-dash layout.
@@ -378,6 +289,7 @@ impl Layout {
                     id,
                     kind,
                     shape,
+                    turn: Turn::R0,
                     col,
                     row,
                     w,
@@ -406,7 +318,13 @@ impl Layout {
             whole: true,
         };
         let layout = Layout {
-            widgets,
+            board: Board {
+                widgets,
+                cols: grid.map_or(16, |g| g.0),
+                rows: grid.map_or(9, |g| g.1),
+                pushes: true,
+                next_id: file.next_id(),
+            },
             colorscheme: theme.colorscheme,
             style: theme.style,
             style_overrides: theme.overrides,
@@ -414,15 +332,13 @@ impl Layout {
             autolayout,
             renderer,
             grid,
-            cols: grid.map_or(16, |g| g.0),
-            rows: grid.map_or(9, |g| g.1),
-            next_id: file.next_id(),
             rev: config.rev,
             told,
             #[cfg(test)]
             file: file.clone(),
         };
         let hidden: Vec<String> = layout
+            .board
             .widgets
             .iter()
             .filter(|w| w.col < 0 || w.row < 0)
@@ -464,21 +380,21 @@ impl Layout {
         }
         let was = |id: u32| told.widgets.iter().find(|w| w.id == id);
         for w in &told.widgets {
-            if self.get(w.id).is_none() {
+            if self.board.get(w.id).is_none() {
                 ops.push(Op::Remove(WidgetId(w.id)));
             }
         }
-        for (i, w) in self.widgets.iter().enumerate() {
+        for (i, w) in self.board.widgets.iter().enumerate() {
             let id = WidgetId(w.id);
             let Some(old) = was(w.id) else {
-                let before = self.widgets[i + 1..]
+                let before = self.board.widgets[i + 1..]
                     .iter()
                     .find(|n| was(n.id).is_some())
                     .map(|n| WidgetId(n.id));
                 ops.push(Op::Add {
                     id,
                     before,
-                    widget: w.written(),
+                    widget: written(w),
                 });
                 continue;
             };
@@ -498,9 +414,9 @@ impl Layout {
             if whole || (old.rect(), old.shape) != (w.rect(), w.shape) {
                 ops.push(Op::Place {
                     id,
-                    at: w.rect(),
-                    shape: w.shape,
-                    default_shape: w.kind.info().initial_shape(),
+                    at: stored_rect(w.rect()),
+                    shape: stored_shape(w.shape),
+                    default_shape: stored_shape(w.kind.info().initial_shape()),
                 });
             }
         }
@@ -517,7 +433,7 @@ impl Layout {
     /// The file has been told everything there is: there are no [`Layout::changes`] now.
     pub fn mark_told(&mut self) {
         self.told = Told {
-            widgets: self.widgets.clone(),
+            widgets: self.board.widgets.clone(),
             colorscheme: self.colorscheme.clone(),
             style: self.style.clone(),
             style_overrides: self.style_overrides.clone(),
@@ -541,14 +457,14 @@ impl Layout {
     /// a different grid, the widgets are fitted into it ([`Layout::refit`]).
     pub fn reload(&mut self, config: &Config) -> (Refit, Vec<String>) {
         let (mut other, warnings) = Layout::from_config(config);
-        other.next_id = other.next_id.max(self.next_id);
+        other.board.next_id = other.board.next_id.max(self.board.next_id);
         let regrid = other.grid.is_some() && other.grid != self.grid;
         if other.grid.is_none() {
-            (other.cols, other.rows) = (self.cols, self.rows);
+            (other.board.cols, other.board.rows) = (self.board.cols, self.board.rows);
         }
         *self = other;
         let refit = if regrid {
-            self.refit()
+            self.board.refit()
         } else {
             Refit::default()
         };
@@ -559,14 +475,15 @@ impl Layout {
     pub fn reset(&mut self) -> Refit {
         let (fresh, _) = Self::parse(&Self::default_text()).expect("default config parses");
         // Keep the user's file around it (comments, the grid); only the widgets are reset.
-        self.widgets.clear();
-        for mut w in fresh.widgets {
-            w.id = self.next_id;
-            self.next_id += 1;
-            self.widgets.push(w);
+        let board = &mut self.board;
+        board.widgets.clear();
+        for mut w in fresh.board.widgets {
+            w.id = board.next_id;
+            board.next_id += 1;
+            board.widgets.push(w);
         }
         if self.grid.is_some() {
-            self.refit()
+            self.board.refit()
         } else {
             Refit::default()
         }
@@ -577,8 +494,8 @@ impl Layout {
     /// larger screen, so a transient size can't damage the saved layout.
     pub fn set_screen_grid(&mut self, cols: i32, rows: i32) {
         if self.grid.is_none() {
-            self.cols = cols.max(1);
-            self.rows = rows.max(1);
+            self.board.cols = cols.max(1);
+            self.board.rows = rows.max(1);
         }
     }
 
@@ -595,1014 +512,32 @@ impl Layout {
         self.grid = grid;
         match grid {
             Some((c, r)) => {
-                (self.cols, self.rows) = (c, r);
-                self.refit()
+                (self.board.cols, self.board.rows) = (c, r);
+                self.board.refit()
             }
             None => Refit::default(),
         }
     }
 
-    /// Widgets shown on the current grid: inside it and not overlapping an earlier one.
-    pub fn visible(&self) -> Vec<&Placed> {
-        let mut shown: Vec<&Placed> = Vec::new();
-        for w in &self.widgets {
-            let r = w.rect();
-            if self.in_bounds(&r) && shown.iter().all(|o| !o.rect().overlaps(&r)) {
-                shown.push(w);
-            }
-        }
-        shown
-    }
-
-    pub fn hidden_count(&self) -> usize {
-        self.widgets.len() - self.visible().len()
-    }
-
     /// The widget a standalone app shows: the first of that kind in the file (for its shape and
     /// settings), or a default one.
     pub fn solo_widget(&self, kind: Kind) -> Placed {
-        self.widgets
+        self.board
+            .widgets
             .iter()
             .find(|p| p.kind == kind)
             .cloned()
-            .unwrap_or_else(|| {
-                let (w, h) = kind.info().new_size();
-                Placed {
-                    id: 0,
-                    kind,
-                    shape: kind.info().initial_shape(),
-                    col: 0,
-                    row: 0,
-                    w,
-                    h,
-                    pinned: false,
-                    settings: Default::default(),
-                    hint: None,
-                }
-            })
-    }
-
-    pub fn get(&self, id: u32) -> Option<&Placed> {
-        self.widgets.iter().find(|w| w.id == id)
-    }
-
-    fn get_mut(&mut self, id: u32) -> Option<&mut Placed> {
-        self.widgets.iter_mut().find(|w| w.id == id)
-    }
-
-    pub fn can_place(&self, id: u32, col: i32, row: i32, w: i32, h: i32) -> bool {
-        let r = Rect { col, row, w, h };
-        w >= 1
-            && h >= 1
-            && self.in_bounds(&r)
-            && self
-                .visible()
-                .into_iter()
-                .filter(|o| o.id != id)
-                .all(|o| !o.rect().overlaps(&r))
-    }
-
-    fn free_spot(&self, id: u32, w: i32, h: i32) -> Option<(i32, i32)> {
-        (0..=self.rows - h)
-            .flat_map(|r| (0..=self.cols - w).map(move |c| (c, r)))
-            .find(|&(c, r)| self.can_place(id, c, r, w, h))
-    }
-
-    /// Round widgets are square; switching tries to keep the footprint and falls back to the
-    /// largest square that fits.
-    pub fn toggle_shape(&mut self, id: u32) -> bool {
-        let Some(p) = self.get(id).cloned() else {
-            return false;
-        };
-        if p.pinned {
-            return false;
-        }
-        match p.shape {
-            Shape::Rect if !p.kind.info().can_be_round => false,
-            Shape::Rect => {
-                for d in (1..=p.w.max(p.h)).rev() {
-                    if self.can_place(id, p.col, p.row, d, d) {
-                        let q = self.get_mut(id).expect("checked");
-                        (q.shape, q.w, q.h) = (Shape::Round, d, d);
-                        return true;
-                    }
-                }
-                false
-            }
-            Shape::Round => {
-                // Never smaller than the rectangle's minimum: the default size (as wide as the
-                // circle was, if wider), else the minimum; where it is if there's room, else
-                // pushing the others aside. Without room it stays round.
-                let info = p.kind.info();
-                let (mw, mh) = info.min_size;
-                let (dw, dh) = info.default_size;
-                let fit = |w: i32, h: i32| (w.min(self.cols), h.min(self.rows));
-                let mut sizes = vec![fit(dw.max(p.w), dh), fit(dw, dh), fit(mw, mh)];
-                sizes.dedup();
-                sizes.retain(|&(w, h)| w >= mw && h >= mh);
-                let at = |w: i32, h: i32| Rect {
-                    col: p.col.min(self.cols - w).max(0),
-                    row: p.row.min(self.rows - h).max(0),
-                    w,
-                    h,
-                };
-                let free = sizes.iter().find(|&&(w, h)| {
-                    let r = at(w, h);
-                    self.can_place(id, r.col, r.row, w, h)
-                });
-                let target = match free {
-                    Some(&(w, h)) => Some(at(w, h)),
-                    None => sizes.iter().map(|&(w, h)| at(w, h)).find(|&r| {
-                        let mut trial = self.clone();
-                        trial.place_reflow(id, r, (0, 1))
-                    }),
-                };
-                let Some(target) = target else {
-                    return false;
-                };
-                if !self.place_reflow(id, target, (0, 1)) {
-                    return false;
-                }
-                self.get_mut(id).expect("checked").shape = Shape::Rect;
-                true
-            }
-        }
+            .unwrap_or_else(|| Placed::new(0, kind, 0, 0))
     }
 
     pub fn settings_mut(&mut self, id: u32) -> Option<&mut Vec<(String, KdlValue)>> {
-        self.get_mut(id).map(|w| &mut w.settings)
-    }
-
-    pub fn remove(&mut self, id: u32) {
-        self.widgets.retain(|w| w.id != id);
-    }
-
-    /// The widgets as they are now, to go back to (`u`).
-    pub fn snapshot(&self) -> Snapshot {
-        Snapshot {
-            widgets: self.widgets.clone(),
-            next_id: self.next_id,
-        }
-    }
-
-    /// The widgets as they were in `s`: the ones that went come back with their settings, in
-    /// their place in the file. The settings of those that stayed are left as they are now, and
-    /// so are the theme and the grid.
-    pub fn restore(&mut self, s: Snapshot) {
-        let mut widgets = s.widgets;
-        for w in &mut widgets {
-            if let Some(now) = self.get(w.id) {
-                w.settings = now.settings.clone();
-            }
-        }
-        self.widgets = widgets;
-        self.next_id = self.next_id.max(s.next_id);
-    }
-
-    /// Put widgets at the rectangles given (an arrangement, or what it replaced).
-    pub fn set_rects(&mut self, rects: &[(u32, Rect)]) {
-        for &(id, r) in rects {
-            if let Some(w) = self.get_mut(id) {
-                (w.col, w.row, w.w, w.h) = (r.col, r.row, r.w, r.h);
-            }
-        }
-    }
-
-    /// Move widgets out of the grid, to the right of it, where they are hidden but kept.
-    pub fn park(&mut self, ids: &[u32]) {
-        let col = self.cols;
-        for &id in ids {
-            if let Some(w) = self.get_mut(id) {
-                (w.col, w.row) = (col, 0);
-            }
-        }
-    }
-
-    /// Add a widget at the first free spot, shrinking towards its minimum size if needed.
-    pub fn add(&mut self, kind: Kind) -> Option<u32> {
-        let id = self.next_id;
-        let shape = kind.info().initial_shape();
-        let (dw, dh) = kind.info().new_size();
-        let (mw, mh) = match shape {
-            Shape::Rect => kind.info().min_size,
-            Shape::Round => (1, 1),
-        };
-        let mut sizes = vec![(dw, dh)];
-        let (mut w, mut h) = (dw, dh);
-        while w > mw || h > mh {
-            if shape == Shape::Round {
-                (w, h) = (w - 1, h - 1);
-                sizes.push((w, h));
-                continue;
-            }
-            if w > mw && w >= h {
-                w -= 1;
-            } else if h > mh {
-                h -= 1;
-            } else {
-                w -= 1;
-            }
-            sizes.push((w, h));
-        }
-        for (w, h) in sizes {
-            if let Some((col, row)) = self.free_spot(id, w, h) {
-                self.widgets.push(Placed {
-                    id,
-                    kind,
-                    shape,
-                    col,
-                    row,
-                    w,
-                    h,
-                    pinned: false,
-                    settings: Vec::new(),
-                    hint: None,
-                });
-                self.next_id += 1;
-                return Some(id);
-            }
-        }
-        None
+        self.board.get_mut(id).map(|w| &mut w.settings)
     }
 }
 
 /// The cell size of the automatic grid (no `grid` node), in logical pixels. The UI has its own
 /// copy (`auto-cell` in app.slint).
 pub const AUTO_CELL: f32 = 100.0;
-
-/// A widget the packer may move, and how small it may get.
-#[derive(Debug, Clone, Copy)]
-struct Item {
-    id: u32,
-    orig: Rect,
-    min_w: i32,
-    min_h: i32,
-    round: bool,
-}
-
-impl Item {
-    /// Sizes to try, the original first, then smaller ones by decreasing area.
-    fn sizes(&self) -> Vec<(i32, i32)> {
-        let mut v: Vec<(i32, i32)> = if self.round {
-            (self.min_w..=self.orig.w).rev().map(|d| (d, d)).collect()
-        } else {
-            (self.min_w..=self.orig.w)
-                .flat_map(|w| (self.min_h..=self.orig.h).map(move |h| (w, h)))
-                .collect()
-        };
-        v.sort_by_key(|(w, h)| (-(w * h), (w - self.orig.w).abs() + (h - self.orig.h).abs()));
-        v
-    }
-}
-
-fn merge(others: &[(u32, Rect)], placed: Vec<(u32, Rect)>) -> Vec<(u32, Rect)> {
-    let mut pos = others.to_vec();
-    for (id, r) in placed {
-        if let Some(p) = pos.iter_mut().find(|(i, _)| *i == id) {
-            p.1 = r;
-        }
-    }
-    pos
-}
-
-/// Which grid cells are taken; used by the packing searches.
-struct Occupancy {
-    cols: i32,
-    rows: i32,
-    cells: Vec<bool>,
-}
-
-impl Occupancy {
-    fn new(cols: i32, rows: i32) -> Self {
-        Self {
-            cols,
-            rows,
-            cells: vec![false; (cols * rows).max(0) as usize],
-        }
-    }
-
-    fn set(&mut self, r: &Rect, v: bool) {
-        for row in r.row.max(0)..(r.row + r.h).min(self.rows) {
-            for col in r.col.max(0)..(r.col + r.w).min(self.cols) {
-                self.cells[(row * self.cols + col) as usize] = v;
-            }
-        }
-    }
-
-    fn fits(&self, r: &Rect) -> bool {
-        r.inside(self.cols, self.rows)
-            && (r.row..r.row + r.h).all(|row| {
-                (r.col..r.col + r.w).all(|col| !self.cells[(row * self.cols + col) as usize])
-            })
-    }
-
-    fn free(&self) -> i32 {
-        self.cells.iter().filter(|c| !**c).count() as i32
-    }
-
-    /// The free `w` x `h` spot closest to `near` (a top-left corner, which may lie outside the
-    /// grid); the first in reading order among equally close ones.
-    fn nearest(&self, w: i32, h: i32, near: (i32, i32)) -> Option<Rect> {
-        (0..=self.rows - h)
-            .flat_map(|row| (0..=self.cols - w).map(move |col| Rect { col, row, w, h }))
-            .filter(|r| self.fits(r))
-            .min_by_key(|r| (r.col - near.0).abs() + (r.row - near.1).abs())
-    }
-
-    /// Place every item somewhere free, biggest first, each as close to its old spot as possible;
-    /// backtracks within `budget` steps.
-    fn pack(&mut self, items: &[(u32, Rect)], budget: &mut u32) -> Option<Vec<(u32, Rect)>> {
-        let mut items = items.to_vec();
-        items.sort_by_key(|(_, r)| -(r.w * r.h));
-        let mut out = Vec::with_capacity(items.len());
-        self.pack_from(&items, 0, &mut out, budget).then_some(out)
-    }
-
-    fn pack_from(
-        &mut self,
-        items: &[(u32, Rect)],
-        i: usize,
-        out: &mut Vec<(u32, Rect)>,
-        budget: &mut u32,
-    ) -> bool {
-        let Some(&(id, orig)) = items.get(i) else {
-            return true;
-        };
-        let rest: i32 = items[i..].iter().map(|(_, r)| r.w * r.h).sum();
-        if rest > self.free() {
-            return false;
-        }
-        let mut spots: Vec<Rect> = (0..=self.rows - orig.h)
-            .flat_map(|row| (0..=self.cols - orig.w).map(move |col| Rect { col, row, ..orig }))
-            .filter(|r| self.fits(r))
-            .collect();
-        spots.sort_by_key(|r| (r.col - orig.col).abs() + (r.row - orig.row).abs());
-        for r in spots.into_iter().take(24) {
-            if *budget == 0 {
-                return false;
-            }
-            *budget -= 1;
-            self.set(&r, true);
-            out.push((id, r));
-            if self.pack_from(items, i + 1, out, budget) {
-                return true;
-            }
-            out.pop();
-            self.set(&r, false);
-        }
-        false
-    }
-
-    /// Like `pack`, but items may shrink (down to their minimum) when they don't fit otherwise.
-    fn pack_shrinking(
-        &mut self,
-        items: &[Item],
-        budget: &mut u32,
-        deadline: web_time::Instant,
-    ) -> Option<Vec<(u32, Rect)>> {
-        let mut items = items.to_vec();
-        items.sort_by_key(|m| -(m.orig.w * m.orig.h));
-        let mut out = Vec::with_capacity(items.len());
-        self.shrink_from(&items, 0, &mut out, budget, deadline)
-            .then_some(out)
-    }
-
-    fn shrink_from(
-        &mut self,
-        items: &[Item],
-        i: usize,
-        out: &mut Vec<(u32, Rect)>,
-        budget: &mut u32,
-        deadline: web_time::Instant,
-    ) -> bool {
-        let Some(m) = items.get(i) else { return true };
-        let rest_min: i32 = items[i..].iter().map(|m| m.min_w * m.min_h).sum();
-        if rest_min > self.free() {
-            return false;
-        }
-        for (w, h) in m.sizes() {
-            let orig = m.orig;
-            let mut spots: Vec<Rect> = (0..=self.rows - h)
-                .flat_map(|row| (0..=self.cols - w).map(move |col| Rect { col, row, w, h }))
-                .filter(|r| self.fits(r))
-                .collect();
-            spots.sort_by_key(|r| (r.col - orig.col).abs() + (r.row - orig.row).abs());
-            for r in spots.into_iter().take(8) {
-                if *budget == 0 || web_time::Instant::now() > deadline {
-                    return false;
-                }
-                *budget -= 1;
-                self.set(&r, true);
-                out.push((m.id, r));
-                if self.shrink_from(items, i + 1, out, budget, deadline) {
-                    return true;
-                }
-                out.pop();
-                self.set(&r, false);
-            }
-        }
-        false
-    }
-
-    /// Fill every free cell exactly with the items (their total area equals the free area).
-    /// The first free cell in reading order must be some item's top-left corner, which keeps
-    /// the search small; items closest to that cell are tried first.
-    fn tile(&mut self, items: &[(u32, Rect)], budget: &mut u32) -> Option<Vec<(u32, Rect)>> {
-        let mut used = vec![false; items.len()];
-        let mut out = Vec::with_capacity(items.len());
-        self.tile_from(items, &mut used, &mut out, budget)
-            .then_some(out)
-    }
-
-    fn tile_from(
-        &mut self,
-        items: &[(u32, Rect)],
-        used: &mut [bool],
-        out: &mut Vec<(u32, Rect)>,
-        budget: &mut u32,
-    ) -> bool {
-        let Some(first) = self.cells.iter().position(|c| !*c) else {
-            return used.iter().all(|u| *u);
-        };
-        let (col, row) = (first as i32 % self.cols, first as i32 / self.cols);
-        let mut cand: Vec<usize> = (0..items.len()).filter(|&i| !used[i]).collect();
-        cand.sort_by_key(|&i| (items[i].1.col - col).abs() + (items[i].1.row - row).abs());
-        let mut tried: Vec<(i32, i32)> = Vec::new();
-        for i in cand {
-            let (id, orig) = items[i];
-            if tried.contains(&(orig.w, orig.h)) {
-                continue; // same size as one that already failed here
-            }
-            tried.push((orig.w, orig.h));
-            let r = Rect { col, row, ..orig };
-            if !self.fits(&r) {
-                continue;
-            }
-            if *budget == 0 {
-                return false;
-            }
-            *budget -= 1;
-            self.set(&r, true);
-            used[i] = true;
-            out.push((id, r));
-            if self.tile_from(items, used, out, budget) {
-                return true;
-            }
-            out.pop();
-            used[i] = false;
-            self.set(&r, false);
-        }
-        false
-    }
-}
-
-/// What fitting the widgets into a changed grid did ([`Layout::refit`]).
-#[derive(Debug, Default)]
-pub struct Refit {
-    /// How many widgets moved (or shrank).
-    pub moved: usize,
-    /// The widgets there was no room for, removed from the layout, in reading order of where
-    /// they were.
-    pub evicted: Vec<Placed>,
-}
-
-impl Refit {
-    /// Whether the layout changed, so it needs saving.
-    pub fn changed(&self) -> bool {
-        self.moved > 0 || !self.evicted.is_empty()
-    }
-
-    /// The toast that tells about removed widgets, if any were.
-    pub fn message(&self) -> Option<String> {
-        (!self.evicted.is_empty()).then(|| {
-            let names: Vec<&str> = self.evicted.iter().map(|p| p.kind.info().title).collect();
-            format!("Removed {}: no room", names.join(", "))
-        })
-    }
-}
-
-impl Layout {
-    /// The widgets other than `id` that can be pushed aside: not the pinned ones.
-    fn others(&self, id: u32) -> Vec<(u32, Rect)> {
-        self.visible()
-            .into_iter()
-            .filter(|w| w.id != id && !w.pinned)
-            .map(|w| (w.id, w.rect()))
-            .collect()
-    }
-
-    /// Where the pinned widgets (but `id`) are: what nothing may be pushed onto.
-    pub fn pins(&self, id: u32) -> Vec<Rect> {
-        self.visible()
-            .into_iter()
-            .filter(|w| w.id != id && w.pinned)
-            .map(Placed::rect)
-            .collect()
-    }
-
-    pub fn is_pinned(&self, id: u32) -> bool {
-        self.get(id).is_some_and(|p| p.pinned)
-    }
-
-    /// Pin a widget, or let go of it; the new state.
-    pub fn toggle_pin(&mut self, id: u32) -> Option<bool> {
-        let p = self.get_mut(id)?;
-        p.pinned = !p.pinned;
-        Some(p.pinned)
-    }
-
-    fn in_bounds(&self, r: &Rect) -> bool {
-        r.inside(self.cols, self.rows)
-    }
-
-    /// Make room for widget `id` (0 for one being added) at `target`, moving others as little
-    /// as possible. Modeled on Android's Launcher3 reorder: first try pushing every widget in
-    /// the way in one direction (cascading into whatever it hits), for each of the four
-    /// directions; then try moving each one to its nearest free spot. The solution that moves
-    /// the fewest cells wins; `prefer` (a direction, e.g. the drag direction) breaks ties.
-    ///
-    /// The solution is a new rectangle (position, and size if it had to shrink) for each widget
-    /// that moves.
-    pub fn reflow(&self, id: u32, target: Rect, prefer: (i32, i32)) -> Option<Vec<(u32, Rect)>> {
-        if !self.in_bounds(&target) || self.is_pinned(id) {
-            return None;
-        }
-        // Pinned widgets are walls: not even a widget being placed goes through them.
-        let pins = self.pins(id);
-        if pins.iter().any(|r| r.overlaps(&target)) {
-            return None;
-        }
-        let others = self.others(id);
-        if others.iter().all(|(_, r)| !r.overlaps(&target)) {
-            return Some(Vec::new());
-        }
-        let mut dirs = [(0, 1), (1, 0), (-1, 0), (0, -1)];
-        dirs.sort_by_key(|d| if *d == prefer { 0 } else { 1 });
-        let mut candidates: Vec<Vec<(u32, Rect)>> = dirs
-            .iter()
-            .filter_map(|d| self.push(&others, &pins, target, *d))
-            .collect();
-        candidates.extend(self.nearest_free(&others, &pins, target));
-        if candidates.is_empty() {
-            // Crowded grid: nothing slides into place; search for a proper re-pack.
-            candidates.extend(self.repack(&others, &pins, target));
-        }
-        let orig = |id: u32| others.iter().find(|(o, _)| *o == id).map(|(_, r)| *r);
-        // Cells moved, plus a stiff price for every cell a widget had to give up.
-        let cost = |sol: &Vec<(u32, Rect)>| -> i32 {
-            sol.iter()
-                .map(|(i, r)| {
-                    orig(*i)
-                        .map(|o| {
-                            (o.col - r.col).abs()
-                                + (o.row - r.row).abs()
-                                + 4 * (o.w * o.h - r.w * r.h)
-                        })
-                        .unwrap_or(0)
-                })
-                .sum()
-        };
-        // min_by_key keeps the first of equal costs, i.e. the preferred direction.
-        let best = candidates.into_iter().min_by_key(cost)?;
-        Some(
-            best.into_iter()
-                .filter(|(i, r)| orig(*i) != Some(*r))
-                .collect(),
-        )
-    }
-
-    /// The general case, for widgets of any size and full grids: free the widgets in the way,
-    /// and if they can't be re-placed, also the next-nearest ones. Each set is re-packed by a
-    /// bounded search that keeps widgets close to where they were; on a full grid it first tries
-    /// an exact re-tiling, then lets displaced widgets shrink towards their minimum size.
-    fn repack(
-        &self,
-        others: &[(u32, Rect)],
-        pins: &[Rect],
-        target: Rect,
-    ) -> Option<Vec<(u32, Rect)>> {
-        let deadline = web_time::Instant::now() + std::time::Duration::from_millis(25);
-        let center = |r: &Rect| (2 * r.col + r.w, 2 * r.row + r.h);
-        let tc = center(&target);
-        let mut order: Vec<usize> = (0..others.len()).collect();
-        order.sort_by_key(|&i| {
-            let r = &others[i].1;
-            let c = center(r);
-            (
-                !r.overlaps(&target),
-                (c.0 - tc.0).abs() + (c.1 - tc.1).abs(),
-            )
-        });
-        let first = others
-            .iter()
-            .filter(|(_, r)| r.overlaps(&target))
-            .count()
-            .max(1);
-        let mut ks: Vec<usize> = [0, 1, 2, 4, 7, 11]
-            .iter()
-            .map(|d| first + d)
-            .filter(|k| *k < others.len())
-            .collect();
-        ks.push(others.len());
-        let total = self.cols * self.rows;
-        for k in ks {
-            if web_time::Instant::now() > deadline {
-                break;
-            }
-            let movable: Vec<Item> = order[..k]
-                .iter()
-                .map(|&i| {
-                    let (id, r) = others[i];
-                    let (mw, mh) = self.get(id).map_or((r.w, r.h), Placed::min_size);
-                    Item {
-                        id,
-                        orig: r,
-                        min_w: mw.min(r.w),
-                        min_h: mh.min(r.h),
-                        round: self.get(id).is_some_and(|p| p.shape == Shape::Round),
-                    }
-                })
-                .collect();
-            let blocked: Vec<Rect> = std::iter::once(target)
-                .chain(pins.iter().copied())
-                .chain(order[k..].iter().map(|&i| others[i].1))
-                .collect();
-            let free = total - blocked.iter().map(|r| r.w * r.h).sum::<i32>();
-            let need: i32 = movable.iter().map(|m| m.orig.w * m.orig.h).sum();
-            let need_min: i32 = movable.iter().map(|m| m.min_w * m.min_h).sum();
-            if free < need_min {
-                continue;
-            }
-            let mut occ = Occupancy::new(self.cols, self.rows);
-            for b in &blocked {
-                occ.set(b, true);
-            }
-            let rects: Vec<(u32, Rect)> = movable.iter().map(|m| (m.id, m.orig)).collect();
-            let mut budget = 1500;
-            if free == need
-                && let Some(placed) = occ.tile(&rects, &mut budget)
-            {
-                return Some(merge(others, placed));
-            }
-            if free >= need {
-                let mut budget = 2000;
-                if let Some(placed) = occ.pack(&rects, &mut budget) {
-                    return Some(merge(others, placed));
-                }
-            }
-            let mut budget = 3000;
-            if let Some(placed) = occ.pack_shrinking(&movable, &mut budget, deadline) {
-                return Some(self.regrow(target, pins, merge(others, placed)));
-            }
-        }
-        None
-    }
-
-    /// After shrinking, let widgets grow back towards their original size into free space
-    /// around them (never into anything else).
-    fn regrow(&self, target: Rect, pins: &[Rect], mut pos: Vec<(u32, Rect)>) -> Vec<(u32, Rect)> {
-        loop {
-            let mut grew = false;
-            for i in 0..pos.len() {
-                let (id, cur) = pos[i];
-                let Some(p) = self.get(id) else { continue };
-                if cur.w * cur.h >= p.w * p.h {
-                    continue;
-                }
-                let mut occ = Occupancy::new(self.cols, self.rows);
-                occ.set(&target, true);
-                for r in pins {
-                    occ.set(r, true);
-                }
-                for (j, (_, r)) in pos.iter().enumerate() {
-                    if j != i {
-                        occ.set(r, true);
-                    }
-                }
-                let item = Item {
-                    id,
-                    orig: Rect {
-                        w: p.w,
-                        h: p.h,
-                        ..cur
-                    },
-                    min_w: cur.w,
-                    min_h: cur.h,
-                    round: p.shape == Shape::Round,
-                };
-                // Bigger sizes first; any placement that still covers where it is now.
-                let better = item
-                    .sizes()
-                    .into_iter()
-                    .filter(|(w, h)| w * h > cur.w * cur.h)
-                    .find_map(|(w, h)| {
-                        ((cur.row + cur.h - h).max(0)..=cur.row)
-                            .flat_map(|row| {
-                                ((cur.col + cur.w - w).max(0)..=cur.col).map(move |col| Rect {
-                                    col,
-                                    row,
-                                    w,
-                                    h,
-                                })
-                            })
-                            .find(|r| occ.fits(r))
-                    });
-                if let Some(r) = better {
-                    pos[i].1 = r;
-                    grew = true;
-                }
-            }
-            if !grew {
-                return pos;
-            }
-        }
-    }
-
-    /// Push everything overlapping `target` in direction `d`; pushed widgets push what they hit.
-    fn push(
-        &self,
-        others: &[(u32, Rect)],
-        pins: &[Rect],
-        target: Rect,
-        d: (i32, i32),
-    ) -> Option<Vec<(u32, Rect)>> {
-        let mut pos: Vec<(u32, Rect)> = others.to_vec();
-        let mut fixed: Vec<Rect> = vec![target];
-        let mut settled = vec![false; pos.len()];
-        let mut queue = vec![target];
-        while let Some(obstacle) = queue.pop() {
-            for i in 0..pos.len() {
-                if settled[i] || !pos[i].1.overlaps(&obstacle) {
-                    continue;
-                }
-                let mut r = pos[i].1;
-                // Step past every fixed rect it overlaps, along the push direction. A pinned
-                // widget in the way ends the push: nothing is shoved onto or over it.
-                loop {
-                    if pins.iter().any(|p| p.overlaps(&r)) {
-                        return None;
-                    }
-                    let Some(f) = fixed.iter().find(|f| f.overlaps(&r)) else {
-                        break;
-                    };
-                    match d {
-                        (0, 1) => r.row = f.row + f.h,
-                        (0, -1) => r.row = f.row - r.h,
-                        (1, 0) => r.col = f.col + f.w,
-                        _ => r.col = f.col - r.w,
-                    }
-                    if !self.in_bounds(&r) {
-                        return None;
-                    }
-                }
-                pos[i].1 = r;
-                settled[i] = true;
-                fixed.push(r);
-                queue.push(r);
-            }
-        }
-        Some(pos)
-    }
-
-    /// Move each widget overlapping `target` to the free spot closest to where it was.
-    fn nearest_free(
-        &self,
-        others: &[(u32, Rect)],
-        pins: &[Rect],
-        target: Rect,
-    ) -> Option<Vec<(u32, Rect)>> {
-        let mut pos: Vec<(u32, Rect)> = others.to_vec();
-        let mut displaced: Vec<usize> = (0..pos.len())
-            .filter(|&i| pos[i].1.overlaps(&target))
-            .collect();
-        // Big ones first: they are the hardest to fit.
-        displaced.sort_by_key(|&i| -(pos[i].1.w * pos[i].1.h));
-        // Everything that stays put, plus the newcomer, plus displaced widgets once re-placed.
-        let mut blocked: Vec<Rect> = std::iter::once(target)
-            .chain(pins.iter().copied())
-            .chain(
-                pos.iter()
-                    .enumerate()
-                    .filter(|(j, _)| !displaced.contains(j))
-                    .map(|(_, (_, r))| *r),
-            )
-            .collect();
-        for &i in &displaced {
-            let orig = pos[i].1;
-            let mut best: Option<(i32, Rect)> = None;
-            for row in 0..=self.rows - orig.h {
-                for col in 0..=self.cols - orig.w {
-                    let r = Rect { col, row, ..orig };
-                    if blocked.iter().any(|b| b.overlaps(&r)) {
-                        continue;
-                    }
-                    let dist = (col - orig.col).abs() + (row - orig.row).abs();
-                    if best.is_none_or(|(d, _)| dist < d) {
-                        best = Some((dist, r));
-                    }
-                }
-            }
-            let r = best?.1;
-            pos[i].1 = r;
-            blocked.push(r);
-        }
-        Some(pos)
-    }
-
-    /// Make every widget show on the current grid, after it changed. Widgets that do show stay
-    /// where they are. The others (outside the grid, or under one listed earlier) move into the
-    /// free space: first all together by the bounded packing search (which may shrink them
-    /// towards their minimum size, then lets them grow back); if that finds nothing, one by one
-    /// in reading order of where they were, each to the free spot nearest its old one at the
-    /// biggest size that fits anywhere. Widgets that don't fit even at their minimum size are
-    /// removed.
-    pub fn refit(&mut self) -> Refit {
-        let shown: Vec<u32> = self.visible().iter().map(|w| w.id).collect();
-        let mut occ = Occupancy::new(self.cols, self.rows);
-        let mut misfits = Vec::new();
-        for p in &self.widgets {
-            if shown.contains(&p.id) {
-                occ.set(&p.rect(), true);
-            } else {
-                let (mw, mh) = p.min_size();
-                misfits.push(Item {
-                    id: p.id,
-                    orig: p.rect(),
-                    min_w: mw.min(p.w),
-                    min_h: mh.min(p.h),
-                    round: p.shape == Shape::Round,
-                });
-            }
-        }
-        if misfits.is_empty() {
-            return Refit::default();
-        }
-        misfits.sort_by_key(|m| (m.orig.row, m.orig.col));
-        let deadline = web_time::Instant::now() + std::time::Duration::from_millis(50);
-        let mut budget = 5000;
-        let mut evicted = Vec::new();
-        let moves = match occ.pack_shrinking(&misfits, &mut budget, deadline) {
-            Some(placed) => {
-                let all = self
-                    .widgets
-                    .iter()
-                    .map(|p| (p.id, p.rect()))
-                    .collect::<Vec<_>>();
-                let none = Rect {
-                    col: 0,
-                    row: 0,
-                    w: 0,
-                    h: 0,
-                };
-                let mut pos = self.regrow(none, &[], merge(&all, placed));
-                pos.retain(|(id, _)| !shown.contains(id));
-                pos
-            }
-            None => {
-                let mut moves = Vec::new();
-                for m in &misfits {
-                    let near = (m.orig.col, m.orig.row);
-                    match m
-                        .sizes()
-                        .into_iter()
-                        .find_map(|(w, h)| occ.nearest(w, h, near))
-                    {
-                        Some(r) => {
-                            occ.set(&r, true);
-                            moves.push((m.id, r));
-                        }
-                        None => evicted.push(m.id),
-                    }
-                }
-                moves
-            }
-        };
-        self.apply_reflow(&moves);
-        let evicted: Vec<Placed> = evicted
-            .iter()
-            .filter_map(|id| self.get(*id).cloned())
-            .collect();
-        self.widgets
-            .retain(|w| evicted.iter().all(|e| e.id != w.id));
-        Refit {
-            moved: moves.len(),
-            evicted,
-        }
-    }
-
-    /// Apply a reflow computed by [`Layout::reflow`].
-    pub fn apply_reflow(&mut self, moves: &[(u32, Rect)]) {
-        for &(id, r) in moves {
-            if let Some(p) = self.get_mut(id) {
-                (p.col, p.row, p.w, p.h) = (r.col, r.row, r.w, r.h);
-            }
-        }
-    }
-
-    /// Move a widget, pushing others aside.
-    pub fn move_reflow(&mut self, id: u32, col: i32, row: i32, prefer: (i32, i32)) -> bool {
-        let Some(p) = self.get(id) else { return false };
-        let target = Rect {
-            col,
-            row,
-            ..p.rect()
-        };
-        let Some(moves) = self.reflow(id, target, prefer) else {
-            return false;
-        };
-        self.apply_reflow(&moves);
-        let p = self.get_mut(id).expect("checked");
-        (p.col, p.row) = (col, row);
-        true
-    }
-
-    /// Move and resize a widget at once (from the keyboard), pushing others aside; false if
-    /// there is no room.
-    pub fn place_reflow(&mut self, id: u32, target: Rect, prefer: (i32, i32)) -> bool {
-        let Some(moves) = self.reflow(id, target, prefer) else {
-            return false;
-        };
-        self.apply_reflow(&moves);
-        let Some(p) = self.get_mut(id) else {
-            return false;
-        };
-        (p.col, p.row, p.w, p.h) = (target.col, target.row, target.w, target.h);
-        true
-    }
-
-    /// What a resize of widget `id` to `target` comes to: where it ends up (at least its minimum
-    /// size, square if round, with the sides the resize left alone staying put) and what makes
-    /// room, pushed the way the widget grew. None if there is no room.
-    pub fn plan_resize(&self, id: u32, target: Rect) -> Option<(Rect, Vec<(u32, Rect)>)> {
-        let p = self.get(id)?;
-        let from = p.rect();
-        let (w, h) = self.clamp_size(p, target.w, target.h);
-        let to = Rect {
-            col: if target.col == from.col {
-                from.col
-            } else {
-                target.col + target.w - w
-            },
-            row: if target.row == from.row {
-                from.row
-            } else {
-                target.row + target.h - h
-            },
-            w,
-            h,
-        };
-        let prefer = if to.row + to.h > from.row + from.h {
-            (0, 1)
-        } else if to.row < from.row {
-            (0, -1)
-        } else if to.col < from.col {
-            (-1, 0)
-        } else {
-            (1, 0)
-        };
-        Some((to, self.reflow(id, to, prefer)?))
-    }
-
-    /// Resize a widget to `target`, pushing others aside; false if there is no room.
-    pub fn resize_reflow(&mut self, id: u32, target: Rect) -> bool {
-        let Some((to, moves)) = self.plan_resize(id, target) else {
-            return false;
-        };
-        self.apply_reflow(&moves);
-        let p = self.get_mut(id).expect("checked");
-        (p.col, p.row, p.w, p.h) = (to.col, to.row, to.w, to.h);
-        true
-    }
-
-    /// The size a resize of `p` to `w` x `h` gives: at least its minimum, square if round.
-    pub fn clamp_size(&self, p: &Placed, w: i32, h: i32) -> (i32, i32) {
-        let (min_w, min_h) = p.min_size();
-        p.shape.fit(w.max(min_w), h.max(min_h))
-    }
-
-    /// Add a widget of its default size at a spot, pushing others aside.
-    pub fn add_at(&mut self, kind: Kind, col: i32, row: i32) -> Option<u32> {
-        let (w, h) = kind.info().new_size();
-        let target = Rect { col, row, w, h };
-        let moves = self.reflow(0, target, (0, 1))?;
-        self.apply_reflow(&moves);
-        let id = self.next_id;
-        self.next_id += 1;
-        self.widgets.push(Placed {
-            id,
-            kind,
-            shape: kind.info().initial_shape(),
-            col,
-            row,
-            w,
-            h,
-            pinned: false,
-            settings: Vec::new(),
-            hint: None,
-        });
-        Some(id)
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -1616,18 +551,18 @@ mod tests {
     }
 
     fn id_of(l: &Layout, kind: Kind) -> u32 {
-        l.widgets.iter().find(|w| w.kind == kind).unwrap().id
+        l.board.widgets.iter().find(|w| w.kind == kind).unwrap().id
     }
 
     #[test]
     fn pinned_widgets_are_not_pushed_aside() {
         let mut l = grid();
         let windows = id_of(&l, Kind::Windows);
-        l.toggle_pin(windows);
-        let wall = l.get(windows).unwrap().rect();
+        l.board.toggle_pin(windows);
+        let wall = l.board.get(windows).unwrap().rect();
         // Dropping something onto it is refused outright.
         let clock = id_of(&l, Kind::Clock);
-        assert!(!l.move_reflow(clock, wall.col, wall.row, (0, 1)));
+        assert!(!l.board.move_reflow(clock, wall.col, wall.row, (0, 1)));
         // Everything else can be moved about as before, and never touches the wall.
         let mut rng = 0x9E3779B9u32;
         let mut next = |n: i32| {
@@ -1635,6 +570,7 @@ mod tests {
             ((rng >> 8) as i32).rem_euclid(n)
         };
         let ids: Vec<u32> = l
+            .board
             .widgets
             .iter()
             .map(|w| w.id)
@@ -1643,11 +579,11 @@ mod tests {
         let mut moved = 0;
         for _ in 0..400 {
             let id = ids[next(ids.len() as i32) as usize];
-            let r = l.get(id).unwrap().rect();
+            let r = l.board.get(id).unwrap().rect();
             let ok = if next(2) == 0 {
-                l.move_reflow(id, next(16), next(9), (0, 1))
+                l.board.move_reflow(id, next(16), next(9), (0, 1))
             } else {
-                l.resize_reflow(
+                l.board.resize_reflow(
                     id,
                     Rect {
                         w: r.w + next(3) - 1,
@@ -1658,13 +594,13 @@ mod tests {
             };
             moved += ok as i32;
             assert_eq!(
-                l.get(windows).unwrap().rect(),
+                l.board.get(windows).unwrap().rect(),
                 wall,
                 "the pinned widget moved"
             );
             assert_eq!(
-                l.visible().len(),
-                l.widgets.len(),
+                l.board.visible().len(),
+                l.board.widgets.len(),
                 "a widget overlaps or fell off"
             );
         }
@@ -1678,10 +614,10 @@ mod tests {
     fn a_pinned_widget_cannot_be_moved_resized_or_reshaped_until_unpinned() {
         let mut l = grid();
         let vol = id_of(&l, Kind::Volume);
-        let was = l.get(vol).unwrap().rect();
-        assert_eq!(l.toggle_pin(vol), Some(true));
-        assert!(!l.move_reflow(vol, was.col, was.row + 1, (0, 1)));
-        assert!(!l.resize_reflow(
+        let was = l.board.get(vol).unwrap().rect();
+        assert_eq!(l.board.toggle_pin(vol), Some(true));
+        assert!(!l.board.move_reflow(vol, was.col, was.row + 1, (0, 1)));
+        assert!(!l.board.resize_reflow(
             vol,
             Rect {
                 w: was.w + 1,
@@ -1689,37 +625,38 @@ mod tests {
                 ..was
             }
         ));
-        assert!(!l.toggle_shape(vol));
-        assert_eq!(l.get(vol).unwrap().rect(), was);
-        assert_eq!(l.toggle_pin(vol), Some(false));
-        assert!(l.toggle_shape(vol), "unpinned, it reshapes again");
+        assert!(!l.board.toggle_shape(vol));
+        assert_eq!(l.board.get(vol).unwrap().rect(), was);
+        assert_eq!(l.board.toggle_pin(vol), Some(false));
+        assert!(l.board.toggle_shape(vol), "unpinned, it reshapes again");
     }
 
     #[test]
     fn new_widgets_go_around_pinned_ones() {
         let mut l = grid();
-        for w in l.widgets.clone() {
-            l.toggle_pin(w.id);
+        for w in l.board.widgets.clone() {
+            l.board.toggle_pin(w.id);
         }
-        let before: Vec<Rect> = l.widgets.iter().map(Placed::rect).collect();
+        let before: Vec<Rect> = l.board.widgets.iter().map(Placed::rect).collect();
         // Everything is pinned: adding finds free cells or nothing, and never moves a pin.
-        let _ = l.add(Kind::Clock);
-        let _ = l.add_at(Kind::Calendar, 0, 0);
+        let _ = l.board.add(Kind::Clock);
+        let _ = l.board.add_at(Kind::Calendar, Turn::R0, 0, 0);
         let after: Vec<Rect> = l
+            .board
             .widgets
             .iter()
             .take(before.len())
             .map(Placed::rect)
             .collect();
         assert_eq!(before, after);
-        assert_eq!(l.visible().len(), l.widgets.len());
+        assert_eq!(l.board.visible().len(), l.board.widgets.len());
     }
 
     #[test]
     fn pinned_is_kept_in_config_kdl() {
         let mut l = grid();
         let clock = id_of(&l, Kind::Clock);
-        l.toggle_pin(clock);
+        l.board.toggle_pin(clock);
         let out = l.render();
         // (The comments at the top of the file mention it too: look at the widgets.)
         let body = &out[out.find("\nlayout {").expect("a layout block")..];
@@ -1727,14 +664,15 @@ mod tests {
         let (mut back, warnings) = Layout::parse(&out).unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
         assert_eq!(
-            back.widgets
+            back.board
+                .widgets
                 .iter()
                 .filter(|w| w.pinned)
                 .map(|w| w.kind)
                 .collect::<Vec<_>>(),
             [Kind::Clock]
         );
-        back.toggle_pin(id_of(&back, Kind::Clock));
+        back.board.toggle_pin(id_of(&back, Kind::Clock));
         let text = back.render();
         assert!(!text[text.find("\nlayout {").unwrap()..].contains("pinned="));
     }
@@ -1742,9 +680,12 @@ mod tests {
     #[test]
     fn default_layout_has_no_overlaps() {
         let l = grid();
-        assert_eq!(l.visible().len(), l.widgets.len());
-        for a in l.visible() {
-            assert!(l.can_place(a.id, a.col, a.row, a.w, a.h), "{a:?} overlaps");
+        assert_eq!(l.board.visible().len(), l.board.widgets.len());
+        for a in l.board.visible() {
+            assert!(
+                l.board.can_place(a.id, a.col, a.row, a.w, a.h),
+                "{a:?} overlaps"
+            );
         }
     }
 
@@ -1752,12 +693,13 @@ mod tests {
     fn can_place_rejects_overlap_and_accepts_free() {
         let mut l = grid();
         let clock = id_of(&l, Kind::Clock);
-        assert!(!l.can_place(clock, 4, 0, 4, 2), "onto windows widget");
-        l.remove(id_of(&l, Kind::Windows));
-        assert!(l.can_place(clock, 4, 0, 4, 2));
-        let before = l.widgets.iter().map(Placed::rect).collect::<Vec<_>>();
-        assert!(l.move_reflow(clock, 4, 0, (0, 1)));
+        assert!(!l.board.can_place(clock, 4, 0, 4, 2), "onto windows widget");
+        l.board.remove(id_of(&l, Kind::Windows));
+        assert!(l.board.can_place(clock, 4, 0, 4, 2));
+        let before = l.board.widgets.iter().map(Placed::rect).collect::<Vec<_>>();
+        assert!(l.board.move_reflow(clock, 4, 0, (0, 1)));
         let moved: Vec<_> = l
+            .board
             .widgets
             .iter()
             .filter(|w| w.id != clock)
@@ -1771,28 +713,28 @@ mod tests {
     fn round_is_square() {
         let mut l = grid();
         let clock = id_of(&l, Kind::Clock);
-        l.remove(id_of(&l, Kind::Windows));
-        assert!(l.toggle_shape(clock));
-        let p = l.get(clock).unwrap();
+        l.board.remove(id_of(&l, Kind::Windows));
+        assert!(l.board.toggle_shape(clock));
+        let p = l.board.get(clock).unwrap();
         assert_eq!((p.shape, p.w, p.h), (Shape::Round, 2, 2));
-        assert_eq!(l.clamp_size(p, 3, 2), (3, 3));
+        assert_eq!(l.board.clamp_size(p, 3, 2), (3, 3));
         assert_eq!(
-            l.clamp_size(p, 0, 0),
+            l.board.clamp_size(p, 0, 0),
             (1, 1),
             "round ones go down to a cell"
         );
         assert!(
-            !l.can_place(clock, p.col, p.row, 3, 3),
+            !l.board.can_place(clock, p.col, p.row, 3, 3),
             "3x3 would overlap the weather widget"
         );
-        l.remove(id_of(&l, Kind::Weather));
+        l.board.remove(id_of(&l, Kind::Weather));
         let target = Rect {
             w: 3,
             h: 2,
-            ..l.get(clock).unwrap().rect()
+            ..l.board.get(clock).unwrap().rect()
         };
-        assert!(l.resize_reflow(clock, target));
-        let p = l.get(clock).unwrap();
+        assert!(l.board.resize_reflow(clock, target));
+        let p = l.board.get(clock).unwrap();
         assert_eq!((p.w, p.h), (3, 3));
     }
 
@@ -1805,7 +747,7 @@ mod tests {
         .0;
         l.set_screen_grid(16, 9);
         let clock = id_of(&l, Kind::Clock);
-        let (min_w, min_h) = l.get(clock).unwrap().min_size();
+        let (min_w, min_h) = l.board.get(clock).unwrap().min_size();
         // Out to the top left: the bottom right corner stays.
         let out = Rect {
             col: 2,
@@ -1813,8 +755,8 @@ mod tests {
             w: 6,
             h: 5,
         };
-        assert!(l.resize_reflow(clock, out));
-        assert_eq!(l.get(clock).unwrap().rect(), out);
+        assert!(l.board.resize_reflow(clock, out));
+        assert_eq!(l.board.get(clock).unwrap().rect(), out);
         // Far below its minimum: it stops there, the bottom right corner still in place.
         let tiny = Rect {
             col: 7,
@@ -1822,48 +764,50 @@ mod tests {
             w: 1,
             h: 1,
         };
-        assert!(l.resize_reflow(clock, tiny));
-        let r = l.get(clock).unwrap().rect();
+        assert!(l.board.resize_reflow(clock, tiny));
+        let r = l.board.get(clock).unwrap().rect();
         assert_eq!((r.w, r.h), (min_w, min_h));
         assert_eq!((r.col + r.w, r.row + r.h), (8, 6));
         // Past the grid's edge: refused.
         let past = Rect { col: -1, ..r };
-        assert!(!l.resize_reflow(clock, past));
+        assert!(!l.board.resize_reflow(clock, past));
     }
 
     #[test]
     fn smaller_grid_hides_without_moving() {
         let mut l = grid();
         let before: Vec<_> = l
+            .board
             .widgets
             .iter()
             .map(|w| (w.id, w.col, w.row, w.w, w.h))
             .collect();
         l.set_screen_grid(4, 3);
-        assert!(l.hidden_count() > 0);
+        assert!(l.board.hidden_count() > 0);
         l.set_screen_grid(16, 9);
         let after: Vec<_> = l
+            .board
             .widgets
             .iter()
             .map(|w| (w.id, w.col, w.row, w.w, w.h))
             .collect();
         assert_eq!(before, after);
-        assert_eq!(l.hidden_count(), 0);
+        assert_eq!(l.board.hidden_count(), 0);
     }
 
     #[test]
     fn overlapping_widget_from_file_is_hidden() {
         let (mut l, _) = Layout::parse("layout {\n clock col=0 row=0 width=4 height=2\n calendar col=1 row=1 width=4 height=4\n}").unwrap();
         l.set_screen_grid(16, 9);
-        assert_eq!(l.visible().len(), 1);
-        assert_eq!(l.hidden_count(), 1);
+        assert_eq!(l.board.visible().len(), 1);
+        assert_eq!(l.board.hidden_count(), 1);
     }
 
     #[test]
     fn hints_of_their_own() {
         let text = "layout {\n    wifi col=0 row=0 width=3 height=3 hint=\"x\"\n    clock col=3 row=0 width=4 height=2 hint=\"Clock\"\n    calendar col=0 row=3 width=4 height=4 hint=\"fc\"\n    weather col=4 row=3 width=4 height=2 hint=\"xy\"\n    battery col=8 row=0 width=3 height=2 hint=\"b2\"\n    memory col=8 row=2 width=3 height=2 hint=\"w\"\n}\n";
         let (mut l, warnings) = Layout::parse(text).unwrap();
-        let hint = |l: &Layout, k| l.get(id_of(l, k)).unwrap().hint.clone();
+        let hint = |l: &Layout, k| l.board.get(id_of(l, k)).unwrap().hint.clone();
         assert_eq!(hint(&l, Kind::Wifi).as_deref(), Some("x"));
         assert_eq!(hint(&l, Kind::Battery).as_deref(), Some("b2"));
         assert_eq!(hint(&l, Kind::Clock), None, "upper case");
@@ -1885,7 +829,7 @@ mod tests {
         );
         // Moving the widget keeps its hint in the file.
         let wifi = id_of(&l, Kind::Wifi);
-        l.get_mut(wifi).unwrap().col = 11;
+        l.board.get_mut(wifi).unwrap().col = 11;
         assert!(
             l.render()
                 .contains("col=11 row=0 width=3 height=3 hint=\"x\"")
@@ -1897,14 +841,14 @@ mod tests {
         let text = "// mine\nlayout {\n    // the clock\n    clock col=0 row=0 width=4 height=2 {\n        seconds #true\n    }\n    calendar col=4 row=0 width=4 height=4\n}\n";
         let (mut l, _) = Layout::parse(text).unwrap();
         let before = l.render();
-        let snap = l.snapshot();
+        let snap = l.board.snapshot();
         let clock = id_of(&l, Kind::Clock);
-        l.remove(clock);
+        l.board.remove(clock);
         let removed = l.render();
         assert!(!removed.contains("clock col"), "{removed}");
-        l.restore(snap);
+        l.board.restore(snap);
         assert_eq!(l.render(), before, "back, comment and settings and all");
-        assert!(l.get(clock).is_some());
+        assert!(l.board.get(clock).is_some());
     }
 
     #[test]
@@ -1913,14 +857,14 @@ mod tests {
         let (mut l, _) = Layout::parse(text).unwrap();
         l.render();
         let clock = id_of(&l, Kind::Clock);
-        let snap = l.snapshot();
-        l.get_mut(clock).unwrap().col = 3;
+        let snap = l.board.snapshot();
+        l.board.get_mut(clock).unwrap().col = 3;
         l.settings_mut(clock)
             .unwrap()
             .push(("seconds".into(), KdlValue::Bool(true)));
         l.render();
-        l.restore(snap);
-        let p = l.get(clock).unwrap();
+        l.board.restore(snap);
+        let p = l.board.get(clock).unwrap();
         assert_eq!(p.col, 0, "the place is undone");
         assert_eq!(p.settings.len(), 1, "the setting stays");
         let out = l.render();
@@ -1936,10 +880,10 @@ mod tests {
         let (mut l, _) = Layout::parse(text).unwrap();
         l.set_screen_grid(16, 9);
         let before = l.render();
-        let snap = l.snapshot();
-        assert!(l.add(Kind::Calendar).is_some());
+        let snap = l.board.snapshot();
+        assert!(l.board.add(Kind::Calendar).is_some());
         assert!(l.render().contains("calendar"));
-        l.restore(snap);
+        l.board.restore(snap);
         assert_eq!(l.render(), before);
     }
 
@@ -1949,12 +893,12 @@ mod tests {
         let text = "grid columns=8 rows=6\nlayout {\n    calendar col=0 row=0 size=1 shape=\"round\"\n    clock col=1 row=0 width=4 height=2\n}\n";
         let (mut l, _) = Layout::parse(text).unwrap();
         let cal = id_of(&l, Kind::Calendar);
-        assert!(l.toggle_shape(cal));
-        let p = l.get(cal).unwrap();
+        assert!(l.board.toggle_shape(cal));
+        let p = l.board.get(cal).unwrap();
         assert_eq!(p.shape, Shape::Rect);
         assert!(p.w >= 3 && p.h >= 3, "{}x{}", p.w, p.h);
-        assert_eq!(l.hidden_count(), 0);
-        assert!(l.visible().len() == 2);
+        assert_eq!(l.board.hidden_count(), 0);
+        assert!(l.board.visible().len() == 2);
     }
 
     #[test]
@@ -1963,8 +907,8 @@ mod tests {
         let text = "grid columns=4 rows=3\nlayout {\n    calendar col=0 row=0 size=1 shape=\"round\"\n    clock col=1 row=0 width=3 height=2\n    session col=0 row=2 width=4 height=1\n    brightness col=0 row=1 size=1 shape=\"round\"\n}\n";
         let (mut l, _) = Layout::parse(text).unwrap();
         let cal = id_of(&l, Kind::Calendar);
-        assert!(!l.toggle_shape(cal));
-        let p = l.get(cal).unwrap();
+        assert!(!l.board.toggle_shape(cal));
+        let p = l.board.get(cal).unwrap();
         assert_eq!((p.shape, p.w, p.h), (Shape::Round, 1, 1));
     }
 
@@ -1975,12 +919,12 @@ mod tests {
         assert_eq!(warnings, vec!["unknown widget `weird-thing`"]);
         assert_eq!(l.grid, Some((16, 9)));
         let clock = id_of(&l, Kind::Clock);
-        assert!(l.can_place(clock, 6, 3, 4, 2));
-        assert!(l.move_reflow(clock, 6, 3, (0, 1)));
-        l.remove(id_of(&l, Kind::Tray));
+        assert!(l.board.can_place(clock, 6, 3, 4, 2));
+        assert!(l.board.move_reflow(clock, 6, 3, (0, 1)));
+        l.board.remove(id_of(&l, Kind::Tray));
         let cal = id_of(&l, Kind::Calendar);
-        assert!(l.toggle_shape(cal));
-        l.add(Kind::Session).unwrap();
+        assert!(l.board.toggle_shape(cal));
+        l.board.add(Kind::Session).unwrap();
         let out = l.render();
         assert!(out.contains("// my dash"), "{out}");
         assert!(out.contains("grid columns=16 rows=9 // laptop"), "{out}");
@@ -2000,7 +944,7 @@ mod tests {
         assert!(out.contains("session col="), "{out}");
         // And it parses back to the same widgets.
         let (back, _) = Layout::parse(&out).unwrap();
-        assert_eq!(back.widgets.len(), 3);
+        assert_eq!(back.board.widgets.len(), 3);
         // A second save with no changes is byte-identical.
         let mut again = back.clone();
         assert_eq!(again.render(), out);
@@ -2070,13 +1014,13 @@ mod tests {
         assert_eq!(Kind::from_str_opt("perf"), None);
         let (l, warnings) = Layout::parse("layout {\n  system-monitor col=0 row=0 width=4 height=3\n  volume col=4 row=0 size=2 shape=\"round\"\n}").unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
-        assert_eq!(l.widgets[0].kind, Kind::SystemMonitor);
+        assert_eq!(l.board.widgets[0].kind, Kind::SystemMonitor);
         assert_eq!(
             (
-                l.widgets[1].kind,
-                l.widgets[1].shape,
-                l.widgets[1].w,
-                l.widgets[1].h
+                l.board.widgets[1].kind,
+                l.board.widgets[1].shape,
+                l.board.widgets[1].w,
+                l.board.widgets[1].h
             ),
             (Kind::Volume, Shape::Round, 2, 2)
         );
@@ -2086,7 +1030,13 @@ mod tests {
     /// choice to make, not a default.
     #[test]
     fn default_layout_has_no_clipboard_history() {
-        assert!(!grid().widgets.iter().any(|w| w.kind == Kind::Clipboard));
+        assert!(
+            !grid()
+                .board
+                .widgets
+                .iter()
+                .any(|w| w.kind == Kind::Clipboard)
+        );
     }
 
     #[test]
@@ -2137,7 +1087,7 @@ mod tests {
         );
         assert_eq!(l.grid, None);
         // The calendar is placed, at the width it has without one.
-        let calendar = &l.widgets[0];
+        let calendar = &l.board.widgets[0];
         assert_eq!(calendar.kind, Kind::Calendar);
         assert_eq!(calendar.w, Kind::Calendar.info().default_size.0);
     }
@@ -2155,22 +1105,26 @@ mod tests {
         l.set_screen_grid(16, 12);
         let clock = id_of(&l, Kind::Clock);
         // Onto the windows widget: the others make room.
-        assert!(l.move_reflow(clock, 4, 0, (1, 0)));
+        assert!(l.board.move_reflow(clock, 4, 0, (1, 0)));
         assert_eq!(
-            l.visible().len(),
-            l.widgets.len(),
+            l.board.visible().len(),
+            l.board.widgets.len(),
             "nothing pushed off screen"
         );
-        for a in l.visible() {
-            assert!(l.can_place(a.id, a.col, a.row, a.w, a.h), "{a:?} overlaps");
+        for a in l.board.visible() {
+            assert!(
+                l.board.can_place(a.id, a.col, a.row, a.w, a.h),
+                "{a:?} overlaps"
+            );
         }
     }
 
     #[test]
     fn reflow_into_a_free_gap_moves_nothing() {
         let mut l = grid();
-        l.remove(id_of(&l, Kind::Windows));
+        l.board.remove(id_of(&l, Kind::Windows));
         let moves = l
+            .board
             .reflow(
                 0,
                 Rect {
@@ -2190,17 +1144,18 @@ mod tests {
         let l = grid();
         // The grid is completely full; a 16x9 newcomer can't fit anywhere.
         assert!(
-            l.reflow(
-                0,
-                Rect {
-                    col: 0,
-                    row: 0,
-                    w: 16,
-                    h: 9
-                },
-                (0, 1)
-            )
-            .is_none()
+            l.board
+                .reflow(
+                    0,
+                    Rect {
+                        col: 0,
+                        row: 0,
+                        w: 16,
+                        h: 9
+                    },
+                    (0, 1)
+                )
+                .is_none()
         );
     }
 
@@ -2211,13 +1166,13 @@ mod tests {
         }
         let (mut l, _) = Layout::parse("layout {\n}\n").unwrap();
         l.set_screen_grid(16, 9);
-        let timer = l.add(Kind::Timer).unwrap();
-        let p = l.get(timer).unwrap();
+        let timer = l.board.add(Kind::Timer).unwrap();
+        let p = l.board.get(timer).unwrap();
         assert_eq!((p.shape, p.w, p.h), (Shape::Round, ROUND_SIZE, ROUND_SIZE));
-        let sw = l.add_at(Kind::Stopwatch, 4, 0).unwrap();
-        assert_eq!(l.get(sw).unwrap().shape, Shape::Round);
+        let sw = l.board.add_at(Kind::Stopwatch, Turn::R0, 4, 0).unwrap();
+        assert_eq!(l.board.get(sw).unwrap().shape, Shape::Round);
         // Made rectangular, a stopwatch says so in the file, or it would come back round.
-        assert!(l.toggle_shape(sw));
+        assert!(l.board.toggle_shape(sw));
         let out = l.render();
         assert!(
             out.lines()
@@ -2226,7 +1181,7 @@ mod tests {
         );
         let (l, warnings) = Layout::parse(&out).unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
-        let shapes: Vec<_> = l.widgets.iter().map(|w| (w.kind, w.shape)).collect();
+        let shapes: Vec<_> = l.board.widgets.iter().map(|w| (w.kind, w.shape)).collect();
         assert_eq!(
             shapes,
             [(Kind::Timer, Shape::Round), (Kind::Stopwatch, Shape::Rect)]
@@ -2234,7 +1189,7 @@ mod tests {
         // Without a shape, a timer in the file is round.
         let (l, _) = Layout::parse("layout {\n  timer col=0 row=0\n}\n").unwrap();
         assert_eq!(
-            (l.widgets[0].shape, l.widgets[0].w),
+            (l.board.widgets[0].shape, l.board.widgets[0].w),
             (Shape::Round, ROUND_SIZE)
         );
     }
@@ -2242,13 +1197,16 @@ mod tests {
     #[test]
     fn add_at_makes_room() {
         let mut l = grid();
-        l.remove(id_of(&l, Kind::Media));
-        l.remove(id_of(&l, Kind::Tray));
+        l.board.remove(id_of(&l, Kind::Media));
+        l.board.remove(id_of(&l, Kind::Tray));
         // Without media and tray, 5x3 cells are free at (4,6): room for a 4x2 weather.
-        let id = l.add_at(Kind::Weather, 4, 6).unwrap();
-        assert!(l.get(id).is_some());
-        for a in l.visible() {
-            assert!(l.can_place(a.id, a.col, a.row, a.w, a.h), "{a:?} overlaps");
+        let id = l.board.add_at(Kind::Weather, Turn::R0, 4, 6).unwrap();
+        assert!(l.board.get(id).is_some());
+        for a in l.board.visible() {
+            assert!(
+                l.board.can_place(a.id, a.col, a.row, a.w, a.h),
+                "{a:?} overlaps"
+            );
         }
     }
 
@@ -2278,7 +1236,10 @@ mod tests {
     fn full_grid_moves_any_size() {
         // The default layout fills the 16x9 grid exactly: only a re-pack can make room.
         let mut l = grid();
-        assert_eq!(l.widgets.iter().map(|w| w.w * w.h).sum::<i32>(), 16 * 9);
+        assert_eq!(
+            l.board.widgets.iter().map(|w| w.w * w.h).sum::<i32>(),
+            16 * 9
+        );
         let cases = [
             (Kind::Clock, 4, 0),
             (Kind::Windows, 0, 0),
@@ -2290,7 +1251,7 @@ mod tests {
             let id = id_of(&l, kind);
             let t = web_time::Instant::now();
             assert!(
-                l.move_reflow(id, col, row, (0, 1)),
+                l.board.move_reflow(id, col, row, (0, 1)),
                 "{kind:?} to {col},{row}"
             );
             assert!(
@@ -2299,57 +1260,19 @@ mod tests {
                 t.elapsed()
             );
             assert_eq!(
-                l.visible().len(),
-                l.widgets.len(),
+                l.board.visible().len(),
+                l.board.widgets.len(),
                 "all still on screen after {kind:?}"
             );
-            for a in l.visible() {
+            for a in l.board.visible() {
                 assert!(
-                    l.can_place(a.id, a.col, a.row, a.w, a.h),
+                    l.board.can_place(a.id, a.col, a.row, a.w, a.h),
                     "{a:?} overlaps after {kind:?}"
                 );
             }
-            let p = l.get(id).unwrap();
+            let p = l.board.get(id).unwrap();
             assert_eq!((p.col, p.row), (col, row));
         }
-    }
-
-    #[test]
-    fn tiling_search_fills_exactly() {
-        let mut occ = Occupancy::new(4, 2);
-        let items = [
-            (
-                1,
-                Rect {
-                    col: 0,
-                    row: 0,
-                    w: 2,
-                    h: 2,
-                },
-            ),
-            (
-                2,
-                Rect {
-                    col: 3,
-                    row: 0,
-                    w: 1,
-                    h: 2,
-                },
-            ),
-            (
-                3,
-                Rect {
-                    col: 0,
-                    row: 0,
-                    w: 1,
-                    h: 2,
-                },
-            ),
-        ];
-        let mut budget = 100;
-        let placed = occ.tile(&items, &mut budget).unwrap();
-        assert_eq!(placed.len(), 3);
-        assert_eq!(occ.free(), 0);
     }
 
     /// Experiment (run with --ignored --nocapture): every widget to every position in the full
@@ -2361,11 +1284,11 @@ mod tests {
         let (mut ok, mut total, mut worst) = (0, 0, std::time::Duration::ZERO);
         let (mut shrunk, mut lost) = (0, 0);
         let mut fails = Vec::new();
-        for w in base.widgets.clone() {
-            for row in 0..=base.rows - w.h {
-                for col in 0..=base.cols - w.w {
+        for w in base.board.widgets.clone() {
+            for row in 0..=base.board.rows - w.h {
+                for col in 0..=base.board.cols - w.w {
                     let t = web_time::Instant::now();
-                    let sol = base.reflow(
+                    let sol = base.board.reflow(
                         w.id,
                         Rect {
                             col,
@@ -2379,7 +1302,12 @@ mod tests {
                     let loss: i32 = sol
                         .iter()
                         .flatten()
-                        .map(|(i, r)| base.get(*i).map(|p| p.w * p.h - r.w * r.h).unwrap_or(0))
+                        .map(|(i, r)| {
+                            base.board
+                                .get(*i)
+                                .map(|p| p.w * p.h - r.w * r.h)
+                                .unwrap_or(0)
+                        })
                         .sum();
                     if loss > 0 {
                         shrunk += 1;
@@ -2443,9 +1371,13 @@ mod tests {
         let text = "layout {\n    // my clock\n    clock col=0 row=0 width=4 height=2\n    calendar col=4 row=0 width=4 height=4 {\n        // Mondays!\n        week-numbers #true\n    }\n}\n";
         let (mut l, w) = Layout::parse(text).unwrap();
         assert!(w.is_empty(), "{w:?}");
-        let cal = l.widgets[1].id;
-        assert!(get_bool(&l.widgets[1].settings, Opt::WeekNumbers, false));
-        let clock = l.widgets[0].id;
+        let cal = l.board.widgets[1].id;
+        assert!(get_bool(
+            &l.board.widgets[1].settings,
+            Opt::WeekNumbers,
+            false
+        ));
+        let clock = l.board.widgets[0].id;
         let v = l.settings_mut(clock).unwrap();
         set(v, Opt::Hours, KdlValue::Integer(12), false);
         set(v, Opt::Seconds, KdlValue::Bool(false), false);
@@ -2461,9 +1393,12 @@ mod tests {
         );
         let (mut back, w) = Layout::parse(&out).unwrap();
         assert!(w.is_empty(), "{w:?}");
-        assert_eq!(get_int(&back.widgets[0].settings, Opt::Hours, false), 12);
+        assert_eq!(
+            get_int(&back.board.widgets[0].settings, Opt::Hours, false),
+            12
+        );
         // Back to defaults: the block goes away.
-        let v = back.settings_mut(back.widgets[0].id).unwrap();
+        let v = back.settings_mut(back.board.widgets[0].id).unwrap();
         set(v, Opt::Hours, KdlValue::Integer(24), false);
         set(v, Opt::Seconds, KdlValue::Bool(true), false);
         let out2 = back.render();
@@ -2471,10 +1406,10 @@ mod tests {
             out2.contains("    clock col=0 row=0 width=4 height=2\n"),
             "{out2}"
         );
-        assert!(back.get(cal).is_some());
+        assert!(back.board.get(cal).is_some());
         // Dropping the first of two lines keeps the second on its own line.
         let (mut l, _) = Layout::parse("layout {\n    clock col=0 row=0 {\n        seconds #false\n        date #false\n    }\n}\n").unwrap();
-        let id = l.widgets[0].id;
+        let id = l.board.widgets[0].id;
         set(
             l.settings_mut(id).unwrap(),
             Opt::Seconds,
@@ -2496,7 +1431,7 @@ mod tests {
         l.reset();
         let out = l.render();
         assert!(out.contains("layout {\n"), "{out}");
-        for w in &l.widgets {
+        for w in &l.board.widgets {
             assert!(
                 out.lines()
                     .any(|line| line.trim_start().starts_with(w.kind.name())),
@@ -2506,15 +1441,21 @@ mod tests {
         }
         let (back, warnings) = Layout::parse(&out).unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
-        assert_eq!(back.widgets.len(), l.widgets.len());
+        assert_eq!(back.board.widgets.len(), l.board.widgets.len());
     }
 
     #[test]
     fn removing_the_first_widget_keeps_line_breaks() {
         let text = "layout {\n    clock col=0 row=0 width=4 height=2\n    calendar col=4 row=0 width=4 height=4\n}\n";
         let (mut l, _) = Layout::parse(text).unwrap();
-        let clock = l.widgets.iter().find(|w| w.kind == Kind::Clock).unwrap().id;
-        l.remove(clock);
+        let clock = l
+            .board
+            .widgets
+            .iter()
+            .find(|w| w.kind == Kind::Clock)
+            .unwrap()
+            .id;
+        l.board.remove(clock);
         let out = l.render();
         assert!(out.contains("layout {\n    calendar"), "{out}");
     }
@@ -2538,19 +1479,24 @@ mod tests {
     }
 
     fn rects(l: &Layout) -> Vec<(u32, Rect)> {
-        l.widgets.iter().map(|w| (w.id, w.rect())).collect()
+        l.board.widgets.iter().map(|w| (w.id, w.rect())).collect()
     }
 
     /// Every widget shows: inside the grid and on top of no other.
     fn all_shown(l: &Layout) {
-        assert_eq!(l.visible().len(), l.widgets.len(), "{:?}", rects(l));
+        assert_eq!(
+            l.board.visible().len(),
+            l.board.widgets.len(),
+            "{:?}",
+            rects(l)
+        );
     }
 
     #[test]
     fn grid_parses() {
         let (l, w) = Layout::parse("grid columns=8 rows=5\nlayout {\n}\n").unwrap();
         assert!(w.is_empty(), "{w:?}");
-        assert_eq!((l.grid, l.cols, l.rows), (Some((8, 5)), 8, 5));
+        assert_eq!((l.grid, l.board.cols, l.board.rows), (Some((8, 5)), 8, 5));
 
         let (l, _) = Layout::parse("layout {\n}\n").unwrap();
         assert_eq!(l.grid, None, "no grid node: the screen decides");
@@ -2580,13 +1526,13 @@ mod tests {
         let text = "layout {\n    clock col=0 row=0 width=4 height=4\n    calendar col=10 row=0 width=5 height=5\n}\n";
         let (mut l, _) = Layout::parse(text).unwrap();
         l.set_screen_grid(16, 9);
-        let clock = l.get(id_of(&l, Kind::Clock)).unwrap().rect();
+        let clock = l.board.get(id_of(&l, Kind::Clock)).unwrap().rect();
         let refit = l.set_grid(Some((8, 4)));
         assert!(refit.evicted.is_empty(), "{refit:?}");
         assert_eq!(refit.moved, 1);
         all_shown(&l);
-        assert_eq!(l.get(id_of(&l, Kind::Clock)).unwrap().rect(), clock);
-        let cal = l.get(id_of(&l, Kind::Calendar)).unwrap();
+        assert_eq!(l.board.get(id_of(&l, Kind::Clock)).unwrap().rect(), clock);
+        let cal = l.board.get(id_of(&l, Kind::Calendar)).unwrap();
         assert_eq!((cal.col, cal.row, cal.w, cal.h), (4, 0, 4, 4));
     }
 
@@ -2601,7 +1547,7 @@ mod tests {
             all_shown(&l);
             assert_eq!(refit.moved, 1);
             assert_eq!(refit.evicted.len(), 1);
-            assert_eq!(l.widgets.len(), 2);
+            assert_eq!(l.board.widgets.len(), 2);
             (refit.evicted[0].kind, refit.message().unwrap())
         };
         assert_eq!(
@@ -2625,17 +1571,17 @@ mod tests {
         let refit = l.set_grid(Some((8, 5)));
         all_shown(&l);
         assert!(!refit.evicted.is_empty());
-        assert_eq!(l.widgets.len() + refit.evicted.len(), before.len());
+        assert_eq!(l.board.widgets.len() + refit.evicted.len(), before.len());
         // What showed on the small grid already stays put.
         for (id, r) in before {
             if r.inside(8, 5) {
-                assert_eq!(l.get(id).map(Placed::rect), Some(r));
+                assert_eq!(l.board.get(id).map(Placed::rect), Some(r));
             }
         }
         // Evicted widgets are gone from the file too.
         let out = l.render();
         let (back, _) = Layout::parse(&out).unwrap();
-        assert_eq!(back.widgets.len(), l.widgets.len(), "{out}");
+        assert_eq!(back.board.widgets.len(), l.board.widgets.len(), "{out}");
         assert_eq!(back.grid, Some((8, 5)));
     }
 
@@ -2661,7 +1607,7 @@ mod tests {
         // Back to automatic, then a small screen: hidden, not moved or removed.
         assert!(!l.set_grid(None).changed());
         l.set_screen_grid(8, 5);
-        assert!(l.hidden_count() > 0);
+        assert!(l.board.hidden_count() > 0);
         assert_eq!(rects(&l), before);
     }
 
@@ -2677,7 +1623,7 @@ mod tests {
         let text = Layout::default_text().replace("layout {", "grid columns=8 rows=5\nlayout {");
         let (refit, _) = l.reload(&config(&text));
         assert!(!refit.evicted.is_empty());
-        assert_eq!((l.cols, l.rows), (8, 5));
+        assert_eq!((l.board.cols, l.board.rows), (8, 5));
         all_shown(&l);
         // Reading it again changes nothing more.
         let written = l.render();

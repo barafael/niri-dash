@@ -79,9 +79,9 @@ pub(super) fn wire(app: &Rc<App>, ui: &Dash) {
         let Some(a) = a.upgrade() else { return -1 };
         let labels: Vec<String> = a.widgets.iter().map(|w| w.hint.to_string()).collect();
         match nav::pick(&labels, &typed) {
-            Ok(Some(i)) => a.widgets.row_data(i).map_or(-1, |w| w.id),
-            Ok(None) => 0,
-            Err(()) => -1,
+            nav::Picked::Tile(i) => a.widgets.row_data(i).map_or(-1, |w| w.id),
+            nav::Picked::Start => 0,
+            nav::Picked::Nothing => -1,
         }
     });
     n.on_drop_last(|typed| {

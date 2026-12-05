@@ -58,8 +58,8 @@ impl App {
     /// Lay the widgets out with the current settings.
     pub(super) fn arrange_now(&self) {
         let p = self.arrange.params.borrow().clone();
-        let before = self.layout.borrow().snapshot();
-        let result = autolayout::arrange(&mut self.layout.borrow_mut(), &p);
+        let before = self.layout.borrow().board.snapshot();
+        let result = autolayout::arrange(&mut self.layout.borrow_mut().board, &p);
         // Running it again is part of the same change: shuffling through ten layouts and
         // undoing once gets you home.
         self.record("arrange", Some("arrange"), before);

@@ -1,0 +1,17 @@
+[package]
+name = "niri-dash-board"
+version = "1.0.0-rc.1"
+edition = "2024"
+rust-version = "1.95"
+description = "The dashboard without its tiles: the grid, placement, autolayout and keyboard navigation, for any closed set of tile kinds"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/barafael/niri-dash"
+keywords = ["dashboard", "grid", "layout"]
+categories = ["gui"]
+
+[dependencies]
+strum.workspace = true
+# The autolayout line of a config file (`autolayout::Params`).
+kdl.workspace = true
+# std::time, which panics in a browser, with what works there; the same types on the desktop.
+web-time = "1"

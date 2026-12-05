@@ -77,6 +77,7 @@ impl App {
             None => self
                 .layout
                 .borrow()
+                .board
                 .widgets
                 .iter()
                 .any(|w| w.kind == Kind::Clipboard),
