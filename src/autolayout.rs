@@ -26,6 +26,7 @@
 //! so a set that works can be copied out of edit mode and kept.
 
 use crate::layout::{Layout, ROUND_MAX, ROUND_SIZE, Rect};
+use affinity::Affinity;
 
 use crate::tiles::{Group, Kind};
 use kdl::{KdlNode, KdlValue};
@@ -708,25 +709,32 @@ impl Grid<'_> {
 pub fn solve(items: &[Item], pins: &[Rect], cols: i32, rows: i32, p: &Params) -> Arrangement {
     let grid = Grid { cols, rows, pins };
     let start = Instant::now();
+    let mut search = Search {
+        items,
+        grid,
+        p,
+        affinity: Affinity::build(),
+        budget: DP_BUDGET,
+    };
     let mut note = None;
     let mut best: Option<Candidate> = None;
     let mut tries = 0;
     let mut algo = p.algo;
-    let mut budget = DP_BUDGET;
     for r in 0..p.restarts.max(1) {
-        let order = ordered(items, p, if r == 0 && p.seed == 0 { 0 } else { p.seed + r });
-        let mut out = run(algo, items, &order, grid, p, &mut budget, p.seed + r);
+        let shuffle = if r == 0 && p.seed == 0 { 0 } else { p.seed + r };
+        let order = ordered(items, p, shuffle, &search.affinity);
+        let mut out = search.run(algo, &order, p.seed + r);
         if out.is_none() && algo == Algo::Guillotine && tries == 0 {
             note = Some("too many widgets for exact cuts; used treemap".into());
             algo = Algo::Treemap;
-            out = run(algo, items, &order, grid, p, &mut budget, p.seed + r);
+            out = search.run(algo, &order, p.seed + r);
         }
         let Some((placed, unplaced)) = out else {
             break; // the time for tries is used up
         };
         tries += 1;
         let c = if algo == Algo::Neighbours {
-            anneal::energy(items, &placed, grid, p)
+            anneal::energy(items, &placed, grid, p, &search.affinity)
         } else {
             score(items, &placed, p)
         };
@@ -738,7 +746,7 @@ pub fn solve(items: &[Item], pins: &[Rect], cols: i32, rows: i32, p: &Params) ->
         }
     }
     let (placed, unplaced, cost) = best.unwrap_or_default();
-    let likes = anneal::tally(items, &placed);
+    let likes = anneal::tally(items, &placed, &search.affinity);
     let covered: i32 = placed.iter().map(|(_, r)| r.w * r.h).sum::<i32>()
         + pins.iter().map(|r| r.w * r.h).sum::<i32>();
     Arrangement {
@@ -775,68 +783,82 @@ type Tried = (Vec<(usize, Rect)>, Vec<usize>);
 /// A try that is the best so far: where the widgets go, the ones left out, how it scored.
 type Candidate = (Vec<(usize, Rect)>, Vec<usize>, f32);
 
-/// One try with `algo`, the widgets in `order` (indices into `items`). Widgets that don't fit
-/// are dropped from the end of the order, one at a time, until the rest do.
-fn run(
-    algo: Algo,
-    items: &[Item],
-    order: &[usize],
-    grid: Grid,
-    p: &Params,
-    budget: &mut u64,
-    seed: u32,
-) -> Option<Tried> {
-    let mut keep = order.to_vec();
-    let mut dropped = Vec::new();
-    // They can't all fit when their minimum areas don't.
-    let min_area = |idx: &[usize]| -> i32 {
-        idx.iter()
-            .map(|&i| {
-                let (w, h) = items[i].min();
-                w * h
-            })
-            .sum()
-    };
-    while !keep.is_empty() && min_area(&keep) > grid.free_area() {
-        dropped.push(keep.pop()?);
-    }
-    loop {
-        if keep.is_empty() {
-            return Some((Vec::new(), dropped));
+/// What the tries of one [`solve`] share.
+struct Search<'a> {
+    items: &'a [Item],
+    grid: Grid<'a>,
+    p: &'a Params,
+    affinity: Affinity,
+
+    /// How much work the exact search may still do (see [`DP_BUDGET`]).
+    budget: u64,
+}
+
+impl Search<'_> {
+    /// One try with `algo`, the widgets in `order` (indices into `items`). Widgets that don't
+    /// fit are dropped from the end of the order, one at a time, until the rest do.
+    fn run(&mut self, algo: Algo, order: &[usize], seed: u32) -> Option<Tried> {
+        let Self {
+            items,
+            grid,
+            p,
+            ref affinity,
+            ref mut budget,
+        } = *self;
+        let mut keep = order.to_vec();
+        let mut dropped = Vec::new();
+        // They can't all fit when their minimum areas don't.
+        let min_area = |idx: &[usize]| -> i32 {
+            idx.iter()
+                .map(|&i| {
+                    let (w, h) = items[i].min();
+                    w * h
+                })
+                .sum()
+        };
+        while !keep.is_empty() && min_area(&keep) > grid.free_area() {
+            dropped.push(keep.pop()?);
         }
-        if algo == Algo::Gravity {
-            return Some(gravity(items, &keep, grid, p, dropped));
-        }
-        if algo == Algo::Neighbours {
-            return Some(anneal::anneal(items, &keep, grid, p, seed, dropped));
-        }
-        // With walls the free space is several rectangles, cut one of two ways; the cheaper
-        // layout of the two stays.
-        let mut cuts = vec![grid.regions(true)];
-        if !grid.pins.is_empty() {
-            cuts.push(grid.regions(false));
-        }
-        let mut best: Option<(f32, Vec<(usize, Rect)>)> = None;
-        for regions in &cuts {
-            let found = match algo {
-                Algo::Guillotine => guillotine(items, &keep, regions, p, budget)?,
-                _ => treemap(items, &keep, regions, p),
-            };
-            if let Some(found) = found {
-                let found: Vec<(usize, Rect)> = found
-                    .into_iter()
-                    .map(|(i, r)| (i, items[i].in_region(r)))
-                    .collect();
-                let c = score(items, &found, p);
-                if best.as_ref().is_none_or(|(bc, _)| c < *bc) {
-                    best = Some((c, found));
+        loop {
+            if keep.is_empty() {
+                return Some((Vec::new(), dropped));
+            }
+            if algo == Algo::Gravity {
+                return Some(gravity(items, &keep, grid, p, dropped));
+            }
+            if algo == Algo::Neighbours {
+                return Some(anneal::anneal(
+                    items, &keep, grid, p, affinity, seed, dropped,
+                ));
+            }
+            // With walls the free space is several rectangles, cut one of two ways; the cheaper
+            // layout of the two stays.
+            let mut cuts = vec![grid.regions(true)];
+            if !grid.pins.is_empty() {
+                cuts.push(grid.regions(false));
+            }
+            let mut best: Option<(f32, Vec<(usize, Rect)>)> = None;
+            for regions in &cuts {
+                let found = match algo {
+                    Algo::Guillotine => guillotine(items, &keep, regions, p, budget)?,
+                    _ => treemap(items, &keep, regions, p),
+                };
+                if let Some(found) = found {
+                    let found: Vec<(usize, Rect)> = found
+                        .into_iter()
+                        .map(|(i, r)| (i, items[i].in_region(r)))
+                        .collect();
+                    let c = score(items, &found, p);
+                    if best.as_ref().is_none_or(|(bc, _)| c < *bc) {
+                        best = Some((c, found));
+                    }
                 }
             }
+            if let Some((_, placed)) = best {
+                return Some((placed, dropped));
+            }
+            dropped.push(keep.pop()?);
         }
-        if let Some((_, placed)) = best {
-            return Some((placed, dropped));
-        }
-        dropped.push(keep.pop()?);
     }
 }
 
@@ -862,10 +884,10 @@ impl Rng {
 }
 
 /// The widgets in the order `p.order` gives, shuffled by `seed` (0: not at all).
-fn ordered(items: &[Item], p: &Params, seed: u32) -> Vec<usize> {
+fn ordered(items: &[Item], p: &Params, seed: u32, affinity: &Affinity) -> Vec<usize> {
     let idx = shuffled(items, p, seed);
     if p.order == Order::Affinity {
-        seriate(items, &idx)
+        seriate(items, &idx, affinity)
     } else {
         idx
     }
@@ -874,8 +896,8 @@ fn ordered(items: &[Item], p: &Params, seed: u32) -> Vec<usize> {
 /// `base` as one chain in which each widget is next to the ones it likes most: it starts where
 /// `base` does, always goes on to the liked-most of the rest, and then swaps stretches round
 /// while that makes the neighbours like each other more.
-fn seriate(items: &[Item], base: &[usize]) -> Vec<usize> {
-    let like = |a: usize, b: usize| affinity::affinity(items[a].kind, items[b].kind);
+fn seriate(items: &[Item], base: &[usize], affinity: &Affinity) -> Vec<usize> {
+    let like = |a: usize, b: usize| affinity.get(items[a].kind, items[b].kind);
     let Some((&first, rest)) = base.split_first() else {
         return Vec::new();
     };
@@ -2253,7 +2275,7 @@ mod tests {
             order: Order::Affinity,
             ..Params::default()
         };
-        let o = ordered(&items, &p, 0);
+        let o = ordered(&items, &p, 0, &Affinity::build());
         let pos = |k: Kind| o.iter().position(|&i| items[i].kind == k).unwrap();
         for (x, y) in [
             (Kind::Volume, Kind::Brightness),

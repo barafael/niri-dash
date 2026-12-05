@@ -1,6 +1,6 @@
 //! Which widgets like to sit next to each other.
 //!
-//! [`affinity`] says, for two kinds of widget, how much they belong together: 1.0 is "right
+//! [`Affinity`] says, for two kinds of widget, how much they belong together: 1.0 is "right
 //! beside each other" (volume and brightness), 0.0 doesn't care (notifications and the
 //! weather), -1.0 "keep apart" (the session buttons and the window list). The "Neighbours"
 //! auto-layout ([`crate::autolayout::Algo::Neighbours`]) pulls liked pairs together and pushes
@@ -12,15 +12,12 @@
 //! ones. Tune it by editing that table, in src/tiles.
 
 use crate::tiles::Kind;
-use std::sync::OnceLock;
 use strum::IntoEnumIterator;
 
 /// How much two widgets of the same group like each other when nothing says otherwise.
 const SAME_GROUP: f32 = 0.25;
 /// Two widgets of one kind (two clocks, say).
 const SAME_KIND: f32 = 0.5;
-
-type Matrix = [[f32; KINDS]; KINDS];
 
 /// How many kinds there are.
 const KINDS: usize = <Kind as strum::EnumCount>::COUNT;
@@ -29,9 +26,12 @@ fn index(k: Kind) -> usize {
     Kind::iter().position(|o| o == k).unwrap_or(0)
 }
 
-fn matrix() -> &'static Matrix {
-    static M: OnceLock<Box<Matrix>> = OnceLock::new();
-    M.get_or_init(|| {
+/// How much each kind of widget likes each other kind. Built once per layout.
+pub struct Affinity(Box<[[f32; KINDS]; KINDS]>);
+
+impl Affinity {
+    /// The baseline for groups and kinds, then the app's table (see the module's doc).
+    pub fn build() -> Self {
         let kinds: Vec<Kind> = Kind::iter().collect();
         let mut m = Box::new([[0.0; KINDS]; KINDS]);
         for (i, a) in kinds.iter().enumerate() {
@@ -53,13 +53,13 @@ fn matrix() -> &'static Matrix {
                 }
             }
         }
-        m
-    })
-}
+        Self(m)
+    }
 
-/// How much `a` and `b` like to be neighbours, from -1.0 to 1.0. Symmetric.
-pub fn affinity(a: Kind, b: Kind) -> f32 {
-    matrix()[index(a)][index(b)]
+    /// How much `a` and `b` like to be neighbours, from -1.0 to 1.0. Symmetric.
+    pub fn get(&self, a: Kind, b: Kind) -> f32 {
+        self.0[index(a)][index(b)]
+    }
 }
 
 #[cfg(test)]
@@ -69,6 +69,8 @@ mod tests {
 
     #[test]
     fn symmetric_and_in_range() {
+        let m = Affinity::build();
+        let affinity = |a, b| m.get(a, b);
         for a in Kind::iter() {
             for b in Kind::iter() {
                 let v = affinity(a, b);
@@ -80,6 +82,8 @@ mod tests {
 
     #[test]
     fn the_examples() {
+        let m = Affinity::build();
+        let affinity = |a, b| m.get(a, b);
         assert_eq!(affinity(Volume, Brightness), 1.0);
         assert_eq!(affinity(Wifi, Bluetooth), 1.0);
         assert_eq!(affinity(Clock, Calendar), 1.0);
@@ -92,6 +96,8 @@ mod tests {
     /// A kind added without a thought for its neighbours fails here.
     #[test]
     fn every_kind_has_a_partner() {
+        let m = Affinity::build();
+        let affinity = |a, b| m.get(a, b);
         for a in Kind::iter() {
             let best = Kind::iter()
                 .filter(|b| *b != a)

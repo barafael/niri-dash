@@ -12,7 +12,7 @@
 //! Nothing makes it grow, so empty space stays empty.
 
 use super::{
-    Cells, EdgeMode, Grid, Item, Params, Rect, Rng, Tried, affinity::affinity, capped, cascade,
+    Cells, EdgeMode, Grid, Item, Params, Rect, Rng, Tried, affinity::Affinity, capped, cascade,
 };
 
 /// Moves per widget at effort 1.
@@ -31,10 +31,10 @@ pub(super) struct Energy<'a> {
 }
 
 impl<'a> Energy<'a> {
-    pub fn new(items: &'a [Item], grid: Grid, p: &'a Params) -> Self {
+    pub fn new(items: &'a [Item], grid: Grid, p: &'a Params, affinity: &Affinity) -> Self {
         let like = items
             .iter()
-            .map(|a| items.iter().map(|b| affinity(a.kind, b.kind)).collect())
+            .map(|a| items.iter().map(|b| affinity.get(a.kind, b.kind)).collect())
             .collect();
         Self {
             items,
@@ -166,11 +166,15 @@ impl Mass {
 
 /// How much liking is satisfied, for the line under the buttons: of the pairs that like each
 /// other at least this much, how many touch; and how many of those that dislike each other do.
-pub(super) fn tally(items: &[Item], rects: &[(usize, Rect)]) -> (usize, usize, usize) {
+pub(super) fn tally(
+    items: &[Item],
+    rects: &[(usize, Rect)],
+    affinity: &Affinity,
+) -> (usize, usize, usize) {
     let (mut liked, mut touching, mut disliked) = (0, 0, 0);
     for (n, &(i, a)) in rects.iter().enumerate() {
         for &(j, b) in &rects[n + 1..] {
-            let v = affinity(items[i].kind, items[j].kind);
+            let v = affinity.get(items[i].kind, items[j].kind);
             let touch = touches(&a, &b);
             if v >= 0.5 {
                 liked += 1;
@@ -191,8 +195,14 @@ fn touches(a: &Rect, b: &Rect) -> bool {
 }
 
 /// The cost of a layout `placed` under `p`, for choosing between tries.
-pub(super) fn energy(items: &[Item], placed: &[(usize, Rect)], grid: Grid, p: &Params) -> f32 {
-    let e = Energy::new(items, grid, p);
+pub(super) fn energy(
+    items: &[Item],
+    placed: &[(usize, Rect)],
+    grid: Grid,
+    p: &Params,
+    affinity: &Affinity,
+) -> f32 {
+    let e = Energy::new(items, grid, p, affinity);
     let mut rects = vec![None; items.len()];
     for &(i, r) in placed {
         rects[i] = Some(r);
@@ -208,6 +218,7 @@ pub(super) fn anneal(
     order: &[usize],
     walls: Grid,
     p: &Params,
+    affinity: &Affinity,
     seed: u32,
     mut dropped: Vec<usize>,
 ) -> Tried {
@@ -233,7 +244,7 @@ pub(super) fn anneal(
         })
         .collect();
 
-    let e = Energy::new(items, walls, p);
+    let e = Energy::new(items, walls, p, affinity);
     let mut rng = Rng(u64::from(seed).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x1234_5678_9ABC_DEF1);
     let mut mass = Mass::default();
     for r in rects.iter().flatten() {
