@@ -231,7 +231,10 @@ pub(super) fn anneal(
         .filter(|&i| rects[i].is_some())
         .collect();
     if active.len() < 2 {
-        return (collect(order, &rects), dropped);
+        return Tried {
+            placed: collect(order, &rects),
+            dropped,
+        };
     }
     // No smaller than the size it got to begin with, or its preferred size if it got that.
     let floor: Vec<(i32, i32)> = (0..items.len())
@@ -294,7 +297,10 @@ pub(super) fn anneal(
             apply(&mut rects, &mut cells, &mut mass, &m);
         }
     }
-    (collect(order, &rects), dropped)
+    Tried {
+        placed: collect(order, &rects),
+        dropped,
+    }
 }
 
 /// The widgets that got a place, in `order`.
@@ -304,9 +310,6 @@ fn collect(order: &[usize], rects: &[Option<Rect>]) -> Vec<(usize, Rect)> {
         .filter_map(|&i| rects[i].map(|r| (i, r)))
         .collect()
 }
-
-/// New places for up to two widgets.
-type Move = [Option<(usize, Rect)>; 2];
 
 /// What a move may do, the same for a whole run: which widgets move, how small each may get, and
 /// the grid.
@@ -322,14 +325,14 @@ struct Moves<'a> {
 
 impl Moves<'_> {
     /// A random move that is legal, or none (it ran into something): new rectangles for one or
-    /// two widgets, at most `radius` cells away for a shift.
+    /// two widgets (the second may be none), at most `radius` cells away for a shift.
     fn propose(
         &self,
         rects: &[Option<Rect>],
         cells: &Cells,
         radius: i32,
         rng: &mut Rng,
-    ) -> Option<Move> {
+    ) -> Option<[Option<(usize, Rect)>; 2]> {
         let pick = |rng: &mut Rng, n: usize| (rng.next() % n as u64) as usize;
         let range = |rng: &mut Rng, lo: i32, hi: i32| {
             lo + (rng.next() % (hi - lo + 1).max(1) as u64) as i32
@@ -424,7 +427,7 @@ impl Moves<'_> {
 }
 
 /// How the energy changes if `m` is made.
-fn delta(e: &Energy, rects: &[Option<Rect>], mass: &Mass, m: &Move) -> f32 {
+fn delta(e: &Energy, rects: &[Option<Rect>], mass: &Mass, m: &[Option<(usize, Rect)>; 2]) -> f32 {
     let moved: Vec<usize> = m.iter().flatten().map(|&(i, _)| i).collect();
     let before = e.part(&moved, &|i| rects[i]);
     let after = e.part(&moved, &|i| {
@@ -445,7 +448,12 @@ fn delta(e: &Energy, rects: &[Option<Rect>], mass: &Mass, m: &Move) -> f32 {
         - e.off_center(mass.area, mass.sx, mass.sy)
 }
 
-fn apply(rects: &mut [Option<Rect>], cells: &mut Cells, mass: &mut Mass, m: &Move) {
+fn apply(
+    rects: &mut [Option<Rect>],
+    cells: &mut Cells,
+    mass: &mut Mass,
+    m: &[Option<(usize, Rect)>; 2],
+) {
     for &(i, _) in m.iter().flatten() {
         if let Some(old) = rects[i] {
             cells.paint(&old, Cells::FREE);

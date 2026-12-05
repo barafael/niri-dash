@@ -729,23 +729,30 @@ pub fn solve(items: &[Item], pins: &[Rect], cols: i32, rows: i32, p: &Params) ->
             algo = Algo::Treemap;
             out = search.run(algo, &order, p.seed + r);
         }
-        let Some((placed, unplaced)) = out else {
+        let Some(tried) = out else {
             break; // the time for tries is used up
         };
         tries += 1;
-        let c = if algo == Algo::Neighbours {
-            anneal::energy(items, &placed, grid, p, &search.affinity)
+        let cost = if algo == Algo::Neighbours {
+            anneal::energy(items, &tried.placed, grid, p, &search.affinity)
         } else {
-            score(items, &placed, p)
+            score(items, &tried.placed, p)
         };
-        let better = best.as_ref().is_none_or(|(_, un, bc)| {
-            unplaced.len() < un.len() || (unplaced.len() == un.len() && c < *bc)
+        let better = best.as_ref().is_none_or(|b| {
+            let (left_out, was) = (tried.dropped.len(), b.tried.dropped.len());
+            left_out < was || (left_out == was && cost < b.cost)
         });
         if better {
-            best = Some((placed, unplaced, c));
+            best = Some(Candidate { tried, cost });
         }
     }
-    let (placed, unplaced, cost) = best.unwrap_or_default();
+    let Candidate {
+        tried: Tried {
+            placed,
+            dropped: unplaced,
+        },
+        cost,
+    } = best.unwrap_or_default();
     let likes = anneal::tally(items, &placed, &search.affinity);
     let covered: i32 = placed.iter().map(|(_, r)| r.w * r.h).sum::<i32>()
         + pins.iter().map(|r| r.w * r.h).sum::<i32>();
@@ -778,10 +785,19 @@ fn score(items: &[Item], placed: &[(usize, Rect)], p: &Params) -> f32 {
     total / placed.len() as f32
 }
 
-type Tried = (Vec<(usize, Rect)>, Vec<usize>);
+/// What one try came to: where the widgets go and the ones left out (indices into the items).
+#[derive(Default)]
+struct Tried {
+    placed: Vec<(usize, Rect)>,
+    dropped: Vec<usize>,
+}
 
-/// A try that is the best so far: where the widgets go, the ones left out, how it scored.
-type Candidate = (Vec<(usize, Rect)>, Vec<usize>, f32);
+/// A try that is the best so far, and how it scored.
+#[derive(Default)]
+struct Candidate {
+    tried: Tried,
+    cost: f32,
+}
 
 /// What the tries of one [`solve`] share.
 struct Search<'a> {
@@ -821,7 +837,10 @@ impl Search<'_> {
         }
         loop {
             if keep.is_empty() {
-                return Some((Vec::new(), dropped));
+                return Some(Tried {
+                    placed: Vec::new(),
+                    dropped,
+                });
             }
             if algo == Algo::Gravity {
                 return Some(gravity(items, &keep, grid, p, dropped));
@@ -855,7 +874,7 @@ impl Search<'_> {
                 }
             }
             if let Some((_, placed)) = best {
-                return Some((placed, dropped));
+                return Some(Tried { placed, dropped });
             }
             dropped.push(keep.pop()?);
         }
@@ -1593,7 +1612,7 @@ fn gravity(
         .iter()
         .filter_map(|&i| rects[i].map(|r| (i, r)))
         .collect();
-    (placed, dropped)
+    Tried { placed, dropped }
 }
 
 // ------------------------------------------------------------------------------------------
