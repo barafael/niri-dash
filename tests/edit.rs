@@ -2582,7 +2582,11 @@ fn resize_gives_room_back(issues: &mut Issues) {
 
 // ------------------------------------------------------------------------------------------
 
-type Scenario = (&'static str, fn(&mut Issues));
+/// A scenario: its name, and what it does, reporting what it finds wrong.
+struct Scenario {
+    name: &'static str,
+    run: fn(&mut Issues),
+}
 
 /// The widget picker's categories: unpicking one takes its widgets out of the list (and out of
 /// the keyboard's way), picking it brings them back, and the choice is kept for next time.
@@ -2692,62 +2696,110 @@ fn main() {
     // SAFETY: nothing else runs yet that could read the environment.
     unsafe { std::env::set_var("LC_ALL", "C") };
     let scenarios: &[Scenario] = &[
-        (
-            "settings: every setting of every widget",
-            settings_every_widget,
-        ),
-        ("settings: text that makes no sense", settings_bad_text),
-        ("cow: draws, with any cow file", cow_draws),
-        (
-            "bluetooth: the cursor's row stays in sight",
-            bluetooth_row_stays_in_sight,
-        ),
-        ("edits: random on a roomy layout", |i| {
-            random_edits(i, MIXED, "mixed")
-        }),
-        ("edits: random on a packed layout", |i| {
-            random_edits(i, PACKED, "packed")
-        }),
-        ("pointer: edit mode as a person uses it", pointer_editing),
-        (
-            "pointer: drags land where they are let go",
-            pointer_drag_precision,
-        ),
-        (
-            "pointer: every edge and corner resizes",
-            pointer_resize_handles,
-        ),
-        (
-            "pointer: a long press adjusts the widget",
-            pointer_long_press,
-        ),
-        ("keyboard: move and resize modes", keyboard_modes),
-        ("keyboard: Tab stays in the widget", tab_stays_in_the_widget),
-        ("keyboard: u undoes", undo_keys),
-        ("keyboard: edit mode", keyboard_editing),
-        ("hints: the quick tips along the bottom", shortcut_hints),
-        (
-            "grid: shrink to the smallest and back",
-            grid_shrink_and_grow,
-        ),
-        ("sidebar: follows its widget", sidebar_follows),
-        ("arrange: algorithms, undo, copy", arrange_tab),
-        ("pin: widgets that stay put", pinning),
-        ("card: s opens it, Escape closes it", settings_card_keys),
-        ("click: picks the widget", click_picks),
-        (
-            "resize: pushed widgets come back when it shrinks",
-            resize_gives_room_back,
-        ),
-        ("filter: the widget picker's categories", palette_filter),
+        Scenario {
+            name: "settings: every setting of every widget",
+            run: settings_every_widget,
+        },
+        Scenario {
+            name: "settings: text that makes no sense",
+            run: settings_bad_text,
+        },
+        Scenario {
+            name: "cow: draws, with any cow file",
+            run: cow_draws,
+        },
+        Scenario {
+            name: "bluetooth: the cursor's row stays in sight",
+            run: bluetooth_row_stays_in_sight,
+        },
+        Scenario {
+            name: "edits: random on a roomy layout",
+            run: |i| random_edits(i, MIXED, "mixed"),
+        },
+        Scenario {
+            name: "edits: random on a packed layout",
+            run: |i| random_edits(i, PACKED, "packed"),
+        },
+        Scenario {
+            name: "pointer: edit mode as a person uses it",
+            run: pointer_editing,
+        },
+        Scenario {
+            name: "pointer: drags land where they are let go",
+            run: pointer_drag_precision,
+        },
+        Scenario {
+            name: "pointer: every edge and corner resizes",
+            run: pointer_resize_handles,
+        },
+        Scenario {
+            name: "pointer: a long press adjusts the widget",
+            run: pointer_long_press,
+        },
+        Scenario {
+            name: "keyboard: move and resize modes",
+            run: keyboard_modes,
+        },
+        Scenario {
+            name: "keyboard: Tab stays in the widget",
+            run: tab_stays_in_the_widget,
+        },
+        Scenario {
+            name: "keyboard: u undoes",
+            run: undo_keys,
+        },
+        Scenario {
+            name: "keyboard: edit mode",
+            run: keyboard_editing,
+        },
+        Scenario {
+            name: "hints: the quick tips along the bottom",
+            run: shortcut_hints,
+        },
+        Scenario {
+            name: "grid: shrink to the smallest and back",
+            run: grid_shrink_and_grow,
+        },
+        Scenario {
+            name: "sidebar: follows its widget",
+            run: sidebar_follows,
+        },
+        Scenario {
+            name: "arrange: algorithms, undo, copy",
+            run: arrange_tab,
+        },
+        Scenario {
+            name: "pin: widgets that stay put",
+            run: pinning,
+        },
+        Scenario {
+            name: "card: s opens it, Escape closes it",
+            run: settings_card_keys,
+        },
+        Scenario {
+            name: "click: picks the widget",
+            run: click_picks,
+        },
+        Scenario {
+            name: "resize: pushed widgets come back when it shrinks",
+            run: resize_gives_room_back,
+        },
+        Scenario {
+            name: "filter: the widget picker's categories",
+            run: palette_filter,
+        },
     ];
     let only = testing::filter().unwrap_or_default();
     let scenarios: Vec<_> = scenarios
         .iter()
-        .filter(|(n, _)| n.contains(only.as_str()))
+        .filter(|s| s.name.contains(only.as_str()))
         .collect();
     let mut failed = 0;
-    for (name, scenario) in &scenarios {
+    for &&Scenario {
+        name,
+        run: scenario,
+    } in &scenarios
+    {
         let mut issues = Issues::default();
         let run = std::panic::catch_unwind(AssertUnwindSafe(|| scenario(&mut issues)));
         if let Err(e) = run {

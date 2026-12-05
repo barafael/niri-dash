@@ -660,9 +660,19 @@ async fn watch_plasma(actor: &Post<Inner>) -> zbus::Result<()> {
     let _ = actor.put(Inner::Watching).await;
     let icons = IconThread::start();
 
-    /// A `Notify` call whose reply we are waiting for: (its serial, who called, the id it
-    /// replaces, what it said).
-    type Pending = (u32, String, u32, Notification);
+    /// A `Notify` call whose reply we are waiting for.
+    struct Pending {
+        serial: u32,
+
+        /// Who called.
+        from: String,
+
+        /// The id of the notification it replaces.
+        replaces: u32,
+
+        /// What it said.
+        item: Notification,
+    }
     let mut pending: Vec<Pending> = Vec::new();
     let mut stream = zbus::MessageStream::from(&conn);
     while let Some(msg) = stream.next().await {
@@ -696,7 +706,12 @@ async fn watch_plasma(actor: &Post<Inner>) -> zbus::Result<()> {
                     time: Local::now(),
                 };
                 let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
-                pending.push((header.primary().serial_num().get(), sender, replaces, item));
+                pending.push(Pending {
+                    serial: header.primary().serial_num().get(),
+                    from: sender,
+                    replaces,
+                    item,
+                });
                 // A reply that never comes (the call failed) must not pile up.
                 if pending.len() > 32 {
                     pending.remove(0);
@@ -712,11 +727,13 @@ async fn watch_plasma(actor: &Post<Inner>) -> zbus::Result<()> {
                     .unwrap_or_default();
                 let Some(at) = pending
                     .iter()
-                    .position(|(s, from, ..)| *s == serial.get() && *from == dest)
+                    .position(|p| p.serial == serial.get() && p.from == dest)
                 else {
                     continue;
                 };
-                let (_, _, replaces, mut item) = pending.remove(at);
+                let Pending {
+                    replaces, mut item, ..
+                } = pending.remove(at);
                 let Ok(id) = msg.body().deserialize::<u32>() else {
                     continue;
                 };
@@ -741,7 +758,7 @@ async fn watch_plasma(actor: &Post<Inner>) -> zbus::Result<()> {
             Type::Error => {
                 // The call failed: nothing was shown.
                 if let Some(serial) = header.reply_serial() {
-                    pending.retain(|(s, ..)| *s != serial.get());
+                    pending.retain(|p| p.serial != serial.get());
                 }
             }
         }

@@ -8,7 +8,6 @@
 mod clipboard;
 pub mod gamma;
 mod windows;
-pub use windows::ByPid;
 
 use super::{COMMAND_QUEUE, EventSender, Refused, Sink, clipboard as vocab};
 use smithay_client_toolkit::reexports::calloop::EventLoop;
@@ -39,7 +38,9 @@ pub struct Handles {
     /// KWin gives us its window list.
     pub has_windows: bool,
     /// The windows KWin lists, by the process they belong to.
-    pub windows_by_pid: tokio::sync::watch::Receiver<ByPid>,
+    pub windows_by_pid: tokio::sync::watch::Receiver<
+        Option<std::collections::HashMap<i32, crate::compositor::ProcessWindow>>,
+    >,
 }
 
 /// The state the thread owns; Wayland events are dispatched to it.

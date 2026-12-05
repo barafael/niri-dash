@@ -5,6 +5,7 @@
 //! unavailable.
 
 use super::Services;
+use crate::compositor::ProcessWindow;
 use crate::windows::{Command, Event, Row, State};
 use crate::{IconSrc, sources::icons, text::strip_spinner};
 use smithay_client_toolkit::reexports::client::{
@@ -22,10 +23,6 @@ const MINIMIZED: u32 = 0x2;
 const DEMANDS_ATTENTION: u32 = 0x80;
 /// Left out of taskbars (docks, panels, the dashboard itself): left out of the list too.
 const SKIP_TASKBAR: u32 = 0x1000;
-
-/// Every listed window by its process: (window id, title). `None` until KWin lists them to us
-/// (and for good if it never does, then the windows are asked for in another way).
-pub type ByPid = Option<HashMap<i32, (u64, String)>>;
 
 struct Window {
     id: u64,
@@ -45,7 +42,9 @@ pub struct Windows {
     list: Vec<Window>,
     icons: icons::Icons,
     /// Kept for the Claude sessions, which find the terminal a session runs in by its process.
-    by_pid: tokio::sync::watch::Sender<ByPid>,
+    /// Every listed window by its process. `None` until KWin lists them to us (and for good if
+    /// it never does, then the windows are asked for in another way).
+    by_pid: tokio::sync::watch::Sender<Option<HashMap<i32, ProcessWindow>>>,
     next_id: u64,
     sent: Option<State>,
 }
@@ -77,7 +76,7 @@ impl Windows {
     }
 
     /// Where the windows by process are read.
-    pub fn by_pid(&self) -> tokio::sync::watch::Receiver<ByPid> {
+    pub fn by_pid(&self) -> tokio::sync::watch::Receiver<Option<HashMap<i32, ProcessWindow>>> {
         self.by_pid.subscribe()
     }
 
@@ -135,7 +134,13 @@ impl Windows {
             self.list
                 .iter()
                 .filter(|w| w.ready && w.pid != 0)
-                .map(|w| (w.pid as i32, (w.id, w.title.clone())))
+                .map(|w| {
+                    let window = ProcessWindow {
+                        id: w.id,
+                        title: w.title.clone(),
+                    };
+                    (w.pid as i32, window)
+                })
                 .collect(),
         ));
         if self.sent.as_ref() != Some(&state) {

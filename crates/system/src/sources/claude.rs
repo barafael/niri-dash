@@ -76,7 +76,7 @@ fn any_session_files() -> bool {
 }
 
 /// The sessions, given each window by the pid of its process: (window id, title).
-fn fetch(windows: &HashMap<i32, (u64, String)>) -> State {
+fn fetch(windows: &HashMap<i32, crate::compositor::ProcessWindow>) -> State {
     let Ok(rd) = std::fs::read_dir(sessions_dir()) else {
         return State::default();
     };
@@ -129,13 +129,14 @@ fn fetch(windows: &HashMap<i32, (u64, String)>) -> State {
         // Terminal titles carry the session's topic; editor windows (e.g. Zed's agent) don't.
         let from_title = window
             .as_ref()
-            .filter(|(_, t)| {
-                t.trim_start()
+            .filter(|w| {
+                w.title
+                    .trim_start()
                     .chars()
                     .next()
                     .is_some_and(|c| !c.is_alphanumeric())
             })
-            .map(|(_, t)| strip_glyph(t))
+            .map(|w| strip_glyph(&w.title))
             .filter(|t| !t.is_empty());
         let title = from_title.unwrap_or_else(|| {
             if f.name.is_empty() {
@@ -155,7 +156,7 @@ fn fetch(windows: &HashMap<i32, (u64, String)>) -> State {
             place: format!("{}{via}", tilde(&f.cwd)),
             status,
             status_text,
-            window: window.map(|(id, _)| id),
+            window: window.map(|w| w.id),
         });
     }
     sessions.sort_by(|a, b| {

@@ -27,21 +27,15 @@ pub struct Tile {
     pub settings: Vec<(String, String)>,
 }
 
-/// A tile without its id, to compare with one read back from the file.
-type ShapeKey = (Kind, bool, i32, i32, i32, i32, Vec<(String, String)>);
-
 impl Tile {
-    /// Where it is and what it is, without the id (which a reload hands out anew).
-    fn shape_key(&self) -> ShapeKey {
-        (
-            self.kind,
-            self.round,
-            self.col,
-            self.row,
-            self.w,
-            self.h,
-            self.settings.clone(),
-        )
+    /// Where it is and what it is, to compare with one read back from the file: without the id
+    /// (which a reload hands out anew) and without whether it shows.
+    fn shape_key(&self) -> Tile {
+        Tile {
+            id: 0,
+            visible: false,
+            ..self.clone()
+        }
     }
 }
 

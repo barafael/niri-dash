@@ -141,14 +141,29 @@ pub fn stop_cast(ctx: &Ctx, session_id: u64) {
     }
 }
 
-/// Every window by the pid of its process: (window id, title). Empty where windows aren't known.
-pub async fn windows_by_pid(ctx: &Ctx) -> HashMap<i32, (u64, String)> {
+/// A window as the compositor lists it with its process.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProcessWindow {
+    pub id: u64,
+
+    /// "" where the compositor doesn't say.
+    pub title: String,
+}
+
+/// Every window by the pid of its process. Empty where windows aren't known.
+pub async fn windows_by_pid(ctx: &Ctx) -> HashMap<i32, ProcessWindow> {
     match ctx.compositor() {
         Compositor::Niri => {
             tokio::task::spawn_blocking(|| match niri::request(niri_ipc::Request::Windows) {
                 Ok(niri_ipc::Response::Windows(ws)) => ws
                     .into_iter()
-                    .filter_map(|w| Some((w.pid?, (w.id, w.title.unwrap_or_default()))))
+                    .filter_map(|w| {
+                        let window = ProcessWindow {
+                            id: w.id,
+                            title: w.title.unwrap_or_default(),
+                        };
+                        Some((w.pid?, window))
+                    })
                     .collect(),
                 _ => HashMap::new(),
             })
@@ -163,13 +178,25 @@ pub async fn windows_by_pid(ctx: &Ctx) -> HashMap<i32, (u64, String)> {
             if let Some(listed) = ctx.kwin_windows() {
                 return listed
                     .into_iter()
-                    .map(|(pid, (id, _))| (pid, (id, String::new())))
+                    .map(|(pid, w)| {
+                        let window = ProcessWindow {
+                            title: String::new(),
+                            ..w
+                        };
+                        (pid, window)
+                    })
                     .collect();
             }
             match kde::windows_by_pid(ctx).await {
                 Ok(windows) => windows
                     .into_iter()
-                    .map(|(pid, id)| (pid, (id, String::new())))
+                    .map(|(pid, id)| {
+                        let window = ProcessWindow {
+                            id,
+                            title: String::new(),
+                        };
+                        (pid, window)
+                    })
                     .collect(),
                 Err(e) => {
                     log::warn!("KWin's windows: {e}");

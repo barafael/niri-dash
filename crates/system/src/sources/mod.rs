@@ -254,7 +254,7 @@ pub struct Ctx {
     /// Which compositor we run under, decided when the system started.
     compositor: Compositor,
     /// On KWin, if it lists its windows to us: the windows by process.
-    kwin_windows: Option<watch::Receiver<crate::wayland::ByPid>>,
+    kwin_windows: Option<watch::Receiver<Option<HashMap<i32, crate::compositor::ProcessWindow>>>>,
 }
 
 impl Ctx {
@@ -272,13 +272,16 @@ impl Ctx {
     }
 
     /// Where KWin's window list is, once it gives us one.
-    pub fn with_kwin_windows(mut self, windows: watch::Receiver<crate::wayland::ByPid>) -> Self {
+    pub fn with_kwin_windows(
+        mut self,
+        windows: watch::Receiver<Option<HashMap<i32, crate::compositor::ProcessWindow>>>,
+    ) -> Self {
         self.kwin_windows = Some(windows);
         self
     }
 
     /// The windows KWin lists to us, by process; None if it doesn't.
-    pub fn kwin_windows(&self) -> crate::wayland::ByPid {
+    pub fn kwin_windows(&self) -> Option<HashMap<i32, crate::compositor::ProcessWindow>> {
         self.kwin_windows.as_ref().and_then(|w| w.borrow().clone())
     }
 

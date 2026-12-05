@@ -447,7 +447,11 @@ impl Bus {
     }
 }
 
-type Scenario = (&'static str, fn() -> Result<(), String>);
+/// A scenario: its name, and what it does, failing with what went wrong.
+struct Scenario {
+    name: &'static str,
+    run: fn() -> Result<(), String>,
+}
 
 /// Wi-Fi goes off when told to, and comes back.
 fn wifi_toggles() -> Result<(), String> {
@@ -1305,32 +1309,50 @@ fn main() {
         return;
     }
     let scenarios: &[Scenario] = &[
-        ("wifi: toggles", wifi_toggles),
-        ("bluetooth: toggles", bluetooth_toggles),
-        (
-            "power: a device battery is reported",
-            peripheral_battery_is_reported,
-        ),
-        (
-            "notifications: kept and dismissed",
-            notification_is_kept_and_dismissed,
-        ),
-        ("wifi: follows the air", wifi_follows_the_air),
-        ("bluetooth: a session", bluetooth_session),
-        (
-            "power: batteries come, drain and go",
-            peripheral_batteries_live,
-        ),
-        ("notifications: a busy session", notifications_busy_session),
-        (
-            "system: under strain, then again",
-            the_whole_system_under_strain,
-        ),
-        ("radios: quick taps", quick_taps_on_a_radio),
+        Scenario {
+            name: "wifi: toggles",
+            run: wifi_toggles,
+        },
+        Scenario {
+            name: "bluetooth: toggles",
+            run: bluetooth_toggles,
+        },
+        Scenario {
+            name: "power: a device battery is reported",
+            run: peripheral_battery_is_reported,
+        },
+        Scenario {
+            name: "notifications: kept and dismissed",
+            run: notification_is_kept_and_dismissed,
+        },
+        Scenario {
+            name: "wifi: follows the air",
+            run: wifi_follows_the_air,
+        },
+        Scenario {
+            name: "bluetooth: a session",
+            run: bluetooth_session,
+        },
+        Scenario {
+            name: "power: batteries come, drain and go",
+            run: peripheral_batteries_live,
+        },
+        Scenario {
+            name: "notifications: a busy session",
+            run: notifications_busy_session,
+        },
+        Scenario {
+            name: "system: under strain, then again",
+            run: the_whole_system_under_strain,
+        },
+        Scenario {
+            name: "radios: quick taps",
+            run: quick_taps_on_a_radio,
+        },
     ];
     let only = filter().filter(|o| !o.is_empty());
     let (mut ran, mut failed) = (0, 0);
-    for (name, run) in scenarios {
+    for &Scenario { name, run } in scenarios {
         if only.as_deref().is_some_and(|o| !name.contains(o)) {
             continue;
         }

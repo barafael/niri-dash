@@ -13,26 +13,39 @@ use niri_dash_system::{
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-type Start = fn(EventSender) -> std::io::Result<System>;
+/// A system to check: its name, and how it starts.
+struct Candidate {
+    name: &'static str,
+    start: fn(EventSender) -> std::io::Result<System>,
+}
 
 /// The systems to check: all of them, as the dashboard runs them.
-fn systems() -> Vec<(&'static str, Start)> {
-    let mut systems: Vec<(&'static str, Start)> = vec![
-        ("mock", |events| mock(events, None)),
-        ("simulated", |events| simulated(events, None)),
+fn systems() -> Vec<Candidate> {
+    let mut systems = vec![
+        Candidate {
+            name: "mock",
+            start: |events| mock(events, None),
+        },
+        Candidate {
+            name: "simulated",
+            start: |events| simulated(events, None),
+        },
     ];
     if inside::inside() {
-        systems.push(("live", |events| {
-            live(
-                events,
-                Options {
-                    feeds: None,
-                    wayland: false,
-                    hold_night_light: false,
-                    store: None,
-                },
-            )
-        }));
+        systems.push(Candidate {
+            name: "live",
+            start: |events| {
+                live(
+                    events,
+                    Options {
+                        feeds: None,
+                        wayland: false,
+                        hold_night_light: false,
+                        store: None,
+                    },
+                )
+            },
+        });
     }
     systems
 }
@@ -44,7 +57,10 @@ fn applet(e: &Event) -> String {
 }
 
 /// The applets heard from within `wait` of coming up.
-fn heard_from(start: Start, wait: Duration) -> (niri_dash_system::Capabilities, BTreeSet<String>) {
+fn heard_from(
+    start: fn(EventSender) -> std::io::Result<System>,
+    wait: Duration,
+) -> (niri_dash_system::Capabilities, BTreeSet<String>) {
     let (events, rx) = EventSender::channel();
     let System { commands, caps, .. } = start(events).expect("the system starts");
     commands.tell(host::Command::Visible(true));
@@ -60,7 +76,7 @@ fn heard_from(start: Start, wait: Duration) -> (niri_dash_system::Capabilities, 
 
 #[test]
 fn a_system_reports_what_its_capabilities_say_it_can() {
-    for (name, start) in systems() {
+    for Candidate { name, start } in systems() {
         let (caps, heard) = heard_from(start, Duration::from_millis(1500));
         let reports = |applet: &str| heard.contains(applet);
         // What every system has.
@@ -88,7 +104,7 @@ fn a_system_reports_what_its_capabilities_say_it_can() {
 
 #[test]
 fn a_system_keeps_running_under_commands() {
-    for (name, start) in systems() {
+    for Candidate { name, start } in systems() {
         let (events, _rx) = EventSender::channel();
         let System { commands, .. } = start(events).expect("the system starts");
         // Telling a system that is running never fails or panics, however often.
@@ -108,7 +124,7 @@ fn a_system_keeps_running_under_commands() {
 
 #[test]
 fn simulated_means_nothing_is_real() {
-    for (name, start) in systems() {
+    for Candidate { name, start } in systems() {
         let (events, _rx) = EventSender::channel();
         let System { caps, .. } = start(events).expect("the system starts");
         assert_eq!(caps.simulated, name == "simulated", "{name}");
