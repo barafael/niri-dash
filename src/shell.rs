@@ -177,9 +177,6 @@ enum Output {
     Egl(Rc<crate::gpu::GpuWindow>),
 }
 
-/// Sees what the pointer does before the UI does.
-pub type PointerWatcher = Box<dyn Fn(&WindowEvent)>;
-
 pub struct Shell {
     pub conn: Connection,
     qh: QueueHandle<Shell>,
@@ -206,8 +203,8 @@ pub struct Shell {
     scale: f64,
     /// The Slint window, whichever renderer draws it.
     window: Rc<dyn WindowAdapter>,
-    /// Sees every press, motion and release before the UI does.
-    pointer_watcher: Option<PointerWatcher>,
+    /// Sees every press, motion and release before the UI does (until one is set: nothing).
+    pointer_watcher: Box<dyn Fn(&WindowEvent)>,
     output: Output,
     /// Physical size the window was last laid out (and the software frame allocated) for; (0, 0)
     /// after hiding, so the next frame starts afresh.
@@ -306,7 +303,7 @@ impl Shell {
             loop_handle,
             surface: None,
             pointer: None,
-            pointer_watcher: None,
+            pointer_watcher: Box::new(|_| {}),
             keyboard: None,
             cursor: CursorIcon::Default,
             scroll_gesture: false,
@@ -514,14 +511,12 @@ impl Shell {
 
     /// Have `watcher` see what the pointer does before the UI does: the UI's elements only hear
     /// of presses their children didn't take.
-    pub fn watch_pointer(&mut self, watcher: PointerWatcher) {
-        self.pointer_watcher = Some(watcher);
+    pub fn watch_pointer(&mut self, watcher: Box<dyn Fn(&WindowEvent)>) {
+        self.pointer_watcher = watcher;
     }
 
     fn pointer_event(&self, event: WindowEvent) {
-        if let Some(watcher) = &self.pointer_watcher {
-            watcher(&event);
-        }
+        (self.pointer_watcher)(&event);
         self.window.window().dispatch_event(event);
     }
 

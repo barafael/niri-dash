@@ -566,8 +566,7 @@ fn wire_input(d: &Rc<Dashboard>, window: &web_sys::Window, document: &web_sys::D
 
 /// Ask for `frame` on every repaint of the page, for as long as it lives.
 fn run_frames(d: Rc<Dashboard>, window: web_sys::Window) {
-    type Frame = Closure<dyn FnMut(f64)>;
-    let next: Rc<RefCell<Option<Frame>>> = Rc::new(RefCell::new(None));
+    let next: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::new(RefCell::new(None));
     let again = next.clone();
     let w = window.clone();
     *next.borrow_mut() = Some(Closure::new(move |now: f64| {
@@ -615,7 +614,7 @@ fn run() -> Result<(), String> {
     let ui = new_ui().map_err(|e| e.to_string())?;
 
     let (events_tx, mut events) =
-        sys::EventSender::queue("the dashboard's events", sys::EVENT_QUEUE);
+        sys::Sink::<sys::Event>::queue("the dashboard's events", sys::EVENT_QUEUE);
     // The page keeps config.kdl and state.json in its localStorage, as a desktop keeps them in
     // files.
     let (opened, saved) = sys::store::open(sys::store::Paths::from_env(), &Layout::default_text());

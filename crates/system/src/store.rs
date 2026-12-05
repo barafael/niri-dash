@@ -122,7 +122,7 @@ pub struct Opened {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn spawn(
     opened: Option<Opened>,
-    events: crate::EventSender,
+    events: crate::Sink<crate::Event>,
 ) -> (
     crate::Sender<Command>,
     Option<tokio::task::JoinHandle<Store>>,
@@ -135,7 +135,10 @@ pub(crate) fn spawn(
 /// Run the store `opened` on the page's event loop, reporting to `events`: where to send it
 /// commands. Without one, what is sent goes nowhere.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn spawn(opened: Option<Opened>, events: crate::EventSender) -> crate::Sender<Command> {
+pub(crate) fn spawn(
+    opened: Option<Opened>,
+    events: crate::Sink<crate::Event>,
+) -> crate::Sender<Command> {
     let (tx, rx) = crate::channel(crate::COMMAND_QUEUE);
     if let Some(opened) = opened {
         wasm_bindgen_futures::spawn_local(web::run(opened, events, rx));

@@ -280,10 +280,6 @@ impl Opt {
     }
 }
 
-/// A widget's settings as written in the file: `(name, value)` pairs, unknown ones included so
-/// they survive saving.
-pub type Values = Vec<(String, KdlValue)>;
-
 /// The effective value of `opt`: the stored one if valid, else the default.
 pub fn get(values: &[(String, KdlValue)], opt: Opt, us: bool) -> KdlValue {
     values
@@ -312,7 +308,7 @@ pub fn get_str(values: &[(String, KdlValue)], opt: Opt, us: bool) -> String {
 }
 
 /// Store `value` for `opt`, dropping the entry when it equals the default.
-pub fn set(values: &mut Values, opt: Opt, value: KdlValue, us: bool) {
+pub fn set(values: &mut Vec<(String, KdlValue)>, opt: Opt, value: KdlValue, us: bool) {
     let is_default = value == opt.default(us);
     match values.iter_mut().find(|(k, _)| k == opt.as_ref()) {
         Some(_) if is_default => values.retain(|(k, _)| k != opt.as_ref()),
@@ -384,7 +380,7 @@ mod tests {
 
     #[test]
     fn defaults_are_not_stored() {
-        let mut v = Values::new();
+        let mut v = Vec::new();
         set(&mut v, Opt::Seconds, KdlValue::Bool(false), false);
         assert_eq!(v.len(), 1);
         assert!(!get_bool(&v, Opt::Seconds, false));
@@ -394,13 +390,13 @@ mod tests {
 
     #[test]
     fn bad_values_fall_back_and_warn() {
-        let v: Values = vec![
+        let v = vec![
             ("hours".into(), KdlValue::Integer(7)),
             ("colour".into(), KdlValue::Bool(true)),
         ];
         assert_eq!(get_int(&v, Opt::Hours, false), 24);
         assert_eq!(check(Kind::Clock, &v).len(), 2);
-        let v: Values = vec![("hours".into(), KdlValue::String("x".into()))];
+        let v = vec![("hours".into(), KdlValue::String("x".into()))];
         assert_eq!(check(Kind::Clock, &v).len(), 1);
     }
 }

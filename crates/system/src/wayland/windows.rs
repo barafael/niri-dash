@@ -125,7 +125,7 @@ impl Windows {
     }
 
     /// Tell the dashboard, if the list changed.
-    fn publish(&mut self, events: &crate::EventSender) {
+    fn publish(&mut self, events: &crate::Sink<crate::Event>) {
         if self.manager.is_none() {
             return;
         }
@@ -154,7 +154,7 @@ impl Windows {
         w.proxy.set_state(ACTIVE | MINIMIZED, ACTIVE);
     }
 
-    pub fn command(&mut self, cmd: Command, events: &crate::EventSender) {
+    pub fn command(&mut self, cmd: Command, events: &crate::Sink<crate::Event>) {
         match cmd {
             Command::Focus(id) => {
                 if let Some(w) = self.list.iter().find(|w| w.id == id) {
@@ -181,7 +181,12 @@ impl Windows {
         self.publish(events);
     }
 
-    fn event(&mut self, id: u64, event: org_kde_plasma_window::Event, events: &crate::EventSender) {
+    fn event(
+        &mut self,
+        id: u64,
+        event: org_kde_plasma_window::Event,
+        events: &crate::Sink<crate::Event>,
+    ) {
         use org_kde_plasma_window::Event as E;
         let Some(w) = self.find(id) else { return };
         match event {

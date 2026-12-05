@@ -9,7 +9,7 @@
 mod inside;
 
 use niri_dash_system::{
-    Event, EventSender, Feed, Options, Tell, bluetooth, live, notifications, power, wifi,
+    Event, Feed, Options, Sink, Tell, bluetooth, live, notifications, power, wifi,
 };
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
@@ -22,7 +22,7 @@ struct System {
 
 impl System {
     fn start(feeds: &'static [Feed]) -> Self {
-        let (sink, events) = EventSender::channel();
+        let (sink, events) = Sink::<Event>::channel();
         let started = live(
             sink,
             Options {
@@ -1086,7 +1086,7 @@ fn notifications_busy_session() -> Result<(), String> {
 /// once, then stopping, and starting again.
 fn the_whole_system_under_strain() -> Result<(), String> {
     // Everything, as the dashboard starts it.
-    let (sink, events) = EventSender::channel();
+    let (sink, events) = Sink::<Event>::channel();
     let started = live(
         sink,
         Options {

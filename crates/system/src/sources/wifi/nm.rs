@@ -18,11 +18,6 @@ pub const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
 pub const IP6: &str = "org.freedesktop.NetworkManager.IP6Config";
 pub const CONNECTION: &str = "org.freedesktop.NetworkManager.Settings.Connection";
 
-/// A connection's settings as NetworkManager passes them around: setting name → key → value.
-pub type Settings = HashMap<String, HashMap<String, OwnedValue>>;
-type Props = HashMap<String, OwnedValue>;
-type Objects = HashMap<OwnedObjectPath, HashMap<OwnedInterfaceName, Props>>;
-
 // NM_802_11_AP_FLAGS_* and NM_802_11_AP_SEC_*.
 const AP_PRIVACY: u32 = 0x1;
 const SEC_PSK: u32 = 0x100;
@@ -136,7 +131,7 @@ pub fn networks(aps: &[Ap], profiles: &[Profile], active_key: &str) -> Vec<Netwo
     nets
 }
 
-fn get<'a, T>(props: &'a Props, key: &str) -> Option<T>
+fn get<'a, T>(props: &'a HashMap<String, OwnedValue>, key: &str) -> Option<T>
 where
     T: TryFrom<&'a Value<'a>>,
     <T as TryFrom<&'a Value<'a>>>::Error: Into<zbus::zvariant::Error>,
@@ -144,13 +139,13 @@ where
     super::super::prop(props, key)
 }
 
-fn get_path(props: &Props, key: &str) -> Option<String> {
+fn get_path(props: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
     get::<ObjectPath>(props, key)
         .map(|p| p.to_string())
         .filter(|p| p != "/")
 }
 
-fn get_bytes(props: &Props, key: &str) -> Vec<u8> {
+fn get_bytes(props: &HashMap<String, OwnedValue>, key: &str) -> Vec<u8> {
     props
         .get(key)
         .and_then(|v| v.try_clone().ok())
@@ -158,11 +153,11 @@ fn get_bytes(props: &Props, key: &str) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-fn get_dicts(props: &Props, key: &str) -> Vec<Props> {
+fn get_dicts(props: &HashMap<String, OwnedValue>, key: &str) -> Vec<HashMap<String, OwnedValue>> {
     props
         .get(key)
         .and_then(|v| v.try_clone().ok())
-        .and_then(|v| Vec::<Props>::try_from(v).ok())
+        .and_then(|v| Vec::<HashMap<String, OwnedValue>>::try_from(v).ok())
         .unwrap_or_default()
 }
 
@@ -171,7 +166,7 @@ pub fn ssid_text(bytes: &[u8]) -> String {
 }
 
 /// A profile from a connection's settings, if it is a Wi-Fi one.
-pub fn profile(path: &str, s: &Settings) -> Option<Profile> {
+pub fn profile(path: &str, s: &HashMap<String, HashMap<String, OwnedValue>>) -> Option<Profile> {
     let conn = s.get("connection")?;
     if get::<&str>(conn, "type")? != "802-11-wireless" {
         return None;
@@ -214,14 +209,21 @@ pub struct Snapshot {
     pub connections: Vec<String>,
 }
 
-fn find<'a>(ifaces: &'a HashMap<OwnedInterfaceName, Props>, name: &str) -> Option<&'a Props> {
+fn find<'a>(
+    ifaces: &'a HashMap<OwnedInterfaceName, HashMap<String, OwnedValue>>,
+    name: &str,
+) -> Option<&'a HashMap<String, OwnedValue>> {
     ifaces
         .iter()
         .find(|(k, _)| k.as_str() == name)
         .map(|(_, v)| v)
 }
 
-fn object<'a>(objects: &'a Objects, path: &str, iface: &str) -> Option<&'a Props> {
+fn object<'a>(
+    objects: &'a HashMap<OwnedObjectPath, HashMap<OwnedInterfaceName, HashMap<String, OwnedValue>>>,
+    path: &str,
+    iface: &str,
+) -> Option<&'a HashMap<String, OwnedValue>> {
     objects
         .iter()
         .find(|(p, _)| p.as_str() == path)
@@ -238,7 +240,10 @@ pub async fn snapshot(conn: &Connection) -> Result<Snapshot, Error> {
             &(),
         )
         .await?;
-    let objects: Objects = reply.body().deserialize()?;
+    let objects: HashMap<
+        OwnedObjectPath,
+        HashMap<OwnedInterfaceName, HashMap<String, OwnedValue>>,
+    > = reply.body().deserialize()?;
     let mut snap = Snapshot::default();
     if let Some(m) = object(&objects, NM_PATH, NM) {
         snap.enabled = get(m, "WirelessEnabled").unwrap_or(false);
@@ -343,7 +348,7 @@ pub async fn snapshot(conn: &Connection) -> Result<Snapshot, Error> {
 }
 
 /// "address/prefix" for each entry of an IP config's AddressData.
-fn addresses(config: &Props) -> Vec<String> {
+fn addresses(config: &HashMap<String, OwnedValue>) -> Vec<String> {
     get_dicts(config, "AddressData")
         .iter()
         .filter_map(|d| {
@@ -354,7 +359,12 @@ fn addresses(config: &Props) -> Vec<String> {
         .collect()
 }
 
-pub async fn settings(conn: &Connection, path: &str) -> Result<Settings, Error> {
+/// A saved connection's settings as NetworkManager passes them around: setting name → key →
+/// value.
+pub async fn settings(
+    conn: &Connection,
+    path: &str,
+) -> Result<HashMap<String, HashMap<String, OwnedValue>>, Error> {
     let reply = conn
         .call_method(Some(NM), path, Some(CONNECTION), "GetSettings", &())
         .await?;
@@ -362,7 +372,11 @@ pub async fn settings(conn: &Connection, path: &str) -> Result<Settings, Error> 
 }
 
 /// The secrets of one setting of a saved connection (NetworkManager may ask an agent for them).
-pub async fn secrets(conn: &Connection, path: &str, setting: &str) -> Result<Settings, Error> {
+pub async fn secrets(
+    conn: &Connection,
+    path: &str,
+    setting: &str,
+) -> Result<HashMap<String, HashMap<String, OwnedValue>>, Error> {
     let reply = conn
         .call_method(Some(NM), path, Some(CONNECTION), "GetSecrets", &(setting,))
         .await?;
@@ -641,7 +655,7 @@ mod tests {
     #[test]
     fn profile_from_settings() {
         let v = |v: Value<'static>| OwnedValue::try_from(v).unwrap();
-        let s: Settings = HashMap::from([
+        let s: HashMap<String, HashMap<String, OwnedValue>> = HashMap::from([
             (
                 "connection".to_string(),
                 HashMap::from([

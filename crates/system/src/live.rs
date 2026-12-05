@@ -2,7 +2,7 @@
 //! turns the applet's commands into what the sources do.
 
 use super::{
-    COMMAND_QUEUE, Capabilities, Command, EventSender, Feed, Receiver, Sender, Sink, System, audio,
+    COMMAND_QUEUE, Capabilities, Command, Event, Feed, Receiver, Sender, Sink, System, audio,
     bluetooth, brightness, channel, clipboard, color, drives, host, keyboard, mascot, media,
     night_light, notifications, phones, power, privacy, session, sleep, store, tray, wayland,
     weather, wifi, windows,
@@ -38,7 +38,7 @@ pub struct Options {
 /// Start the real system on a thread of its own, reporting to `events`. Returns once it is
 /// running, knows which compositor this is, and has reported where the dashboard would appear
 /// ([`host::Event::Output`]). It stops when every clone of [`System::commands`] is dropped.
-pub fn live(events: EventSender, opts: Options) -> std::io::Result<System> {
+pub fn live(events: Sink<Event>, opts: Options) -> std::io::Result<System> {
     let (started_tx, started_rx) = std::sync::mpsc::sync_channel(1);
     std::thread::Builder::new()
         .name("niri-dash-system".into())

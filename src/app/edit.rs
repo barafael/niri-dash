@@ -1,7 +1,7 @@
 //! Edit mode: moving, resizing, adding and removing widgets, and the widget settings tab.
 
 use super::enums::{character_to_ui, shape_to_ui};
-use super::{App, model, set_if_changed};
+use super::{App, Preview, model, set_if_changed};
 use crate::layout::Placed;
 use crate::nav::Dir;
 use crate::tiles::{Group, Kind};
@@ -89,7 +89,7 @@ impl App {
             .into_iter()
             .map(|p| {
                 let mut w = to_inst(p, us);
-                if let Some((dragged, moves)) = preview.as_ref()
+                if let Some(Preview { dragged, moves }) = preview.as_ref()
                     && p.id != *dragged
                     && let Some(&(_, r)) = moves.iter().find(|(id, _)| *id == p.id)
                 {
@@ -178,7 +178,7 @@ impl App {
         ui.set_settings_pinned(id != 0 && self.layout.borrow().is_pinned(id as u32));
     }
 
-    fn set_preview(&self, p: Option<(u32, crate::layout::Reflow)>) {
+    fn set_preview(&self, p: Option<Preview>) {
         let changed = *self.preview.borrow() != p;
         *self.preview.borrow_mut() = p;
         if changed {
@@ -316,14 +316,14 @@ impl App {
             })
         };
         let ok = result.is_some();
-        self.set_preview(result.map(|m| (id, m)));
+        self.set_preview(result.map(|moves| Preview { dragged: id, moves }));
         ok
     }
 
     fn preview_resize(&self, id: u32, target: crate::layout::Rect) -> bool {
         let result = self.layout.borrow().plan_resize(id, target);
         let ok = result.is_some();
-        self.set_preview(result.map(|(_, moves)| (id, moves)));
+        self.set_preview(result.map(|(_, moves)| Preview { dragged: id, moves }));
         ok
     }
 
@@ -334,7 +334,7 @@ impl App {
             .borrow()
             .reflow(0, crate::layout::Rect { col, row, w, h }, (0, 1));
         let ok = result.is_some();
-        self.set_preview(result.map(|m| (0, m)));
+        self.set_preview(result.map(|moves| Preview { dragged: 0, moves }));
         ok
     }
 

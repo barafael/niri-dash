@@ -7,7 +7,7 @@
 mod inside;
 
 use niri_dash_system::{
-    Event, EventSender, Options, Refused, System, Tell, audio, brightness, host, live, mock, power,
+    Event, Options, Refused, Sink, System, Tell, audio, brightness, host, live, mock, power,
     session, simulated, wifi,
 };
 use std::collections::BTreeSet;
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 /// A system to check: its name, and how it starts.
 struct Candidate {
     name: &'static str,
-    start: fn(EventSender) -> std::io::Result<System>,
+    start: fn(Sink<Event>) -> std::io::Result<System>,
 }
 
 /// The systems to check: all of them, as the dashboard runs them.
@@ -58,10 +58,10 @@ fn applet(e: &Event) -> String {
 
 /// The applets heard from within `wait` of coming up.
 fn heard_from(
-    start: fn(EventSender) -> std::io::Result<System>,
+    start: fn(Sink<Event>) -> std::io::Result<System>,
     wait: Duration,
 ) -> (niri_dash_system::Capabilities, BTreeSet<String>) {
-    let (events, rx) = EventSender::channel();
+    let (events, rx) = Sink::<Event>::channel();
     let System { commands, caps, .. } = start(events).expect("the system starts");
     commands.tell(host::Command::Visible(true));
     let deadline = Instant::now() + wait;
@@ -105,7 +105,7 @@ fn a_system_reports_what_its_capabilities_say_it_can() {
 #[test]
 fn a_system_keeps_running_under_commands() {
     for Candidate { name, start } in systems() {
-        let (events, _rx) = EventSender::channel();
+        let (events, _rx) = Sink::<Event>::channel();
         let System { commands, .. } = start(events).expect("the system starts");
         // Telling a system that is running never fails or panics, however often.
         for _ in 0..3 {
@@ -125,7 +125,7 @@ fn a_system_keeps_running_under_commands() {
 #[test]
 fn simulated_means_nothing_is_real() {
     for Candidate { name, start } in systems() {
-        let (events, _rx) = EventSender::channel();
+        let (events, _rx) = Sink::<Event>::channel();
         let System { caps, .. } = start(events).expect("the system starts");
         assert_eq!(caps.simulated, name == "simulated", "{name}");
     }

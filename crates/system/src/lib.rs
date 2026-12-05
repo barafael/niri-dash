@@ -71,11 +71,6 @@ pub const COMMAND_QUEUE: usize = 256;
 /// logged), and what is still true is reported again with the next change.
 pub const EVENT_QUEUE: usize = 1024;
 
-/// Where a system's events go: a function that hands each one to the dashboard and wakes it. What
-/// wakes it is the dashboard's business (a Wayland event loop, a browser promise, a test's
-/// receiver), so nothing here depends on it.
-pub type EventSender = Sink<Event>;
-
 /// Why a value wasn't sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
@@ -87,6 +82,10 @@ pub enum Refused {
 
 /// A way to send values to someone who wakes up for them, through a queue of fixed length. It
 /// never waits: a value that finds no room is refused.
+///
+/// A system's events go to a `Sink<Event>`: a function that hands each one to the dashboard and
+/// wakes it. What wakes it is the dashboard's business (a Wayland event loop, a browser promise,
+/// a test's receiver), so nothing here depends on it.
 pub struct Sink<T> {
     /// What the queue holds, for the log ("the dashboard's events").
     name: &'static str,

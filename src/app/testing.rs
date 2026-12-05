@@ -135,7 +135,7 @@ pub struct Harness {
     app: Rc<App>,
     /// Where the dashboard's commands arrive.
     pub inbox: Inbox,
-    events: niri_dash_system::EventSender,
+    events: niri_dash_system::Sink<niri_dash_system::Event>,
     event_loop: EventLoop<'static, Vec<Control>>,
     /// Controls (show, hide) the dashboard asked for, in answer to events.
     controls: Vec<Control>,

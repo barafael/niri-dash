@@ -288,14 +288,11 @@ const EGL_PLATFORM_SURFACELESS_MESA: egl::Enum = 0x31DD;
 /// the two hold it together.
 struct GlHandle(Rc<Gl>);
 
-/// What Slint's [`OpenGLInterface`] returns on failure: always a [`GpuError`], boxed as the
-/// trait wants.
-type BoxedError = Box<dyn std::error::Error + Send + Sync>;
-
+// Each method fails with a [`GpuError`], boxed as the trait wants.
 // SAFETY: the context is created and only ever used on the UI thread; `get_proc_address` returns
 // functions of the current context's API.
 unsafe impl OpenGLInterface for GlHandle {
-    fn ensure_current(&self) -> Result<(), BoxedError> {
+    fn ensure_current(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let gl = &self.0;
         let target = gl.target.borrow();
         let s = target.as_ref().map(|t| t.surface);
@@ -305,7 +302,7 @@ unsafe impl OpenGLInterface for GlHandle {
         Ok(())
     }
 
-    fn swap_buffers(&self) -> Result<(), BoxedError> {
+    fn swap_buffers(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let gl = &self.0;
         if let Some(t) = gl.target.borrow().as_ref() {
             gl.egl
@@ -315,7 +312,11 @@ unsafe impl OpenGLInterface for GlHandle {
         Ok(())
     }
 
-    fn resize(&self, width: NonZeroU32, height: NonZeroU32) -> Result<(), BoxedError> {
+    fn resize(
+        &self,
+        width: NonZeroU32,
+        height: NonZeroU32,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if let Some(native) = self
             .0
             .target

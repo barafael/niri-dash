@@ -144,9 +144,7 @@ fn kind_of(icon: &str) -> DeviceKind {
     }
 }
 
-type Props = HashMap<String, OwnedValue>;
-
-fn strings(props: &Props, key: &str) -> Vec<String> {
+fn strings(props: &HashMap<String, OwnedValue>, key: &str) -> Vec<String> {
     props
         .get(key)
         .and_then(|v| v.try_clone().ok())
@@ -154,7 +152,7 @@ fn strings(props: &Props, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn device_from(path: &str, props: &Props) -> Device {
+fn device_from(path: &str, props: &HashMap<String, OwnedValue>) -> Device {
     let address = prop_str(props, "Address").unwrap_or_default();
     let alias = clean_label(&prop_str(props, "Alias").unwrap_or_default());
     let name = clean_label(&prop_str(props, "Name").unwrap_or_default());
@@ -200,8 +198,10 @@ async fn fetch(conn: &Connection) -> Result<State, Error> {
             &(),
         )
         .await?;
-    let objects: HashMap<OwnedObjectPath, HashMap<OwnedInterfaceName, Props>> =
-        reply.body().deserialize()?;
+    let objects: HashMap<
+        OwnedObjectPath,
+        HashMap<OwnedInterfaceName, HashMap<String, OwnedValue>>,
+    > = reply.body().deserialize()?;
     let mut state = State::default();
     let mut batteries: HashMap<String, i32> = HashMap::new();
     let mut all = Vec::new();
@@ -1370,7 +1370,7 @@ mod tests {
     #[test]
     fn devices() {
         let v = |v: Value<'static>| OwnedValue::try_from(v).unwrap();
-        let props: Props = HashMap::from([
+        let props: HashMap<String, OwnedValue> = HashMap::from([
             ("Address".to_string(), v(Value::from("20:24:03:07:0B:62"))),
             ("Alias".to_string(), v(Value::from("My buds"))),
             // A name with a bidi override, to look like something else.
@@ -1394,7 +1394,7 @@ mod tests {
         assert_eq!(d.bars(), 3);
         assert_eq!(d.profiles, [Profile::Audio]);
         // No name: BlueZ's alias is the address with dashes.
-        let props: Props = HashMap::from([
+        let props: HashMap<String, OwnedValue> = HashMap::from([
             ("Address".to_string(), v(Value::from("AA:BB:CC:DD:EE:FF"))),
             ("Alias".to_string(), v(Value::from("AA-BB-CC-DD-EE-FF"))),
         ]);

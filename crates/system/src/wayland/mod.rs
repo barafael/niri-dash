@@ -9,7 +9,7 @@ mod clipboard;
 pub mod gamma;
 mod windows;
 
-use super::{COMMAND_QUEUE, EventSender, Refused, Sink, clipboard as vocab};
+use super::{COMMAND_QUEUE, Event, Refused, Sink, clipboard as vocab};
 use smithay_client_toolkit::reexports::calloop::EventLoop;
 use smithay_client_toolkit::reexports::calloop::channel::{self, Channel};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
@@ -53,7 +53,7 @@ pub struct Services {
     clipboard: clipboard::Clipboard,
     gamma: gamma::Gamma,
     windows: windows::Windows,
-    events: EventSender,
+    events: Sink<Event>,
     /// Command channels that are still open; the loop ends when none are.
     open: u8,
 }
@@ -63,7 +63,7 @@ pub struct Services {
 /// own here (only for what the log says).
 pub fn start(
     conn: Connection,
-    events: EventSender,
+    events: Sink<Event>,
     with_gamma: bool,
     kwin: bool,
 ) -> std::io::Result<Handles> {
@@ -110,7 +110,7 @@ fn inbox<T: Send + 'static>(name: &'static str) -> (Sink<T>, Channel<T>) {
 
 fn setup(
     conn: Connection,
-    events: EventSender,
+    events: Sink<Event>,
     with_gamma: bool,
     kwin: bool,
 ) -> std::io::Result<(EventLoop<'static, Services>, Services, Handles)> {

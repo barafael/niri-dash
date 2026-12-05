@@ -219,6 +219,16 @@ fn rgba_image(width: u32, height: u32, rgba: Vec<u8>, max: u32) -> Image {
     Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h))
 }
 
+/// Where a drag would put the other widgets.
+#[derive(Debug, PartialEq)]
+struct Preview {
+    /// The widget being dragged, 0 for a new one.
+    dragged: u32,
+
+    /// A new rectangle for each widget the drop would move (see `Layout::reflow`).
+    moves: Vec<(u32, crate::layout::Rect)>,
+}
+
 struct App {
     ui: slint::Weak<Dash>,
 
@@ -295,8 +305,8 @@ struct App {
     /// When the exit animation ends and the surface goes away.
     hide_at: Cell<Option<Instant>>,
 
-    /// While dragging: the widget being dragged (0 for a new one) and where others would go.
-    preview: RefCell<Option<(u32, crate::layout::Reflow)>>,
+    /// While dragging: where the other widgets would go.
+    preview: RefCell<Option<Preview>>,
 
     /// A press that may turn into a long press.
     hold: hold::Hold,

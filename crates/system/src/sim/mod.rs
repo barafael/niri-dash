@@ -16,9 +16,9 @@ mod wifi;
 mod world;
 
 use crate::{
-    Capabilities, Command, Event, EventSender, MockSystem, Receiver, System, audio, brightness,
-    claude, clipboard, color, drives, host, keyboard, mascot, media, night_light, notifications,
-    perf, phones, power, privacy, session, sleep, tray, weather, windows,
+    Capabilities, Command, Event, MockSystem, Receiver, Sink, System, audio, brightness, claude,
+    clipboard, color, drives, host, keyboard, mascot, media, night_light, notifications, perf,
+    phones, power, privacy, session, sleep, tray, weather, windows,
 };
 use art::Icons;
 use std::time::Duration;
@@ -31,7 +31,7 @@ const TICK: Duration = Duration::from_millis(200);
 /// page's event loop in a browser.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn simulated(
-    events: EventSender,
+    events: Sink<Event>,
     store: Option<crate::store::Opened>,
 ) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
@@ -59,7 +59,7 @@ pub fn simulated(
 /// page's event loop in a browser.
 #[cfg(target_arch = "wasm32")]
 pub fn simulated(
-    events: EventSender,
+    events: Sink<Event>,
     store: Option<crate::store::Opened>,
 ) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
@@ -173,7 +173,7 @@ struct Reported {
 
 /// The simulated system.
 pub struct Sim {
-    events: EventSender,
+    events: Sink<Event>,
 
     /// Where the store's commands go, if there is a store.
     store: Option<crate::Sender<crate::store::Command>>,
@@ -212,7 +212,7 @@ pub struct Sim {
 
 impl Sim {
     /// A system whose world is at the time `t`, reporting to `events`.
-    pub fn new(t: f64, events: EventSender) -> Self {
+    pub fn new(t: f64, events: Sink<Event>) -> Self {
         let mut icons = Icons::default();
         let notifications = desk::Notifications::new(t, &mut icons);
         Self {
@@ -590,7 +590,7 @@ mod tests {
     }
 
     fn sim() -> (Sim, Receiver<Event>) {
-        let (tx, rx) = EventSender::channel();
+        let (tx, rx) = Sink::<Event>::channel();
         (Sim::new(T, tx), rx)
     }
 
@@ -656,7 +656,7 @@ mod tests {
         sim.tick(T + 1000.0);
         assert!(!drain(rx).iter().any(clip));
 
-        let (tx, rx) = EventSender::channel();
+        let (tx, rx) = Sink::<Event>::channel();
         sim.events = tx;
         sim.t = T + 1000.0;
         sim.handle(Command::Clipboard(clipboard::Command::Record(true)));
@@ -665,7 +665,7 @@ mod tests {
         // What was there when it started, and what came since.
         assert!(seen.iter().filter(|e| clip(e)).count() > 5);
 
-        let (tx, rx) = EventSender::channel();
+        let (tx, rx) = Sink::<Event>::channel();
         sim.events = tx;
         sim.handle(Command::Clipboard(clipboard::Command::Record(false)));
         sim.tick(T + 3000.0);
@@ -687,7 +687,7 @@ mod tests {
         // The same moment again changes nothing.
         let before = drain(rx);
         assert!(!before.is_empty());
-        let (tx, rx) = EventSender::channel();
+        let (tx, rx) = Sink::<Event>::channel();
         sim.events = tx;
         sim.tick(sim.t);
         assert!(drain(rx).is_empty());

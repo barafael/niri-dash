@@ -2,7 +2,7 @@
 //! watched for changes made by someone else.
 
 use super::{Command, Core, Event, Opened, Paths};
-use crate::{EventSender, Receiver};
+use crate::{Receiver, Sink};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
     collections::HashSet,
@@ -26,7 +26,7 @@ pub(crate) struct Store {
 
     paths: Paths,
 
-    events: EventSender,
+    events: Sink<crate::Event>,
 
     /// What notify saw, from its own thread.
     seen: mpsc::Receiver<notify::Result<notify::Event>>,
@@ -48,7 +48,7 @@ pub(crate) struct Store {
 }
 
 impl Store {
-    pub(crate) fn new(opened: Opened, events: EventSender) -> Self {
+    pub(crate) fn new(opened: Opened, events: Sink<crate::Event>) -> Self {
         let (tx, seen) = mpsc::channel(SEEN);
         // Notify's thread waits for room: a change is never lost, a burst only holds it up.
         let watcher = notify::recommended_watcher(move |ev| {

@@ -6,7 +6,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use crate::System;
 use crate::{
-    Capabilities, Command, Compositor, Event, EventSender, IconSrc, Receiver, audio, bluetooth,
+    Capabilities, Command, Compositor, Event, IconSrc, Receiver, Sink, audio, bluetooth,
     brightness, claude, color, drives, host, keyboard, mascot, media, night_light, notifications,
     perf, phones, power, privacy, sleep, tray, weather, wifi, windows,
 };
@@ -14,7 +14,7 @@ use crate::{
 /// Start a mock system on a thread of its own, reporting to `events`, with `store` keeping the
 /// files (its files are real; only the system is made up).
 #[cfg(not(target_arch = "wasm32"))]
-pub fn mock(events: EventSender, store: Option<crate::store::Opened>) -> std::io::Result<System> {
+pub fn mock(events: Sink<Event>, store: Option<crate::store::Opened>) -> std::io::Result<System> {
     let (commands, inbox) = System::inbox();
     let stopped = on_thread("niri-dash-mock", move || async move {
         let (store, task) = crate::store::spawn(store, events.clone());
@@ -59,7 +59,7 @@ pub struct MockSystem {
 
     pub received: Vec<Command>,
 
-    events: EventSender,
+    events: Sink<Event>,
 
     /// Where the store's commands go: a real store, as the files are real.
     store: Option<crate::Sender<crate::store::Command>>,
@@ -69,7 +69,7 @@ impl MockSystem {
     /// It runs under niri, with everything there is.
     pub const CAPS: Capabilities = Capabilities::for_compositor(Compositor::Niri, true);
 
-    pub fn new(demo: Demo, events: EventSender) -> Self {
+    pub fn new(demo: Demo, events: Sink<Event>) -> Self {
         Self {
             demo,
             received: Vec::new(),
@@ -669,13 +669,13 @@ fn demo_weather() -> weather::State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{EventSender, System, Tell};
+    use crate::{Sink, System, Tell};
 
     /// Commands queued before the loop runs, then the sender dropped: the loop answers them all,
     /// in order, and stops.
     #[tokio::test]
     async fn answers_and_records() {
-        let (events_tx, events_rx) = EventSender::channel();
+        let (events_tx, events_rx) = Sink::<Event>::channel();
         let (tx, inbox) = System::inbox();
         tx.tell(brightness::Command::Set(0.3));
         tx.tell(brightness::Command::Set(0.6));

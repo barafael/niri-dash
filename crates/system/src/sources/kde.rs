@@ -468,20 +468,17 @@ struct Pause {
     cookie: u32,
 }
 
-/// KWin's night light properties, as read.
-type Props = HashMap<String, OwnedValue>;
-
 /// What the night light's tasks tell it.
 pub enum NightLightInner {
     /// KWin's state, for the widget.
-    Read(Result<Props, Error>),
+    Read(Result<HashMap<String, OwnedValue>, Error>),
     /// Whether we hold a pause now.
     Held(bool),
     /// KWin's state, to decide what a command means.
     Decide {
         cmd: crate::night_light::Cmd,
         announce: bool,
-        read: Result<Props, Error>,
+        read: Result<HashMap<String, OwnedValue>, Error>,
     },
 }
 
@@ -529,7 +526,7 @@ fn decide(cmd: crate::night_light::Cmd, s: NightLightState) -> Decision {
 }
 
 /// KWin's night light right now.
-async fn read_props(ctx: &Ctx) -> Result<Props, Error> {
+async fn read_props(ctx: &Ctx) -> Result<HashMap<String, OwnedValue>, Error> {
     let Service { dest, path, iface } = NIGHT_LIGHT;
     let conn = ctx.bus(false).await?;
     let p = zbus::fdo::PropertiesProxy::builder(&conn)
@@ -626,7 +623,7 @@ impl NightLight {
     }
 
     /// `props` as the widget should see them. A pause asked for but not taken yet counts as ours.
-    fn state(&self, props: &Props) -> NightLightState {
+    fn state(&self, props: &HashMap<String, OwnedValue>) -> NightLightState {
         night_light_state(props, self.ours || *self.pause.borrow())
     }
 
@@ -880,7 +877,7 @@ mod tests {
         assert_eq!(decide(Cmd::Off, paused_by_another).pause, Some(true));
     }
 
-    fn props(inhibited: bool) -> Props {
+    fn props(inhibited: bool) -> HashMap<String, OwnedValue> {
         let mut props = HashMap::new();
         for (k, v) in [
             ("available", true),

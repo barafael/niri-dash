@@ -1213,7 +1213,10 @@ fn check_answer(key_mgmt: &str, new: bool, answer: &Answer) -> Option<String> {
 }
 
 /// The settings that put `answer` into a profile (whose secrets NetworkManager keeps).
-fn secret_overlay(kind: PromptKind, answer: &Answer) -> nm::Settings {
+fn secret_overlay(
+    kind: PromptKind,
+    answer: &Answer,
+) -> HashMap<String, HashMap<String, zbus::zvariant::OwnedValue>> {
     let v = |v: zbus::zvariant::Value<'_>| {
         zbus::zvariant::OwnedValue::try_from(v).expect("plain values have no fds")
     };

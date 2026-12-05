@@ -196,7 +196,7 @@ pub fn run_app(kind: Kind) -> Result<(), Error> {
 /// runs on the mock system's made-up data instead, and `NIRI_DASH_SIM=1` on the web version's
 /// simulated system.
 pub(super) fn start_system(
-    events: sys::EventSender,
+    events: sys::Sink<sys::Event>,
     solo: Option<Kind>,
     wayland: bool,
     store: Option<sys::store::Opened>,

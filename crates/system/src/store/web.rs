@@ -4,11 +4,11 @@
 //! through inotify, and its version wins the same way.
 
 use super::{Command, Core, Opened, Paths};
-use crate::{EventSender, Receiver};
+use crate::{Receiver, Sink};
 use wasm_bindgen::{JsCast, closure::Closure};
 
 /// Run the store until every sender is gone.
-pub(crate) async fn run(opened: Opened, events: EventSender, mut rx: Receiver<Command>) {
+pub(crate) async fn run(opened: Opened, events: Sink<crate::Event>, mut rx: Receiver<Command>) {
     let Opened { mut core, paths } = opened;
     let (tx, mut changed) = tokio::sync::mpsc::channel::<()>(1);
     // Only other tabs' changes come as events; a full queue means one is waiting already.
@@ -43,7 +43,7 @@ pub(crate) async fn run(opened: Opened, events: EventSender, mut rx: Receiver<Co
 }
 
 /// Settle what the store has with what the page keeps, write what there is, and say what changed.
-fn sync(core: &mut Core, paths: &Paths, events: &EventSender) {
+fn sync(core: &mut Core, paths: &Paths, events: &Sink<crate::Event>) {
     let synced = core.sync(crate::paths::read(&paths.config));
     for (path, text) in [(&paths.config, synced.config), (&paths.state, synced.state)] {
         if let Some(text) = text

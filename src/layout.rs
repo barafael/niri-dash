@@ -54,8 +54,9 @@ pub struct Placed {
     /// alone and lays the others out around it, and it can't be moved or resized until it is
     /// unpinned.
     pub pinned: bool,
-    /// Settings from the node's children (see `widget_settings`).
-    pub settings: crate::widget_settings::Values,
+    /// Settings from the node's children (see `widget_settings`), as written: `(name, value)`
+    /// pairs, unknown ones included so they survive saving.
+    pub settings: Vec<(String, KdlValue)>,
     /// The label `f` puts on it, if the file chose one (`hint="x"`); else it is its kind's
     /// ([`crate::nav::assign_hints`]).
     pub hint: Option<String>,
@@ -728,7 +729,7 @@ impl Layout {
         }
     }
 
-    pub fn settings_mut(&mut self, id: u32) -> Option<&mut crate::widget_settings::Values> {
+    pub fn settings_mut(&mut self, id: u32) -> Option<&mut Vec<(String, KdlValue)>> {
         self.get_mut(id).map(|w| &mut w.settings)
     }
 
@@ -1055,9 +1056,6 @@ impl Occupancy {
     }
 }
 
-/// New rectangles (position, and size if it had to shrink) for the widgets a placement moves.
-pub type Reflow = Vec<(u32, Rect)>;
-
 /// What fitting the widgets into a changed grid did ([`Layout::refit`]).
 #[derive(Debug, Default)]
 pub struct Refit {
@@ -1122,7 +1120,10 @@ impl Layout {
     /// the way in one direction (cascading into whatever it hits), for each of the four
     /// directions; then try moving each one to its nearest free spot. The solution that moves
     /// the fewest cells wins; `prefer` (a direction, e.g. the drag direction) breaks ties.
-    pub fn reflow(&self, id: u32, target: Rect, prefer: (i32, i32)) -> Option<Reflow> {
+    ///
+    /// The solution is a new rectangle (position, and size if it had to shrink) for each widget
+    /// that moves.
+    pub fn reflow(&self, id: u32, target: Rect, prefer: (i32, i32)) -> Option<Vec<(u32, Rect)>> {
         if !self.in_bounds(&target) || self.is_pinned(id) {
             return None;
         }
@@ -1490,7 +1491,7 @@ impl Layout {
     }
 
     /// Apply a reflow computed by [`Layout::reflow`].
-    pub fn apply_reflow(&mut self, moves: &Reflow) {
+    pub fn apply_reflow(&mut self, moves: &[(u32, Rect)]) {
         for &(id, r) in moves {
             if let Some(p) = self.get_mut(id) {
                 (p.col, p.row, p.w, p.h) = (r.col, r.row, r.w, r.h);
@@ -1532,7 +1533,7 @@ impl Layout {
     /// What a resize of widget `id` to `target` comes to: where it ends up (at least its minimum
     /// size, square if round, with the sides the resize left alone staying put) and what makes
     /// room, pushed the way the widget grew. None if there is no room.
-    pub fn plan_resize(&self, id: u32, target: Rect) -> Option<(Rect, Reflow)> {
+    pub fn plan_resize(&self, id: u32, target: Rect) -> Option<(Rect, Vec<(u32, Rect)>)> {
         let p = self.get(id)?;
         let from = p.rect();
         let (w, h) = self.clamp_size(p, target.w, target.h);
