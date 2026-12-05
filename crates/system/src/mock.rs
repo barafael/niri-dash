@@ -321,7 +321,19 @@ impl Demo {
             perf: demo_perf(),
             claude: demo_claude(),
             windows: demo_windows(),
-            layouts: keyboard::Layouts::from_names(["English (US)", "German"], 0),
+            layouts: keyboard::Layouts {
+                layouts: vec![
+                    keyboard::Layout {
+                        short: "EN".into(),
+                        name: "English (US)".into(),
+                    },
+                    keyboard::Layout {
+                        short: "DE".into(),
+                        name: "German".into(),
+                    },
+                ],
+                current: 0,
+            },
             privacy: Default::default(),
             wifi: demo_wifi(),
             bluetooth: demo_bluetooth(),

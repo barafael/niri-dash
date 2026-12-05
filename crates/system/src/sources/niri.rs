@@ -154,10 +154,11 @@ pub fn start(ctx: Ctx) {
         .spawn(move || {
             let mut sent = Sent::default();
             let mut icons = Icons::default();
+            let rules = keyboard::Rules::load();
             let mut warned = false;
             loop {
                 // Warn once; niri may simply not be running (yet).
-                if let Err(e) = stream(&ctx, &mut sent, &mut icons) {
+                if let Err(e) = stream(&ctx, &mut sent, &mut icons, &rules) {
                     if warned {
                         log::debug!("niri event stream: {e}");
                     } else {
@@ -174,7 +175,12 @@ pub fn start(ctx: Ctx) {
         .expect("spawning niri thread");
 }
 
-fn stream(ctx: &Ctx, sent: &mut Sent, icons: &mut Icons) -> Result<(), Error> {
+fn stream(
+    ctx: &Ctx,
+    sent: &mut Sent,
+    icons: &mut Icons,
+    rules: &keyboard::Rules,
+) -> Result<(), Error> {
     let mut socket = Socket::connect().map_err(Error::Connect)?;
     let reply = socket.send(Request::EventStream)?;
     reply.map_err(Error::Refused)?;
@@ -186,7 +192,8 @@ fn stream(ctx: &Ctx, sent: &mut Sent, icons: &mut Icons) -> Result<(), Error> {
         state.apply(ev);
         sent.windows(ctx, build(&state, icons));
         let layouts = state.keyboard_layouts.keyboard_layouts.as_ref().map(|l| {
-            keyboard::Layouts::from_names(l.names.iter().map(String::as_str), l.current_idx.into())
+            let names = l.names.iter().map(String::as_str);
+            keyboard::Layouts::from_names(names, l.current_idx.into(), rules)
         });
         if sent.layouts.changed(&layouts) {
             ctx.send(crate::keyboard::Event::Layouts(layouts));

@@ -5,7 +5,6 @@
 
 use crate::unescape_entities;
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 /// One configured layout.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,12 +24,16 @@ pub struct Layouts {
 
 impl Layouts {
     /// From XKB descriptions, labelled from the rules file.
-    pub fn from_names<'a>(names: impl IntoIterator<Item = &'a str>, current: usize) -> Self {
+    pub fn from_names<'a>(
+        names: impl IntoIterator<Item = &'a str>,
+        current: usize,
+        rules: &Rules,
+    ) -> Self {
         Self {
             layouts: names
                 .into_iter()
                 .map(|n| Layout {
-                    short: short_label(n),
+                    short: rules.short_label(n),
                     name: n.to_string(),
                 })
                 .collect(),
@@ -47,14 +50,47 @@ pub enum Switch {
     Index(u32),
 }
 
+/// Where the XKB rules are, the first that exists wins.
 const RULES: &[&str] = &[
     "/usr/share/X11/xkb/rules/evdev.xml",
     "/usr/share/X11/xkb/rules/base.xml",
 ];
 
-/// Description → short label, from an XKB rules XML file. Variants without a label of their own
-/// take their layout's.
-pub fn parse_rules(xml: &str) -> HashMap<String, String> {
+/// Each layout's short label by its description, from the XKB rules. Without them (`default`),
+/// every layout gets the first two letters of its name.
+#[derive(Debug, Clone, Default)]
+pub struct Rules(HashMap<String, String>);
+
+impl Rules {
+    /// The system's rules file.
+    pub fn load() -> Self {
+        RULES
+            .iter()
+            .find_map(|p| std::fs::read_to_string(p).ok())
+            .map(|xml| Self::parse(&xml))
+            .unwrap_or_default()
+    }
+
+    /// From an XKB rules XML file. Variants without a label of their own take their layout's.
+    pub fn parse(xml: &str) -> Self {
+        Self(parse_rules(xml))
+    }
+
+    /// "English (US)" → "EN". Unknown names get their first two letters.
+    pub fn short_label(&self, description: &str) -> String {
+        match self.0.get(description) {
+            Some(s) if !s.is_empty() => s.to_uppercase(),
+            _ => description
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .take(2)
+                .collect::<String>()
+                .to_uppercase(),
+        }
+    }
+}
+
+fn parse_rules(xml: &str) -> HashMap<String, String> {
     fn tag<'a>(s: &'a str, name: &str) -> Option<&'a str> {
         let open = format!("<{name}>");
         let start = s.find(&open)? + open.len();
@@ -83,30 +119,6 @@ pub fn parse_rules(xml: &str) -> HashMap<String, String> {
         before = chunk;
     }
     map
-}
-
-fn table() -> &'static HashMap<String, String> {
-    static TABLE: OnceLock<HashMap<String, String>> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        RULES
-            .iter()
-            .find_map(|p| std::fs::read_to_string(p).ok())
-            .map(|xml| parse_rules(&xml))
-            .unwrap_or_default()
-    })
-}
-
-/// "English (US)" → "EN". Unknown names get their first two letters.
-pub fn short_label(description: &str) -> String {
-    match table().get(description) {
-        Some(s) if !s.is_empty() => s.to_uppercase(),
-        _ => description
-            .chars()
-            .filter(|c| c.is_alphanumeric())
-            .take(2)
-            .collect::<String>()
-            .to_uppercase(),
-    }
 }
 
 #[derive(Debug)]
@@ -159,7 +171,7 @@ mod tests {
 
     #[test]
     fn labels() {
-        let m = parse_rules(XML);
+        let Rules(m) = Rules::parse(XML);
         assert_eq!(m["English (US)"], "en");
         assert_eq!(m["English (US, intl., with dead keys)"], "en");
         assert_eq!(m["English (Colemak)"], "cmk");
