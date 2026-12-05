@@ -105,7 +105,9 @@ impl Test {
 
     /// The file of the source tree its program reads beside itself.
     fn file(self) -> Option<PathBuf> {
-        // consider taking the atspi_client into rust, if possible.
+        // Python on purpose: it reads the dashboard through libatspi, the library Orca is built
+        // on. The atspi crate's proxies take another path, and theirs ask for an `Nactions`
+        // property where the spec's is `NActions`.
         (self == Self::Atspi).then(|| PathBuf::from("tests/atspi_client.py"))
     }
 }
