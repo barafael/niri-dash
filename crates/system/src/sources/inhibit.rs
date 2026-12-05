@@ -6,7 +6,7 @@
 //! `IdleAction` and hypridle honor; suspending by hand or by closing the lid still works.
 //! powerdevil's `org.freedesktop.PowerManagement.Inhibit` is taken too where it runs.
 
-use super::{Ctx, Dedup};
+use super::{Ctx, Dedup, Service};
 pub use crate::power::Blocker;
 use tokio::sync::watch;
 use zbus::Connection;
@@ -35,31 +35,28 @@ impl From<zbus::Error> for Error {
 const WHO: &str = "niri-dash";
 const WHY: &str = "Blocked manually from the dashboard";
 
-const SCREENSAVER: (&str, &str, &str) = (
-    "org.freedesktop.ScreenSaver",
-    "/org/freedesktop/ScreenSaver",
-    "org.freedesktop.ScreenSaver",
-);
-const POWER_MANAGEMENT: (&str, &str, &str) = (
-    "org.freedesktop.PowerManagement",
-    "/org/freedesktop/PowerManagement/Inhibit",
-    "org.freedesktop.PowerManagement.Inhibit",
-);
+const SCREENSAVER: Service = Service {
+    dest: "org.freedesktop.ScreenSaver",
+    path: "/org/freedesktop/ScreenSaver",
+    iface: "org.freedesktop.ScreenSaver",
+};
+const POWER_MANAGEMENT: Service = Service {
+    dest: "org.freedesktop.PowerManagement",
+    path: "/org/freedesktop/PowerManagement/Inhibit",
+    iface: "org.freedesktop.PowerManagement.Inhibit",
+};
 
 /// An inhibitor held through a cookie; it's released by calling `UnInhibit`, or by our bus
 /// connection going away.
 struct Cookie {
     conn: Connection,
-    target: (&'static str, &'static str, &'static str),
+    target: Service,
     cookie: u32,
 }
 
 impl Cookie {
-    async fn take(
-        conn: &Connection,
-        target: (&'static str, &'static str, &'static str),
-    ) -> Result<Self, Error> {
-        let (dest, path, iface) = target;
+    async fn take(conn: &Connection, target: Service) -> Result<Self, Error> {
+        let Service { dest, path, iface } = target;
         let cookie: u32 = conn
             .call_method(Some(dest), path, Some(iface), "Inhibit", &(WHO, WHY))
             .await
@@ -77,7 +74,7 @@ impl Cookie {
     }
 
     async fn release(self) {
-        let (dest, path, iface) = self.target;
+        let Service { dest, path, iface } = self.target;
         if let Err(e) = self
             .conn
             .call_method(Some(dest), path, Some(iface), "UnInhibit", &(self.cookie,))
@@ -160,7 +157,7 @@ async fn acquire(ctx: &Ctx) -> (Held, Option<String>) {
                     );
                 }
             }
-            if has_owner(&conn, POWER_MANAGEMENT.0).await {
+            if has_owner(&conn, POWER_MANAGEMENT.dest).await {
                 match Cookie::take(&conn, POWER_MANAGEMENT).await {
                     Ok(c) => held.power_management = Some(c),
                     Err(e) => log::debug!("inhibit: {e}"),

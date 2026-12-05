@@ -200,6 +200,16 @@ impl<I: Send + 'static> Mailbox<I> {
 /// The shortest time between two runs of a poller.
 const MIN_POLL_GAP: Duration = Duration::from_millis(150);
 
+/// Where a D-Bus object is: the name that owns it, its path, and the interface asked of it.
+#[derive(Debug, Clone, Copy)]
+pub struct Service {
+    pub dest: &'static str,
+
+    pub path: &'static str,
+
+    pub iface: &'static str,
+}
+
 /// D-Bus match rule for all signals from one bus name.
 pub fn signals_from(sender: &'static str) -> zbus::MatchRule<'static> {
     zbus::MatchRule::builder()

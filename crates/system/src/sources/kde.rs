@@ -3,7 +3,7 @@
 //! (through short-lived scripts), and Plasma's on-screen messages.
 
 use super::Post;
-use super::{Ctx, Dedup, Mailbox, Trigger, keyboard, prop};
+use super::{Ctx, Dedup, Mailbox, Service, Trigger, keyboard, prop};
 use std::collections::HashMap;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
@@ -67,7 +67,11 @@ fn signals(
 
 // Keyboard layouts.
 
-const KEYBOARD: (&str, &str, &str) = ("org.kde.keyboard", "/Layouts", "org.kde.KeyboardLayouts");
+const KEYBOARD: Service = Service {
+    dest: "org.kde.keyboard",
+    path: "/Layouts",
+    iface: "org.kde.KeyboardLayouts",
+};
 
 /// Plasma's (short name, display name, long name) triples as the widget shows them: the display
 /// name is the label the user gave a layout in System Settings, if any.
@@ -85,7 +89,7 @@ fn layouts(list: Vec<(String, String, String)>, current: u32) -> keyboard::Layou
 }
 
 async fn fetch_layouts(ctx: &Ctx) -> Result<keyboard::Layouts, Error> {
-    let (dest, path, iface) = KEYBOARD;
+    let Service { dest, path, iface } = KEYBOARD;
     let conn = ctx.bus(false).await?;
     let list: Vec<(String, String, String)> = conn
         .call_method(Some(dest), path, Some(iface), "getLayoutsList", &())
@@ -103,7 +107,7 @@ async fn fetch_layouts(ctx: &Ctx) -> Result<keyboard::Layouts, Error> {
 /// Report Plasma's keyboard layouts, again whenever they change.
 pub fn start_keyboard(ctx: Ctx) {
     let trigger = Trigger::default();
-    let (dest, path, iface) = KEYBOARD;
+    let Service { dest, path, iface } = KEYBOARD;
     ctx.on_dbus_signals(
         false,
         signals(dest, path, iface),
@@ -131,7 +135,7 @@ pub fn start_keyboard(ctx: Ctx) {
 pub fn switch_layout(ctx: &Ctx, to: keyboard::Switch) {
     let c = ctx.clone();
     ctx.act("Switch layout", async move {
-        let (dest, path, iface) = KEYBOARD;
+        let Service { dest, path, iface } = KEYBOARD;
         let conn = c.bus(false).await?;
         match to {
             keyboard::Switch::Next => {
@@ -402,11 +406,11 @@ pub async fn show_osd(ctx: &Ctx, text: &str, icon: &str) -> Result<(), Error> {
 
 // Night light.
 
-const NIGHT_LIGHT: (&str, &str, &str) = (
-    "org.kde.KWin.NightLight",
-    "/org/kde/KWin/NightLight",
-    "org.kde.KWin.NightLight",
-);
+const NIGHT_LIGHT: Service = Service {
+    dest: "org.kde.KWin.NightLight",
+    path: "/org/kde/KWin/NightLight",
+    iface: "org.kde.KWin.NightLight",
+};
 
 /// KWin's night light, as read from its properties. Its schedule and temperatures are set in
 /// System Settings; the dashboard can only pause it.
@@ -526,7 +530,7 @@ fn decide(cmd: crate::night_light::Cmd, s: NightLightState) -> Decision {
 
 /// KWin's night light right now.
 async fn read_props(ctx: &Ctx) -> Result<Props, Error> {
-    let (dest, path, iface) = NIGHT_LIGHT;
+    let Service { dest, path, iface } = NIGHT_LIGHT;
     let conn = ctx.bus(false).await?;
     let p = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(dest)?
@@ -552,7 +556,7 @@ pub struct NightLight {
 impl NightLight {
     pub fn start(ctx: Ctx, mailbox: &mut Mailbox<NightLightInner>) -> Self {
         let trigger = Trigger::default();
-        let (dest, path, _) = NIGHT_LIGHT;
+        let Service { dest, path, .. } = NIGHT_LIGHT;
         ctx.on_dbus_signals(
             false,
             signals(dest, path, "org.freedesktop.DBus.Properties"),
@@ -674,7 +678,7 @@ impl NightLight {
 }
 
 async fn take_pause(ctx: &Ctx) -> Result<Pause, Error> {
-    let (dest, path, iface) = NIGHT_LIGHT;
+    let Service { dest, path, iface } = NIGHT_LIGHT;
     let conn = ctx.bus(false).await?;
     let cookie: u32 = conn
         .call_method(Some(dest), path, Some(iface), "inhibit", &())
@@ -686,7 +690,7 @@ async fn take_pause(ctx: &Ctx) -> Result<Pause, Error> {
 }
 
 async fn release_pause(p: Pause) -> Result<(), Error> {
-    let (dest, path, iface) = NIGHT_LIGHT;
+    let Service { dest, path, iface } = NIGHT_LIGHT;
     p.conn
         .call_method(Some(dest), path, Some(iface), "uninhibit", &(p.cookie,))
         .await?;
