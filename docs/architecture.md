@@ -1,10 +1,13 @@
 # Architecture: the dashboard and the tiles
 
-The app provides the tiles; the dashboard arranges them. Today both live in this crate, with the
-line between them drawn by `src/tiles/` and `ui/tiles/` and kept by the test
-`the_dashboard_names_no_kind` in `src/tiles/mod.rs`. This page shows that line as a split into a
-dashboard library and an app built on it. The split is not made yet: it is worth doing once a
-second app exists, and it is mechanical because the line already holds.
+The app provides the tiles; the dashboard arranges them. The line between them is drawn by
+`src/tiles/` and `ui/tiles/`, kept by the test `the_dashboard_names_no_kind` in
+`src/tiles/mod.rs`, and for the part that has moved out, by the compiler: `crates/board`
+(`niri-dash-board`) holds the grid, placement, autolayout and keyboard navigation for any closed
+set of tiles, and cannot name niri-dash's. A second app, the floor planner in `crates/planner`,
+runs on it with machines whose footprints aren't rectangles. This page shows the whole line as a
+split into a dashboard library and the apps on it, what of it is made, and how far the planner
+got on what is ([The second app](#the-second-app-a-floor-planner)).
 
 ## The split
 
@@ -72,8 +75,11 @@ flowchart LR
 
 ## The interface
 
-**Rust.** What the dashboard asks of the app's tiles, today the free functions in `src/tiles/`, in
-the split a trait:
+**Rust.** What the dashboard asks of the app's tiles. The part the board needs is the trait
+`niri_dash_board::Tile`, which `tiles::Kind` implements: the kinds (`ALL`), their names, their
+`KindInfo` (now generic over the kind: its `Group`, settings `Opt` and instance `Settings` are
+associated types) and `AFFINITIES`. The rest is still free functions in `src/tiles/`, for the
+parts of the dashboard that haven't moved:
 
 | Today | Asks |
 |---|---|
@@ -99,13 +105,77 @@ at its own `ui/tiles` through `slint-build`'s library paths.
 
 ## What stays where
 
-- **Dashboard:** `layout.rs` (minus `Kind`), `autolayout/`, `nav.rs`, `app/{edit, nav, arrange,
-  undo, config, look, web, a11y}`, `theme.rs`, `shell.rs`, `ui/{app, frame, theme, common}.slint`.
+- **Dashboard, moved:** `crates/board`: `Board` (placement, reflow, refit, pins, snapshots; was
+  `layout.rs`), `autolayout`, `nav` (hints and h j k l), `Tile` and `KindInfo`.
+- **Dashboard, not yet moved:** `layout.rs` (now the config file around a `Board<Kind>`),
+  `app/{edit, nav, arrange, undo, config, look, web, a11y}`, `theme.rs`, `shell.rs`,
+  `ui/{app, frame, theme, common}.slint`.
 - **App:** `src/tiles/`, `src/app/tiles.rs`, `src/app/<widget>.rs`, `src/cli/say.rs`,
   `ui/tiles/`, `ui/widgets/`, and `crates/system`, which only the app uses.
 
 Still crossing the line, and not caught by the test: `Layout.weather` and
 `Control::{Inhibit, Dnd}`. In the split, they become app config sections and app controls.
+
+## The second app: a floor planner
+
+`crates/planner` (`floor-planner`, not published) lays out a factory hall: racks, lathes, a press
+with its die cart, a robot cell fenced in an L, an assembly U, conveyors, the hall's pillars. Its
+machines are a closed set, an enum that implements `Tile` as niri-dash's widgets do. It is there to
+measure the dashboard, not to be a product. Run it with `cargo run -p floor-planner [floor.kdl]`,
+or draw it without a window: `--picture out.png --keys "fror"` (each character a key press).
+
+What the board gained for it, all of it niri-dash can ignore:
+
+- **Footprints.** `Footprint::Fixed(&["X..", "XXX"])` is a kind's own shape, one size, as rows of
+  cells. Placement, `visible`, `can_place`, `add` and `refit` go by the covered cells (`Cells`,
+  `Mask`), so two L's nest where their rectangles overlap. Pushing others aside still goes by
+  rectangles, which is safe and only less dense.
+- **Turns.** `Placed::turn` and `Board::turn` turn a fixed footprint by quarters, about its middle.
+- **A board that doesn't push.** `Board::pushes = false`: a move only goes where there is room.
+- **Autolayout keeps a footprint whole.** Guillotine and Treemap give each tile a region; a fixed
+  footprint takes its own size in the middle of it, as a round widget takes a square, and every
+  algorithm keeps its size and turn. (Found by the planner's test: a conveyor turned upright came
+  back lying down.)
+
+### How far the dashboard went
+
+| Part | For the planner | |
+|---|---|---|
+| `Board`: add, move, pin, refit, undo | used as it is | after footprints, turns and `pushes` |
+| `autolayout` (Neighbours by material flow) | used as it is | after the footprint fix above |
+| `nav`: hints, `pick`, `neighbor`, `start` | used as it is | `pick` now says `Picked`, not `Result<_, ()>` |
+| `Tile`, `KindInfo`, `check_kinds` | used as it is | the planner's table is checked like niri-dash's |
+| `ui/theme.slint`, `ui/controls/buttons.slint` | imported through a `@dash` library path | drags all of `data.slint` along (below) |
+| `ui/frame.slint`, `ui/app.slint`: the frame, edit mode, the grid | rewritten (`ui/planner.slint`, ~300 lines) | see below |
+| `src/app/{edit, nav, arrange, undo}`: the glue | rewritten (`src/app.rs`, ~470 lines) | see below |
+| `shell.rs`, `app/wayland.rs`: where it shows | replaced by winit | |
+| the store (`niri-dash-system`): config.kdl | replaced by `src/floor.rs` (~100 lines) | |
+
+What didn't generalize, and what it would take:
+
+- **The Rust glue is methods on niri-dash's `App`, over Slint types niri-dash's build generates.**
+  `Dash`, `WidgetInst` and `Nav` exist once per crate that compiles the `.slint` files, so a
+  library can't name them. Dragging, the drop ghost, selecting, moving with the keys, undo and the
+  hint labels were written again for the planner. To share them, the glue would work on the board
+  and plain data and leave the property calls to the app, or the app would implement a trait for
+  its generated component (a macro in the library could write it).
+- **The frame and edit mode are rectangles.** The resize handles, the drop ghost, the card's
+  rounded clip and the grid's background (one `Rectangle` per cell) assume rectangular tiles on a
+  screen-sized grid. The planner draws each footprint's outline as a `Path` (`Mask::outline`), the
+  grid as two paths of lines, and zooms.
+- **`data.slint` mixes the dashboard's structs with every widget's globals**, and `theme.slint`
+  imports `WeatherIcon` from it: importing the theme compiles all of niri-dash's widget data into
+  the planner. `WidgetInst` carries niri-dash's `WidgetOpts`. Splitting `data.slint` into the
+  dashboard's part and the app's is the next mechanical step.
+- **Where it shows and where it is kept are niri-dash's.** The Wayland platform is tied to `App`;
+  the store knows niri-dash's widget nodes (nothing that turns) and paths.
+- **What autolayout doesn't know about floors.** It never turns a machine, measures neighbours by
+  their rectangles rather than where material goes in and out, and takes affinities per kind,
+  where a floor's flow is per machine (this lathe feeds that mill).
+
+Two build notes. The planner turns on Slint's winit backend; under `cargo build --workspace`
+feature unification compiles it into niri-dash too, unused (niri-dash installs its own platform).
+And publishing niri-dash now needs `niri-dash-board` on crates.io first.
 
 ## Licensing
 
