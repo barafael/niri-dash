@@ -7,16 +7,17 @@ export component Switch inherits Rectangle {
     in property <bool> kfocus;
     callback toggled();
     // The keyboard cursor came here: its position in the window and height, for a list to scroll to.
+    // That takes in the focus ring, 3px outside the track.
     callback revealed(length, length);
     changed kfocus => {
         if (self.kfocus) {
-            self.revealed(self.absolute-position.y, self.height);
+            self.revealed(self.absolute-position.y - 3px, self.height + 6px);
         }
     }
     // Made with the cursor already on it: a page opening.
     init => {
         if (self.kfocus) {
-            self.revealed(self.absolute-position.y, self.height);
+            self.revealed(self.absolute-position.y - 3px, self.height + 6px);
         }
     }
     // Each use names the switch with `accessible-label`.

@@ -734,6 +734,8 @@ export component WifiWidget inherits Rectangle {
                 if Wifi.detail.known: HorizontalLayout {
                     height: 34px;
                     spacing: 8px;
+                    // Room for the switch's focus ring, which the list would clip.
+                    padding-right: 3px;
                     Text {
                         text: "Connect automatically";
                         color: Theme.text;
@@ -1572,6 +1574,7 @@ export component BluetoothWidget inherits Rectangle {
                 if Bluetooth.detail.paired: HorizontalLayout {
                     height: 34px;
                     spacing: 8px;
+                    padding-right: 3px;
                     Text {
                         text: "Connect automatically";
                         color: Theme.text;
@@ -1592,6 +1595,7 @@ export component BluetoothWidget inherits Rectangle {
                 if Bluetooth.detail.address != "": HorizontalLayout {
                     height: 34px;
                     spacing: 8px;
+                    padding-right: 3px;
                     Text {
                         text: "Block";
                         color: Theme.text;
