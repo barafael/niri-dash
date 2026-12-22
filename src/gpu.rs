@@ -26,7 +26,7 @@ use wayland_egl::WlEglSurface;
 #[derive(Debug, thiserror::Error)]
 pub enum GpuError {
     #[error("loading libEGL: {0}")]
-    Load(#[source] egl::LoadError<libloading::Error>),
+    Load(#[source] egl::LoadError<libloading::error::Error>),
     #[error("{0}: {1}")]
     Egl(&'static str, #[source] egl::Error),
     #[error("EGL lacks EGL_KHR_surfaceless_context")]
