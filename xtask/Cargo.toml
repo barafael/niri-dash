@@ -7,6 +7,6 @@ description = "`cargo testbox`: runs the tests that run system code in a Podman 
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-clap = { version = "4.6.10", features = ["derive"] }
+clap = { version = "4", features = ["derive"] }
 serde_json.workspace = true
 thiserror.workspace = true
