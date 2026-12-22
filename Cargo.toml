@@ -31,18 +31,18 @@ exclude = [
 members = [".", "crates/system", "xtask"]
 
 [workspace.dependencies]
-log = "0.4.35"
-thiserror = "2.0"
-dirs = "7.0"
-kdl = "6.7"
-notify = "9.0"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+log = "0.4"
+thiserror = "2"
+dirs = "7"
+kdl = "6"
+notify = "9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 strum = { version = "0.28", features = ["derive"] }
-chrono = { version = "0.4.46", features = ["unstable-locales", "serde"] }
-png = "0.18.1"
-smithay-client-toolkit = { version = "0.21.1", features = ["calloop", "xkbcommon"] }
-wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+chrono = { version = "0.4", features = ["unstable-locales", "serde"] }
+png = "0.18"
+smithay-client-toolkit = { version = "0.21", features = ["calloop", "xkbcommon"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [dependencies]
 # What the dashboard runs on: it sends this crate's commands and gets its events, nothing else.
@@ -55,13 +55,13 @@ serde_json.workspace = true
 kdl.workspace = true
 strum.workspace = true
 chrono.workspace = true
-chrono-tz = "0.10.4"
+chrono-tz = "0.10"
 png.workspace = true
 # std::time, which panics in a browser, with what works there; the same types on the desktop.
 web-time = "1"
 
 # ui: no windowing backend, the platform is our own (app.rs) on top of Wayland or a canvas.
-slint = { version = "1.19.1", default-features = false, features = [
+slint = { version = "1", default-features = false, features = [
     "std",
     "compat-1-2",
     "renderer-femtovg",
@@ -70,13 +70,13 @@ slint = { version = "1.19.1", default-features = false, features = [
 # API); its features load images at runtime (icon themes, album art, notification images).
 i-slint-core = { version = "=1.19.1", features = ["image-decoders", "svg"] }
 # Not used directly: Slint decodes only png and jpeg, this adds the other formats icons come in.
-image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-clap = { version = "4.6.10", features = ["derive"] }
-env_logger = "0.11.13"
+clap = { version = "4", features = ["derive"] }
+env_logger = "0.11"
 notify.workspace = true
-slint = { version = "1.19.1", default-features = false, features = [
+slint = { version = "1", default-features = false, features = [
     "renderer-software",
     "software-renderer-path",
     "software-renderer-systemfonts",
@@ -84,17 +84,17 @@ slint = { version = "1.19.1", default-features = false, features = [
 
 # Screen readers: the dashboard's accessible tree, published over AT-SPI (src/app/a11y). The
 # accesskit version is the one i-slint-core's own text accessibility uses.
-accesskit = "0.25.2"
-accesskit_unix = { version = "0.24.2", default-features = false, features = ["tokio"] }
+accesskit = "0.25"
+accesskit_unix = { version = "0.24", default-features = false, features = ["tokio"] }
 
 # wayland
 smithay-client-toolkit.workspace = true
-wayland-client = "0.31.15"
+wayland-client = "0.31"
 # client_system: the libwayland connection whose wl_display pointer EGL needs (gpu.rs).
-wayland-backend = { version = "0.3.17", features = ["client_system"] }
+wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-protocols.workspace = true
-wayland-egl = "0.32.11"
-khronos-egl = { version = "6.0", features = ["dynamic"] }
+wayland-egl = "0.32"
+khronos-egl = { version = "6", features = ["dynamic"] }
 # The error type of khronos-egl's loading libEGL, named in `GpuError`.
 libloading = "0.9"
 
@@ -102,11 +102,11 @@ libloading = "0.9"
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Must match slint's exact version: drawing on a canvas isn't in Slint's public API.
 i-slint-renderer-femtovg = { version = "=1.19.1", features = ["opengl"] }
-wasm-bindgen = "0.2.130"
-wasm-bindgen-futures = "0.4.80"
-console_error_panic_hook = "0.1.7"
-console_log = "1.1"
-web-sys = { version = "0.3.107", features = [
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+console_error_panic_hook = "0.1"
+console_log = "1"
+web-sys = { version = "0.3", features = [
     "AddEventListenerOptions",
     "Clipboard",
     "ClipboardEvent",
@@ -131,7 +131,7 @@ web-sys = { version = "0.3.107", features = [
 ] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-accesskit_consumer = "0.39.3"
+accesskit_consumer = "0.39"
 
 # Slint wants one thread and one platform per process: the UI tests are one plain program.
 [[test]]
@@ -173,7 +173,7 @@ harness = false
 test = false
 
 [build-dependencies]
-slint-build = "1.19.1"
+slint-build = "1"
 
 # The web version: as small as it gets, since every visitor downloads it.
 [profile.web]
