@@ -43,7 +43,7 @@ niri-ipc = "26"
 sysinfo = "0.40"
 tokio = { version = "1", features = ["rt-multi-thread", "process", "time", "io-util", "fs"] }
 futures-util = "0.3"
-zbus = { version = "6", default-features = false, features = ["tokio"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }
 system-tray = "0.8"
 freedesktop-icons = "0.4"
 ureq = { version = "3", features = ["json"] }
