@@ -20,8 +20,8 @@ kdl.workspace = true
 dirs.workspace = true
 chrono.workspace = true
 png.workspace = true
-tokio = { version = "1", features = ["sync", "macros"] }
-qrcode = { version = "0.14.1", default-features = false }
+tokio = { version = "1.55", features = ["sync", "macros"] }
+qrcode = { version = "0.15.0", default-features = false }
 
 # Needs the test box (testbox/), which turns radios off and on.
 [[test]]
@@ -35,19 +35,19 @@ notify.workspace = true
 # wayland: the clipboard, night light and (on KWin) the window list, on the dashboard's connection
 smithay-client-toolkit.workspace = true
 wayland-protocols.workspace = true
-wayland-protocols-wlr = { version = "0.3", features = ["client"] }
-wayland-protocols-plasma = { version = "0.3", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
+wayland-protocols-plasma = { version = "0.3.12", features = ["client"] }
 
 # data sources
 niri-ipc = "26.4"
-sysinfo = "0.40"
-tokio = { version = "1", features = ["rt-multi-thread", "process", "time", "io-util", "fs"] }
-futures-util = "0.3"
-zbus = { version = "5", default-features = false, features = ["tokio"] }
-system-tray = "0.8"
+sysinfo = "0.40.5"
+tokio = { version = "1.55", features = ["rt-multi-thread", "process", "time", "io-util", "fs"] }
+futures-util = "0.3.34"
+zbus = { version = "6.8", default-features = false, features = ["tokio"] }
+system-tray = "0.8.9"
 freedesktop-icons = "0.4"
-ureq = { version = "3", features = ["json"] }
-nmrs = "3.5.12"
+ureq = { version = "3.6", features = ["json"] }
+nmrs = "3.5.13"
 
 [dev-dependencies]
 # Tests with the clock paused.
@@ -57,5 +57,5 @@ tokio = { version = "1", features = ["test-util"] }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-gloo-timers = { version = "0.4", features = ["futures"] }
-web-sys = { version = "0.3", features = ["Window", "Navigator", "Document", "Element", "HtmlElement", "CssStyleDeclaration", "Clipboard", "Storage", "StorageEvent"] }
+gloo-timers = { version = "0.4.1", features = ["futures"] }
+web-sys = { version = "0.3.107", features = ["Window", "Navigator", "Document", "Element", "HtmlElement", "CssStyleDeclaration", "Clipboard", "Storage", "StorageEvent"] }
