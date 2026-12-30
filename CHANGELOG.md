@@ -1,10 +1,12 @@
 # Changelog
 
-All notable changes to niri-dash and niri-dash-system. The format follows
+All notable changes to niri-dash, niri-dash-system and niri-dash-board. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
+
+## 1.0.0-rc.2 - 2026-12-30
 
 ### Added
 
@@ -30,6 +32,24 @@ All notable changes to niri-dash and niri-dash-system. The format follows
   was. The click still does what it was on (a button, a row).
 - The build info widget says which graphics API and GPU draw the dashboard
   ("FemtoVG, OpenGL ES 3.2 Mesa …" and the device), not only "OpenGL ES".
+- **`niri-dash autostart` starts the daemon at login,** on KDE Plasma: it writes
+  `niri-dash.desktop` into `~/.config/autostart`, running this binary's `daemon`.
+  `--remove` takes it away again, and a file of that name that niri-dash didn't write is left
+  alone. On niri it says to use `spawn-at-startup` instead.
+- **config.kdl changed by someone else is picked up:** an editor's change, or a dotfiles sync,
+  wins over what the dashboard had, and the dashboard lays it out again, its widgets' ids kept.
+  While the file doesn't parse, that is said once, and changes from the dashboard are refused
+  with a toast until it does. A theme file that changes is shown right away.
+- In the web version, a change in another tab reaches this one, and wins as an editor's does.
+- **niri-dash-board, a new crate:** the dashboard without its tiles. The grid, placement, reflow
+  and refit, pins, snapshots, the auto-layouts and keyboard navigation, generic over a `Tile`
+  trait for any closed set of tile kinds. A kind may have a fixed footprint of its own (rows of
+  cells), which turns by quarters, and a board may also not push. niri-dash's widgets are one
+  such set.
+- **niri-dash-system: the store,** an applet that owns config.kdl and state.json: ops on
+  config.kdl made on a version of it, `StateOp`s on state.json, and events when someone else
+  changed the file. The KDL helpers, `Shape`, `Rect`, `State` and the paths came with it from
+  niri-dash.
 
 ### Changed
 
@@ -144,6 +164,29 @@ All notable changes to niri-dash and niri-dash-system. The format follows
 - A failure that comes while the dashboard is away is toasted when it next comes up. Lock, Log
   out and the others hide the dashboard before their command runs, so a missing screen locker
   went unnoticed.
+- **Quitting keeps what was just changed:** `niri-dash quit` ended the process before the last
+  changes to config.kdl and state.json were written, and before notes typed in the last second
+  were saved. Now the files are written first.
+- **Saving config.kdl keeps a symlink a symlink.** A config.kdl linked from a dotfiles
+  directory was replaced by a plain file on the first save, and the dotfiles copy stopped
+  changing.
+- **Programs on the session bus can't bring the dashboard down:** a notification image or a
+  tray icon whose pixels don't fill the size it claims is dropped. One claiming a huge size used
+  to abort the dashboard, and a short tray icon panicked it.
+- A sleep timer set for longer than the calendar goes (`100000000w`) shows without an end time,
+  and `niri-dash say --for` with more seconds than the clock counts stays until clicked. Both
+  used to crash the dashboard.
+- Pomodoro: with more than 4 sessions per round, a restart no longer forgets the ones past the
+  fourth.
+- With `WAYLAND_DISPLAY` set to the socket's full path (`/run/user/1000/wayland-1`), which
+  Wayland allows, niri-dash starts; its control socket's name used to point into directories
+  that don't exist.
+- The night-light app's switch on niri does what it shows, also when night light was changed
+  elsewhere meanwhile.
+- Cover art and notification images from a local file show when the file's path has letters
+  beyond ASCII, brackets, `#` or other escapes in its `file://` URI.
+- The switches' focus ring is no longer cut off in the Wi-Fi and Bluetooth details lists, nor at
+  the bottom of the last row.
 
 ## 1.0.0-rc.1 - 2026-11-16
 

@@ -1,6 +1,6 @@
 [package]
 name = "niri-dash"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 edition = "2024"
 rust-version = "1.95"
 description = "A fullscreen widget dashboard for niri: clock, calendar, windows, wifi, bluetooth, power, tray and more, with a Plasma-style edit mode"
@@ -47,10 +47,10 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [dependencies]
 # What the dashboard runs on: it sends this crate's commands and gets its events, nothing else.
-niri-dash-system = { path = "crates/system", version = "1.0.0-rc.1" }
+niri-dash-system = { path = "crates/system", version = "1.0.0-rc.2" }
 # The grid, placement, autolayout and keyboard navigation, for any closed set of tiles: this
 # crate's are its widgets (src/tiles).
-niri-dash-board = { path = "crates/board", version = "1.0.0-rc.1" }
+niri-dash-board = { path = "crates/board", version = "1.0.0-rc.2" }
 log.workspace = true
 thiserror.workspace = true
 dirs.workspace = true
