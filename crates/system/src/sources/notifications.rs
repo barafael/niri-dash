@@ -192,10 +192,17 @@ pub fn strip_markup(s: &str) -> String {
 fn image_data(v: &OwnedValue) -> Option<IconSrc> {
     let (w, h, stride, alpha, _bps, channels, data): (i32, i32, i32, bool, i32, i32, Vec<u8>) =
         v.try_clone().ok()?.try_into().ok()?;
-    if w <= 0 || h <= 0 || channels < 3 {
+    if w <= 0 || h <= 0 || stride <= 0 || channels < 3 {
         return None;
     }
     let (w, h, stride, ch) = (w as usize, h as usize, stride as usize, channels as usize);
+    // The size is the sender's word: the pixels must be there before room is made for them, or
+    // a claimed 100000 x 100000 would ask for 40 GB.
+    let row = w.checked_mul(ch)?;
+    let needed = (h - 1).checked_mul(stride)?.checked_add(row)?;
+    if stride < row || data.len() < needed {
+        return None;
+    }
     let mut rgba = Vec::with_capacity(w * h * 4);
     for y in 0..h {
         let row = data.get(y * stride..y * stride + w * ch)?;
