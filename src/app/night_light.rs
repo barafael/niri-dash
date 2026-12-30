@@ -67,8 +67,16 @@ impl App {
 
     /// Apply a request from the widget, a standalone app or the command line; `announce` shows
     /// the result as an on-screen message (a keybinding has no other feedback).
-    pub(super) fn night_light(&self, cmd: Cmd, announce: bool) {
+    pub(super) fn night_light(&self, mut cmd: Cmd, announce: bool) {
         if self.solo.is_some() {
+            let ui = self.ui();
+            let g = ui.global::<UiNightLight>();
+            // This one's own night light only follows what it was told, and the daemon's may
+            // have changed since (the command line, the dashboard): a toggle is what the switch
+            // shows turned around, or both would flip, the other way from what was asked.
+            if cmd == Cmd::Toggle && !g.get_fixed() {
+                cmd = if g.get_on() { Cmd::Off } else { Cmd::On };
+            }
             // The daemon runs it; this one's system only shows it.
             self.forward_night_light(cmd);
         }
