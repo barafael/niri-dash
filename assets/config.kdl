@@ -1,3 +1,6 @@
+// The format of this file. niri-dash reads older ones as they are, and doesn't write over newer.
+version 1
+
 // The theme: a color scheme (colors) from ~/.config/niri-dash/colorschemes/ and a style
 // (corners, spacing, fonts, animation speed) from styles/. Any scheme goes with any style.
 theme colorscheme="default" style="default"

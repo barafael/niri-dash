@@ -4,6 +4,23 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The newest format of state.json this niri-dash reads, and the one it writes.
+pub const STATE_VERSION: u32 = 1;
+
+/// state.json as it is on disk: the format's version, then the state. A file without a version is
+/// version 1 (the release candidates wrote none).
+#[derive(Serialize, Deserialize)]
+pub(super) struct OnDisk<S> {
+    #[serde(default = "first")]
+    pub version: u32,
+    #[serde(flatten)]
+    pub state: S,
+}
+
+fn first() -> u32 {
+    1
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {

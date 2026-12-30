@@ -117,6 +117,22 @@ pub fn parse_doc(text: &str) -> Result<KdlDocument, SyntaxError> {
     })
 }
 
+/// The newest format of config.kdl this niri-dash reads, and the one it writes.
+pub const CONFIG_VERSION: u32 = 1;
+
+/// config.kdl's format: its `version` node, or 1 without one (the release candidates wrote
+/// none). One that isn't a whole number from 1 up is an error, and counts as 1.
+pub fn version_of(doc: &KdlDocument) -> Result<u32, String> {
+    match doc.get_arg("version") {
+        None => Ok(1),
+        Some(v) => v
+            .as_integer()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|&n| n >= 1)
+            .ok_or_else(|| "version must be a whole number from 1 up, like `version 1`".into()),
+    }
+}
+
 /// What the `theme colorscheme="…" style="…" { var value … }` node picks; defaults for what it
 /// leaves out.
 pub struct ThemeLine {

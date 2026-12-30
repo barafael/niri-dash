@@ -10,6 +10,8 @@ Where it is: `~/.config/niri-dash/config.kdl`. See
 The shipped file (`assets/config.kdl`), shortened:
 
 ```kdl
+version 1
+
 theme colorscheme="default" style="default"
 
 // "auto" draws with the GPU (OpenGL ES) when it can, "software" always on the CPU. Read at start.
@@ -31,12 +33,27 @@ layout {
 
 | Node | Arguments and properties | Meaning |
 |---|---|---|
+| [`version`](#version) | one argument | The file's format. |
 | [`theme`](#theme) | `colorscheme`, `style` | Which color scheme and style to use. |
 | [`grid`](#grid) | `columns`, `rows` | A fixed grid size. |
 | [`weather`](#weather) | `location`, `latitude`, `longitude`, `units` | Where the weather is for. |
 | [`renderer`](#renderer) | one argument | GPU or software drawing. |
 | [`autolayout`](#autolayout) | `algo`, `order`, `placement`, `seed`, `restarts`, and numeric knobs | Starting point for Arrange. |
 | [`layout`](#layout) | children: one node per widget | The widgets and where they are. |
+
+## version
+
+```kdl
+version 1
+```
+
+The format the file is written in. A file without it is version 1. When a later niri-dash
+changes the format, it says so here and reads the files of earlier versions.
+
+A file of a newer version than this niri-dash knows is read as well as it can be: what it doesn't
+know is warned about and ignored. It is never written over, and an edit made on the dashboard
+is refused with a message saying so. Saved state (`state.json`) carries a version the same way,
+and a newer one is read but not written over.
 
 ## theme
 

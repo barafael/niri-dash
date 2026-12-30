@@ -1,3 +1,6 @@
+// The format of this file. niri-dash reads older ones as they are, and doesn't write over newer.
+version 1
+
 // The default on a screen taller than wide: fewer widgets, stacked.
 theme colorscheme="default" style="default"
 

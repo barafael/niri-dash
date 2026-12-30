@@ -6,6 +6,13 @@ All notable changes to niri-dash, niri-dash-system and niri-dash-board. The form
 
 ## Unreleased
 
+### Added
+
+- **config.kdl and state.json say their format's version:** `version 1` at the top of
+  config.kdl, `"version": 1` in state.json. A file without one is version 1. A file from a newer
+  niri-dash is read as well as it can be and never written over: edits on the dashboard are
+  refused with a message saying why.
+
 ## 1.0.0-rc.2 - 2026-12-30
 
 ### Added

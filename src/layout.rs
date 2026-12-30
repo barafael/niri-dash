@@ -10,8 +10,8 @@ use niri_dash_board::{Board, Turn, nav::check_hints};
 pub use niri_dash_board::{Placed, ROUND_SIZE, Rect, Refit, Shape, Snapshot};
 pub use niri_dash_system::store::doc::{COLUMNS, ROWS};
 use niri_dash_system::store::{
-    self, Config, ConfigFile, Op, Paths, Rev, SyntaxError, Widget, WidgetId,
-    doc::{child_values, float, grid_of, int, parse_doc, theme_of},
+    self, CONFIG_VERSION, Config, ConfigFile, Op, Paths, Rev, SyntaxError, Widget, WidgetId,
+    doc::{child_values, float, grid_of, int, parse_doc, theme_of, version_of},
 };
 use std::{path::PathBuf, str::FromStr};
 use strum::{AsRefStr, EnumString, IntoEnumIterator};
@@ -184,6 +184,14 @@ impl Layout {
         let file = &config.file;
         let doc = file.doc();
         let mut warnings = Vec::new();
+        match version_of(doc) {
+            Ok(version) if version > CONFIG_VERSION => warnings.push(format!(
+                "config.kdl is version {version}, from a newer niri-dash (this one knows \
+                 {CONFIG_VERSION}): it's read as well as it can be, and edits aren't saved"
+            )),
+            Ok(_) => {}
+            Err(e) => warnings.push(e),
+        }
         let grid = grid_of(doc, &mut warnings);
         if doc.get("cell-size").is_some() {
             warnings.push(

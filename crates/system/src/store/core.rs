@@ -3,7 +3,10 @@
 //! system use it as it is.
 
 use super::{
-    Config, ConfigFile, Event, Op, Rev, Saved, State, StateOp, SyntaxError, doc::parse_doc,
+    CONFIG_VERSION, Config, ConfigFile, Event, Op, Rev, STATE_VERSION, Saved, State, StateOp,
+    SyntaxError,
+    doc::{parse_doc, version_of},
+    state::OnDisk,
 };
 
 /// config.kdl and state.json, as the store has them.
@@ -21,10 +24,23 @@ pub struct Core {
     /// config.kdl has changes that aren't on disk yet.
     config_dirty: bool,
 
+    /// config.kdl's version, if it is newer than this niri-dash's: it is read as well as it can
+    /// be, and not written over.
+    newer: Option<u32>,
+
     state: State,
 
     /// state.json has changes that aren't on disk yet.
     state_dirty: bool,
+
+    /// state.json is newer than this niri-dash's: it is read, and not written over.
+    state_newer: bool,
+}
+
+/// config.kdl's version, if it is newer than [`CONFIG_VERSION`].
+fn newer(file: &Result<ConfigFile, SyntaxError>) -> Option<u32> {
+    let version = version_of(file.as_ref().ok()?.doc()).ok()?;
+    (version > CONFIG_VERSION).then_some(version)
 }
 
 /// What a [`Core::sync`] leaves to do.
@@ -46,20 +62,29 @@ impl Core {
     /// and is written by the first [`Core::sync`]; a missing or broken state.json starts fresh.
     pub fn open(config: Option<String>, state: Option<String>, default: &str) -> (Self, Saved) {
         let file = parse_doc(config.as_deref().unwrap_or(default)).map(ConfigFile::open);
-        let state = state
-            .and_then(|text| {
-                serde_json::from_str(&text)
-                    .map_err(|e| log::warn!("state.json: {e}; starting fresh"))
-                    .ok()
-            })
-            .unwrap_or_default();
+        let state = state.and_then(|text| {
+            serde_json::from_str::<OnDisk<State>>(&text)
+                .map_err(|e| log::warn!("state.json: {e}; starting fresh"))
+                .ok()
+        });
+        let state_newer = state.as_ref().is_some_and(|s| s.version > STATE_VERSION);
+        if let Some(s) = state.as_ref().filter(|_| state_newer) {
+            log::warn!(
+                "state.json is version {}, from a newer niri-dash (this one writes {STATE_VERSION}): \
+                 it is read, and not written over",
+                s.version
+            );
+        }
+        let state = state.map(|s| s.state).unwrap_or_default();
         let core = Self {
             config_dirty: config.is_none() && file.is_ok(),
             known: config,
             rev: Rev::default(),
+            newer: newer(&file),
             file,
             state: State::clone(&state),
             state_dirty: false,
+            state_newer,
         };
         let saved = Saved {
             config: core.config(),
@@ -92,6 +117,9 @@ impl Core {
             Err(_) => {
                 Some("config.kdl has errors, so edits aren't saved. Fix the file first.".into())
             }
+            Ok(_) if let Some(version) = self.newer => Some(format!(
+                "config.kdl is version {version}, from a newer niri-dash, so edits aren't saved."
+            )),
             Ok(_) if rev != self.rev => {
                 log::debug!("dropped changes to a config.kdl that was read again since");
                 None
@@ -135,6 +163,7 @@ impl Core {
                         Event::Broken(e)
                     }
                 });
+                self.newer = newer(&self.file);
                 self.known = Some(text);
             }
             Some(_) => {}
@@ -147,10 +176,12 @@ impl Core {
             synced.config = Some(text);
         }
         self.config_dirty = false;
-        if self.state_dirty {
-            self.state_dirty = false;
-            synced.state =
-                Some(serde_json::to_string_pretty(&self.state).expect("the state serializes"));
+        if std::mem::take(&mut self.state_dirty) && !self.state_newer {
+            let disk = OnDisk {
+                version: STATE_VERSION,
+                state: &self.state,
+            };
+            synced.state = Some(serde_json::to_string_pretty(&disk).expect("the state serializes"));
         }
         synced
     }
@@ -239,6 +270,56 @@ mod tests {
         let synced = core.sync(Some(TEXT.into()));
         assert!(matches!(synced.event, Some(Event::Config(_))));
         assert!(core.change_config(Rev(2), vec![place(5)]).is_none());
+    }
+
+    #[test]
+    fn a_newer_config_is_read_and_not_written_over() {
+        let newer = format!("version {}\n{TEXT}", CONFIG_VERSION + 1);
+        let (mut core, saved) = Core::open(Some(newer.clone()), None, "");
+        assert_eq!(saved.config.unwrap().file.text(), newer, "read");
+        let refused = core.change_config(Rev::default(), vec![place(5)]);
+        assert!(refused.unwrap().contains("newer niri-dash"));
+        assert!(core.sync(Some(newer.clone())).config.is_none());
+        // Taken back to this version by hand, it is edited again.
+        let ours = format!("version {CONFIG_VERSION}\n{TEXT}");
+        let synced = core.sync(Some(ours));
+        let Some(Event::Config(config)) = synced.event else {
+            panic!("the dashboard isn't told");
+        };
+        assert!(core.change_config(config.rev, vec![place(5)]).is_none());
+        assert!(core.sync(None).config.unwrap().contains("col=5"));
+    }
+
+    #[test]
+    fn state_json_says_its_version() {
+        let (mut core, saved) = Core::open(None, Some(r#"{"timer_secs":60}"#.into()), TEXT);
+        assert_eq!(
+            saved.state.timer_secs, 60,
+            "a file without a version is read"
+        );
+        core.change_state(StateOp::Dnd(Some(1)));
+        let text = core.sync(None).state.unwrap();
+        let disk: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(disk["version"], STATE_VERSION);
+        assert_eq!(disk["timer_secs"], 60);
+        assert!(
+            text.trim_start_matches("{")
+                .trim_start()
+                .starts_with(r#""version""#)
+        );
+    }
+
+    #[test]
+    fn a_newer_state_json_is_read_and_not_written_over() {
+        let newer = format!(
+            r#"{{"version":{},"timer_secs":60,"new":1}}"#,
+            STATE_VERSION + 1
+        );
+        let (mut core, saved) = Core::open(None, Some(newer), TEXT);
+        assert_eq!(saved.state.timer_secs, 60);
+        core.change_state(StateOp::Dnd(Some(1)));
+        assert_eq!(core.state().dnd_until, Some(1), "kept while it runs");
+        assert!(core.sync(None).state.is_none());
     }
 
     #[test]

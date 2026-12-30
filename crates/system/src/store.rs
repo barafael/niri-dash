@@ -20,9 +20,10 @@ use crate::env::Var;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use actor::Store;
 pub use core::Core;
+pub use doc::CONFIG_VERSION;
 pub use file::ConfigFile;
 use kdl::KdlValue;
-pub use state::{NightLight, Pomodoro, State, StateOp};
+pub use state::{NightLight, Pomodoro, STATE_VERSION, State, StateOp};
 use std::path::PathBuf;
 use strum::{AsRefStr, EnumString};
 
