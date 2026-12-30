@@ -1008,7 +1008,8 @@ impl Board {
                 vec![idle[self.rng.below(idle.len())]]
             }
         };
-        let until = say.duration().map(|d| now + d);
+        // `--for` takes any number: one past what the clock can count stays until clicked.
+        let until = say.duration().and_then(|d| now.checked_add(d));
         for &i in &picked {
             let sent = &mut self.mascots[i].sent;
             sent.push_back(Sent {
@@ -1305,6 +1306,18 @@ mod tests {
         b.next(1, t0);
         let back = b.view(1).unwrap();
         assert!(back.text == own.text, "its own line comes back");
+    }
+
+    /// `niri-dash say --for` with more seconds than the clock can count doesn't bring the
+    /// dashboard down: the line stays until clicked.
+    #[test]
+    fn a_line_for_longer_than_the_clock_counts_stays_until_clicked() {
+        let t0 = Instant::now();
+        let mut b = Board::default();
+        b.sync(vec![spec(1, Character::Zolli)], t0);
+        assert_eq!(b.say(&said("forever", None, Some(u64::MAX)), t0), Ok(1));
+        b.tick(t0 + Duration::from_secs(1_000_000));
+        assert_eq!(b.view(1).unwrap().text, "forever");
     }
 
     #[test]
