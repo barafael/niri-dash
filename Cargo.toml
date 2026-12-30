@@ -172,6 +172,10 @@ harness = false
 name = "orca"
 harness = false
 
+[[test]]
+name = "restart"
+harness = false
+
 # A measuring tool that takes minutes: run it by name, see its header.
 [[test]]
 name = "perf_probe"

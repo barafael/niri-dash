@@ -16,6 +16,7 @@
 mod bus;
 #[path = "../testbox/inside.rs"]
 mod inside;
+mod kwin;
 
 use niri_dash::testing::{Harness, Sandbox};
 use niri_dash_system::{Demo, brightness, wifi};
@@ -99,61 +100,17 @@ fn stop(orca: &mut Child) {
     let _ = orca.wait();
 }
 
-/// A process that is stopped whatever happens to the test.
-struct Running(Child);
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        stop(&mut self.0);
-    }
-}
-
-/// The Wayland socket of the compositor Orca's toolkit needs to find a display on.
-const DISPLAY: &str = "niri-dash-test";
-
-/// KDE's own compositor, without a screen: Orca needs a display of some kind to set up its
-/// keyboard handling (it dies without one), and on KDE it is the real thing it would meet.
-fn compositor(dir: &Path) -> Running {
-    let runtime = std::env::var("XDG_RUNTIME_DIR").expect("a runtime directory");
-    let kwin = Command::new("kwin_wayland")
-        .args([
-            "--virtual",
-            "--no-lockscreen",
-            "--no-global-shortcuts",
-            "--no-kactivities",
-            "--socket",
-            DISPLAY,
-        ])
-        .env("KWIN_COMPOSE", "Q")
-        .stdout(Stdio::null())
-        .stderr(std::fs::File::create(dir.join("kwin.log")).expect("a file for KWin's log"))
-        .spawn()
-        .expect("starting KWin");
-    let mut kwin = Running(kwin);
-    let socket = Path::new(&runtime).join(DISPLAY);
-    let start = Instant::now();
-    while !socket.exists() {
-        assert!(
-            start.elapsed() < Duration::from_secs(30) && kwin.0.try_wait().ok().flatten().is_none(),
-            "KWin didn't come up: {}",
-            std::fs::read_to_string(dir.join("kwin.log")).unwrap_or_default()
-        );
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    kwin
-}
-
 fn inner() {
     let _sandbox = Sandbox::enter(None).expect("a temporary directory for the files");
     let log = std::env::temp_dir().join(format!("niri-dash-orca-{}.log", std::process::id()));
     let _ = std::fs::remove_file(&log);
 
     let errors = log.with_extension("err");
-    let _kwin = compositor(&std::env::temp_dir());
+    let _kwin = kwin::compositor(&std::env::temp_dir());
     let mut orca = Command::new("orca")
         .arg("--debug-file")
         .arg(&log)
-        .env("WAYLAND_DISPLAY", DISPLAY)
+        .env("WAYLAND_DISPLAY", kwin::DISPLAY)
         .env("GDK_BACKEND", "wayland")
         .env("XDG_SESSION_TYPE", "wayland")
         .env("XDG_CURRENT_DESKTOP", "KDE")

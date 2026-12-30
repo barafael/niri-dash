@@ -61,6 +61,9 @@ enum Phase {
 
     /// Orca reading the dashboard, with KWin as its display.
     Orca,
+
+    /// The dashboard started and stopped over and over, as a daemon on KWin.
+    Restart,
 }
 
 impl Phase {
@@ -77,13 +80,14 @@ enum Test {
     Contract,
     Atspi,
     Orca,
+    Restart,
 }
 
 impl Test {
     fn package(self) -> Package {
         match self {
             Self::Live | Self::Contract => Package::System,
-            Self::Atspi | Self::Orca => Package::Dash,
+            Self::Atspi | Self::Orca | Self::Restart => Package::Dash,
         }
     }
 
@@ -92,6 +96,7 @@ impl Test {
             Self::Live | Self::Contract => Phase::System,
             Self::Atspi => Phase::Atspi,
             Self::Orca => Phase::Orca,
+            Self::Restart => Phase::Restart,
         }
     }
 
@@ -109,6 +114,11 @@ impl Test {
         // on. The atspi crate's proxies take another path, and theirs ask for an `Nactions`
         // property where the spec's is `NActions`.
         (self == Self::Atspi).then(|| PathBuf::from("tests/atspi_client.py"))
+    }
+
+    /// Whether its program runs the `niri-dash` program, staged beside it.
+    fn runs_the_program(self) -> bool {
+        self == Self::Restart
     }
 }
 
@@ -145,6 +155,9 @@ enum Error {
 
     #[error("cargo didn't build the {0} test")]
     NotBuilt(Test),
+
+    #[error("cargo didn't build {0}'s program")]
+    NoProgram(Package),
 
     #[error("{}: {source}", path.display())]
     File {
@@ -207,12 +220,14 @@ struct Target {
     kind: Vec<String>,
 }
 
+/// What [`build_tests`] built: each test's program, and the package's own program if it has one.
+struct Built {
+    tests: HashMap<Test, PathBuf>,
+    program: Option<PathBuf>,
+}
+
 /// Builds `package`'s `tests`, and where each program is.
-fn build_tests(
-    root: &Path,
-    package: Package,
-    tests: &[Test],
-) -> Result<HashMap<Test, PathBuf>, Error> {
+fn build_tests(root: &Path, package: Package, tests: &[Test]) -> Result<Built, Error> {
     let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     cargo.current_dir(root).args([
         "test",
@@ -235,19 +250,24 @@ fn build_tests(
             status: output.status,
         });
     }
-    let mut built = HashMap::new();
+    let mut built = Built {
+        tests: HashMap::new(),
+        program: None,
+    };
     for line in String::from_utf8_lossy(&output.stdout).lines() {
         let Ok(Artifact { target, executable }) = serde_json::from_str(line) else {
             continue;
         };
-        if let Ok(test) = target.name.parse::<Test>()
+        if target.kind == ["bin"] && target.name == <&str>::from(package) {
+            built.program = Some(executable);
+        } else if let Ok(test) = target.name.parse::<Test>()
             && target.kind == ["test"]
             && tests.contains(&test)
         {
-            built.insert(test, executable);
+            built.tests.insert(test, executable);
         }
     }
-    match tests.iter().find(|t| !built.contains_key(t)) {
+    match tests.iter().find(|t| !built.tests.contains_key(t)) {
         Some(&missing) => Err(Error::NotBuilt(missing)),
         None => Ok(built),
     }
@@ -288,12 +308,18 @@ impl Stage {
             if mine.is_empty() {
                 continue;
             }
-            for (test, path) in build_tests(root, package, &mine)? {
+            let built = build_tests(root, package, &mine)?;
+            for (test, path) in built.tests {
                 // Under the name cargo gave it (`orca-<hash>`), not the test's own: Orca won't
                 // start beside another process called `orca` (`pgrep -x orca`), and this would
                 // be one.
                 let staged = stage.copy(&path, 0o755)?;
                 stage.programs.insert(test, staged);
+            }
+            if mine.iter().any(|t| t.runs_the_program()) {
+                // Built for the integration tests, as `cargo test` builds it for them.
+                let program = built.program.ok_or(Error::NoProgram(package))?;
+                stage.copy(&program, 0o755)?;
             }
         }
         for file in tests.iter().filter_map(|t| t.file()) {

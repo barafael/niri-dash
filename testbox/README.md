@@ -23,6 +23,7 @@ cargo test -p xtask -- --ignored      # every phase, as a test
 | `system` | `crates/system/tests/live.rs`, `contract.rs` | `live()` against mocks of NetworkManager, BlueZ and UPower (`mocks.py`, on buses of the box's own); the contract every system keeps, now with `live` among them |
 | `atspi` | `tests/atspi.rs` | the dashboard on a private accessibility bus, read by libatspi |
 | `orca` | `tests/orca.rs` | Orca reading the dashboard, with KWin (`--virtual`) as its display |
+| `restart` | `tests/restart.rs` | the `niri-dash` program as a daemon on KWin, started and stopped hundreds of times: after a quit, at once, several together, after a kill |
 
 Each test program is run in a box of its own, so none sees what another left.
 
@@ -34,8 +35,8 @@ Each test program is run in a box of its own, so none sees what another left.
   image has. An environment variable would prove nothing; it can be set anywhere.
 - **Inside, they have little.** The xtask runs the box with no network, every capability
   dropped, `no-new-privileges`, a read-only root and a scratch home, as a user that isn't root.
-  It mounts nothing but the test programs (read-only), and the one file the AT-SPI test reads
-  beside itself.
+  It mounts nothing but the test programs (read-only), the one file the AT-SPI test reads
+  beside itself, and the `niri-dash` program the restart test starts.
 - **The tests that don't need it stay on the host.** The UI tests (`ui`, `edit`, `stress`,
   `a11y`, `access`) run the dashboard on the mock system, in a throwaway home (`Sandbox`), and
   start nothing.
