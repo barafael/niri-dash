@@ -50,10 +50,7 @@ async fn read_player(conn: &Connection, name: &str) -> Result<State, Error> {
         .unwrap_or_else(|_| name.trim_start_matches(PREFIX).to_string());
     let len = meta_len(&meta);
     let art = prop_str(&meta, "mpris:artUrl")
-        .and_then(|u| {
-            u.strip_prefix("file://")
-                .map(|p| std::path::PathBuf::from(p.replace("%20", " ")))
-        })
+        .and_then(|u| super::file_uri_path(&u))
         .filter(|p| p.is_file());
     Ok(State {
         bus_name: name.to_string(),

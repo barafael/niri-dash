@@ -643,6 +643,39 @@ pub fn prop_str(map: &HashMap<String, OwnedValue>, key: &str) -> Option<String> 
     prop::<&str>(map, key).map(str::to_string)
 }
 
+/// The file a `file://` URI names, its `%XX` escapes decoded (`Bj%C3%B6rk%20%281997%29` is
+/// `Björk (1997)`); None for any other kind of URI. A host part other than `localhost` is
+/// another machine's file.
+pub fn file_uri_path(uri: &str) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let rest = uri.strip_prefix("file://")?;
+    let path = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !path.starts_with('/') {
+        return None;
+    }
+    let raw = path.as_bytes();
+    let mut bytes = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        let hex = |b: u8| (b as char).to_digit(16);
+        match (
+            raw[i],
+            raw.get(i + 1).copied().and_then(hex),
+            raw.get(i + 2).copied().and_then(hex),
+        ) {
+            (b'%', Some(hi), Some(lo)) => {
+                bytes.push((hi * 16 + lo) as u8);
+                i += 3;
+            }
+            (b, ..) => {
+                bytes.push(b);
+                i += 1;
+            }
+        }
+    }
+    Some(PathBuf::from(std::ffi::OsString::from_vec(bytes)))
+}
+
 pub fn which(program: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|paths| {
         std::env::split_paths(&paths)
@@ -839,5 +872,32 @@ pub(crate) mod testing {
         for _ in 0..32 {
             tokio::task::yield_now().await;
         }
+    }
+}
+
+#[cfg(test)]
+mod uri_tests {
+    use super::file_uri_path;
+    use std::path::Path;
+
+    /// Cover art and notification images come as file URIs, escaped as URIs are.
+    #[test]
+    fn a_file_uri_is_its_path_unescaped() {
+        let p = file_uri_path("file:///home/me/Music/Bj%C3%B6rk%20%281997%29/cover%5B1%5D.jpg");
+        assert_eq!(
+            p.as_deref(),
+            Some(Path::new("/home/me/Music/Björk (1997)/cover[1].jpg"))
+        );
+        assert_eq!(
+            file_uri_path("file://localhost/tmp/a%25b").as_deref(),
+            Some(Path::new("/tmp/a%b"))
+        );
+        // A stray % stays as it is.
+        assert_eq!(
+            file_uri_path("file:///tmp/100%").as_deref(),
+            Some(Path::new("/tmp/100%"))
+        );
+        assert_eq!(file_uri_path("https://example.com/a.png"), None);
+        assert_eq!(file_uri_path("file://otherhost/a.png"), None);
     }
 }

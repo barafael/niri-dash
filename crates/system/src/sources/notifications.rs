@@ -240,7 +240,10 @@ async fn resolve_icon(
     ]
     .into_iter()
     .flatten()
-    .map(|p| p.strip_prefix("file://").unwrap_or(p).to_string())
+    // A URI's escapes decoded: `file:///home/me/Bild%201.png` is `Bild 1.png`.
+    .map(|p| {
+        super::file_uri_path(p).map_or_else(|| p.to_string(), |f| f.to_string_lossy().into_owned())
+    })
     .collect();
     let entry = prop::<&str>(hints, "desktop-entry").map(str::to_string);
     for path in paths {
