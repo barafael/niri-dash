@@ -29,9 +29,13 @@ impl Pomo {
     /// The pomodoro as it was saved: where it stood, and its end if it was still running.
     pub(super) fn restored(state: &niri_dash_system::store::State) -> Self {
         let saved = state.pomodoro;
-        let mut p = Pomodoro::default();
-        p.phase = Phase::from_index(saved.phase);
-        p.done = saved.done.min(p.plan.rounds);
+        let mut p = Pomodoro {
+            phase: Phase::from_index(saved.phase),
+            // Not cut to the default plan's rounds: the widget's own plan, which may have more,
+            // comes with its settings ([`App::sync_pomodoro`]) and cuts it to fit.
+            done: saved.done,
+            ..Pomodoro::default()
+        };
         if let Some(end) = saved.end {
             let end = UNIX_EPOCH + Duration::from_millis(end.max(0) as u64);
             if end > SystemTime::now() {
@@ -144,7 +148,12 @@ impl App {
             rounds: minutes(Opt::Rounds),
             auto_start: get_bool(v, Opt::AutoStart, us),
         };
-        if self.pomo.state.borrow().plan == plan {
+        // The same plan, unless what was restored doesn't fit it yet.
+        let fits = {
+            let p = self.pomo.state.borrow();
+            p.plan == plan && p.done <= plan.rounds
+        };
+        if fits {
             return;
         }
         self.pomo.state.borrow_mut().set_plan(plan);
