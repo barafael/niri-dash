@@ -20,11 +20,16 @@ pub struct Tray {
     tx: mpsc::Sender<Cmd>,
 }
 
-/// SNI pixmaps are ARGB32 in network byte order; pick the one closest to 48px.
+/// SNI pixmaps are ARGB32 in network byte order; pick the one closest to 48px. One whose pixels
+/// don't fill its size is left out: the image made from it would refuse it.
 fn pixmap(p: &[IconPixmap]) -> Option<IconSrc> {
     let best = p
         .iter()
-        .filter(|p| p.width > 0 && p.height > 0)
+        .filter(|p| {
+            p.width > 0
+                && p.height > 0
+                && p.pixels.len() as u64 == p.width as u64 * p.height as u64 * 4
+        })
         .min_by_key(|p| (p.width - 48).abs())?;
     let mut rgba = Vec::with_capacity(best.pixels.len());
     for px in best.pixels.as_chunks::<4>().0 {

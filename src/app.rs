@@ -391,16 +391,13 @@ impl App {
                 }
                 img
             }
+            // Pixels that don't fill the size (a sender's mistake) would panic in Slint.
             IconSrc::Rgba {
                 width,
                 height,
                 data,
-            } => Some(rgba_image(
-                *width,
-                *height,
-                data.as_ref().clone(),
-                IMAGE_MAX,
-            )),
+            } => (data.len() as u64 == u64::from(*width) * u64::from(*height) * 4)
+                .then(|| rgba_image(*width, *height, data.as_ref().clone(), IMAGE_MAX)),
         }
     }
 
