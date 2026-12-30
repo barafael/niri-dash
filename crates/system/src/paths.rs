@@ -49,8 +49,11 @@ mod disk {
     }
 
     /// Write `path` through a temporary file next to it, so a crash halfway doesn't leave half a
-    /// file. Makes the directory if needed.
+    /// file. Makes the directory if needed. A symlink (a dotfile kept elsewhere) is written
+    /// where it points: renaming over the link itself would replace it with a plain file.
     pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
+        let target = std::fs::canonicalize(path).ok();
+        let path = target.as_deref().unwrap_or(path);
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -126,5 +129,24 @@ mod page {
         for k in keys {
             let _ = storage.remove_item(&k);
         }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    /// A symlinked dotfile stays a link: what is written lands in the file it points to.
+    #[test]
+    fn writing_a_symlinked_file_keeps_the_link() {
+        let dir = std::env::temp_dir().join(format!("niri-dash-paths-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("dotfiles")).unwrap();
+        let real = dir.join("dotfiles/config.kdl");
+        let link = dir.join("config.kdl");
+        std::fs::write(&real, "old").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        super::write(&link, "new").unwrap();
+        assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
