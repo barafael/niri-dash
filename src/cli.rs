@@ -154,6 +154,11 @@ pub fn named_socket_path(suffix: &str) -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
     let display = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".into());
+    // The display may be its socket's full path (`/run/user/1000/wayland-1`): its name is
+    // what tells displays apart, and slashes would make the socket's a path to nowhere.
+    let display = Path::new(&display)
+        .file_name()
+        .map_or_else(|| display.clone(), |n| n.to_string_lossy().into_owned());
     let suffix = if suffix.is_empty() {
         String::new()
     } else {
