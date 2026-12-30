@@ -1,8 +1,9 @@
 # How to start niri-dash on KDE Plasma
 
-1. Start `niri-dash` at login. In System Settings, open **Autostart**, choose **Add New** →
-   **Login Script**, and pick the `niri-dash` binary. Alternatively, put a `.desktop` file with
-   `Exec=niri-dash daemon` into `~/.config/autostart`.
+1. Start `niri-dash` at login: run `niri-dash autostart` once. It writes `niri-dash.desktop` into
+   `~/.config/autostart`, which shows up in System Settings under **Autostart**;
+   `niri-dash autostart --remove` takes it away again. (Or, in **Autostart**, choose **Add New** →
+   **Login Script** and pick the `niri-dash` binary.)
 2. Bind a key to `niri-dash toggle`. In System Settings, open **Keyboard** → **Shortcuts** →
    **Add New** → **Command or Script**. System Settings writes a desktop entry for the command
    into `~/.local/share/applications`; add `StartupNotify=false` to it. Otherwise KDE bounces the

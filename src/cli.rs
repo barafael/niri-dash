@@ -36,8 +36,8 @@ enum Error {
 /// The part of `niri-dash --help` for Plasma users.
 const PLASMA_HELP: &str = "\
 On KDE Plasma (6):
-  Start it at login: System Settings > Autostart > Add New > Login Script, and pick the niri-dash
-  binary (or put a .desktop file with Exec=niri-dash daemon into ~/.config/autostart).
+  Start it at login: `niri-dash autostart` (or System Settings > Autostart > Add New > Login
+  Script, and pick the niri-dash binary).
   Bind a key to `niri-dash toggle`: System Settings > Keyboard > Shortcuts > Add New >
   Command or Script.
 
@@ -125,6 +125,13 @@ enum Command {
     /// this once, then restart niri-dash.
     DesktopEntries {
         /// Remove them instead.
+        #[arg(long)]
+        remove: bool,
+    },
+    /// Start the daemon at login: write niri-dash.desktop into ~/.config/autostart, which KDE
+    /// Plasma reads. On niri, use spawn-at-startup instead.
+    Autostart {
+        /// Stop starting it at login instead.
         #[arg(long)]
         remove: bool,
     },
@@ -230,6 +237,7 @@ fn run() -> Result<(), Error> {
             show,
         } => say(text, to, outfit, secs, show),
         Command::DesktopEntries { remove } => Ok(desktop::entries(remove)?),
+        Command::Autostart { remove } => Ok(desktop::autostart(remove)?),
         Command::WindowRules { output } => Ok(desktop::window_rules(output.as_deref())?),
         Command::Snapshot(args) => Ok(app::snapshot::run(&args, args.app)?),
         Command::Stress(args) => Ok(app::stress::run(&args)?),

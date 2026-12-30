@@ -112,7 +112,7 @@ fn remove_ours() -> Result<usize, Error> {
             .file_name()
             .and_then(|f| f.to_str())
             .is_some_and(|f| f.starts_with("niri-dash-") && f.ends_with(".desktop"))
-            && std::fs::read_to_string(&path).is_ok_and(|t| t.contains(MARKER));
+            && is_ours(&path);
         if ours {
             std::fs::remove_file(&path).map_err(|e| Error::new(Action::Removing, &path, e))?;
             n += 1;
@@ -142,6 +142,83 @@ pub fn entries(remove: bool) -> Result<(), Error> {
         "installed {n} desktop entries into {} (Exec={exec})",
         dir.display()
     );
+    Ok(())
+}
+
+/// Where the session starts the daemon from at login, as the XDG autostart spec has it: KDE Plasma
+/// reads it, niri doesn't (it has `spawn-at-startup`).
+fn autostart_path() -> PathBuf {
+    niri_dash_system::paths::config_home()
+        .join("autostart")
+        .join("niri-dash.desktop")
+}
+
+/// The login entry: the daemon, by this binary's full path, as the app entries run it.
+fn autostart_entry(exec: &str) -> String {
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=niri-dash\n\
+         Comment=The dashboard's daemon, for `niri-dash toggle`\n\
+         Exec={exec} daemon\n\
+         Icon=preferences-desktop\n\
+         Terminal=false\n\
+         StartupNotify=false\n\
+         {MARKER}=true\n"
+    )
+}
+
+/// Whether the file at `path` is one we wrote.
+fn is_ours(path: &Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|t| t.contains(MARKER))
+}
+
+/// `niri-dash autostart [--remove]`: start the daemon at login, or stop doing so. A file of that
+/// name that we didn't write stays as it is.
+pub fn autostart(remove: bool) -> Result<(), Error> {
+    let path = autostart_path();
+    let theirs = path.exists() && !is_ours(&path);
+    if theirs {
+        let why = std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "it wasn't written by niri-dash; remove it yourself, or keep it",
+        );
+        let action = if remove {
+            Action::Removing
+        } else {
+            Action::Writing
+        };
+        return Err(Error::new(action, &path, why));
+    }
+    if remove {
+        match std::fs::remove_file(&path) {
+            Ok(()) => println!(
+                "removed {}: niri-dash no longer starts at login",
+                path.display()
+            ),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                println!("{} isn't there: nothing to remove", path.display())
+            }
+            Err(e) => return Err(Error::new(Action::Removing, &path, e)),
+        }
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| Error::new(Action::Creating, dir, e))?;
+    }
+    let exec = exec();
+    std::fs::write(&path, autostart_entry(&exec))
+        .map_err(|e| Error::new(Action::Writing, &path, e))?;
+    println!(
+        "wrote {}: niri-dash starts at login (Exec={exec} daemon)",
+        path.display()
+    );
+    if niri_dash_system::guess_compositor() == niri_dash_system::Compositor::Niri {
+        eprintln!(
+            "niri-dash: niri doesn't read that directory; put `spawn-at-startup \"niri-dash\"` \
+             into niri's config instead"
+        );
+    }
     Ok(())
 }
 
@@ -229,6 +306,14 @@ mod tests {
         let e = entry(Kind::Clock, "niri-dash");
         assert!(e.contains("\nExec=niri-dash app clock\n"), "{e}");
         assert!(e.contains("\nStartupNotify=false\n"), "{e}");
+        assert!(e.contains(&format!("\n{MARKER}=true\n")), "{e}");
+    }
+
+    /// The login entry starts the daemon, and is marked as ours so that `--remove` may take it.
+    #[test]
+    fn the_login_entry_starts_the_daemon() {
+        let e = autostart_entry("/usr/bin/niri-dash");
+        assert!(e.contains("\nExec=/usr/bin/niri-dash daemon\n"), "{e}");
         assert!(e.contains(&format!("\n{MARKER}=true\n")), "{e}");
     }
 

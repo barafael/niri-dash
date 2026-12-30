@@ -107,7 +107,7 @@ binds {
 
 ### On KDE Plasma
 
-Start `niri-dash` at login (System Settings → Autostart), and bind a key to `niri-dash toggle`
+Run `niri-dash autostart` once to start it at login, and bind a key to `niri-dash toggle`
 (System Settings → Keyboard → Shortcuts → Add New → Command or Script). Run
 `niri-dash desktop-entries` once for the window list.
 

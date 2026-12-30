@@ -5,7 +5,7 @@ niri-dash runs on KDE Plasma 6 as well as on niri. These are the differences, as
 
 | Area | On Plasma |
 |---|---|
-| Start at login | System Settings → Autostart → Add New → Login Script, and pick the niri-dash binary. Or put a `.desktop` file with `Exec=niri-dash daemon` into `~/.config/autostart`. |
+| Start at login | `niri-dash autostart`, once. Or System Settings → Autostart → Add New → Login Script, and pick the niri-dash binary. |
 | Key to show the dashboard | System Settings → Keyboard → Shortcuts → Add New → Command or Script: `niri-dash toggle`. |
 | Notifications | Plasma keeps showing them. niri-dash listens in on the session bus and keeps a history from the time it starts, without action buttons; clearing it does not clear Plasma's own. The notification widget's bell and `niri-dash dnd` pause Plasma's pop-ups. |
 | Night light | KWin's. The switch and `niri-dash night-light` pause or resume its schedule while niri-dash runs. Its times and warmth are set in System Settings. |
