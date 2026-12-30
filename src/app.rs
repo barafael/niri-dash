@@ -577,6 +577,8 @@ impl App {
                 if let Some(kind) = self.solo {
                     let _ = std::fs::remove_file(crate::named_socket_path(kind.name()));
                 }
+                // A note typed in the last second waits for its save timer, which never comes.
+                self.save_notes();
                 self.quit.set(true);
             }
             Control::Inhibit => self.tx.tell(sys::power::Command::ToggleInhibit),
