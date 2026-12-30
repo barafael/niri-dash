@@ -65,7 +65,9 @@ png.workspace = true
 web-time = "1"
 
 # ui: no windowing backend, the platform is our own (app.rs) on top of Wayland or a canvas.
-slint = { version = "1", default-features = false, features = [
+# Every Slint crate at one exact version: the code slint-build generates checks that the runtime
+# is its own version, and i-slint-core (below) pins the runtime.
+slint = { version = "=1.19.1", default-features = false, features = [
     "std",
     "compat-1-2",
     "renderer-femtovg",
@@ -82,7 +84,7 @@ enumflags2.workspace = true
 clap = { version = "4", features = ["derive"] }
 env_logger = "0.11"
 notify.workspace = true
-slint = { version = "1", default-features = false, features = [
+slint = { version = "=1.19.1", default-features = false, features = [
     "renderer-software",
     "software-renderer-path",
     "software-renderer-systemfonts",
@@ -183,7 +185,8 @@ harness = false
 test = false
 
 [build-dependencies]
-slint-build = "1"
+# The same version as slint.
+slint-build = "=1.19.1"
 
 # The web version: as small as it gets, since every visitor downloads it.
 [profile.web]

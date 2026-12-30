@@ -20,6 +20,8 @@ All notable changes to niri-dash, niri-dash-system and niri-dash-board. The form
   a fifth of a second to go: the new daemon found it listening and refused ("already running"),
   and `toggle` handed it the toggle and left nothing running. `niri-dash app <widget> --quit`
   waits the same way.
+- Slint and slint-build are pinned to the exact version of i-slint-core, so `cargo install`
+  without `--locked` doesn't pair a newer code generator with the older runtime.
 
 ### Fixed
 
