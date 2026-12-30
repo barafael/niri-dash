@@ -16,7 +16,7 @@ With no command, `niri-dash` is `niri-dash daemon`. `niri-dash --help` lists the
 | `show` | Shows the dashboard. |
 | `hide` | Hides the dashboard. |
 | `edit` | Shows the dashboard in edit mode. |
-| `quit` | Stops the daemon. |
+| `quit` | Stops the daemon, and returns once it has stopped, so a command right after it can start a new one. |
 | `inhibit` | Toggles blocking sleep and screen locking, like the switch in the battery widget. |
 | `dnd` | Toggles do not disturb: notifications are kept without a pop-up. |
 | `night-light [VALUE]` | Makes the screen warmer for the evening. With no value it toggles; `on` and `off` switch it; a temperature in kelvin (1000 to 6500), such as `4000`, turns it on at that warmth. |

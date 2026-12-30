@@ -73,7 +73,7 @@ pub enum Control {
     Hide,
     /// Show the dashboard in edit mode.
     Edit,
-    /// Stop the daemon.
+    /// Stop the daemon, and wait until it has stopped.
     Quit,
     /// Turn blocking sleep and screen locking on or off (like Plasma's battery widget switch).
     Inhibit,

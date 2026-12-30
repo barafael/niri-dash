@@ -6,9 +6,11 @@ use crate::{Control, app, desktop, mascots};
 mod say;
 use clap::{Parser, Subcommand};
 use say::say;
-use std::io::Write;
+use std::io::{Read, Write};
+use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// What the command line reports when a command fails.
 #[derive(Debug, thiserror::Error)]
@@ -167,10 +169,32 @@ pub fn named_socket_path(suffix: &str) -> PathBuf {
     dir.join(format!("niri-dash-{display}{suffix}.sock"))
 }
 
+/// How long `quit` waits for the instance to be gone.
+const QUIT_PATIENCE: Duration = Duration::from_secs(10);
+
 /// Write `line` to the control socket at `path`: `Error::NotRunning` if nothing listens there.
+/// A quit returns once the instance has exited, so one started right after doesn't find it still
+/// listening.
 fn send(path: &Path, line: &str) -> Result<(), Error> {
     let mut s = UnixStream::connect(path).map_err(Error::NotRunning)?;
-    writeln!(s, "{line}").map_err(Error::Send)
+    writeln!(s, "{line}").map_err(Error::Send)?;
+    if line == Control::Quit.as_ref() {
+        gone(s);
+    }
+    Ok(())
+}
+
+/// Until the instance told to quit on `s` has exited: it keeps the connection open, so it
+/// closes as the process ends. (One from before 1.0 closes it right away.)
+fn gone(mut s: UnixStream) {
+    let _ = s.shutdown(Shutdown::Write);
+    let _ = s.set_read_timeout(Some(QUIT_PATIENCE));
+    if let Err(e) = s.read_to_end(&mut Vec::new()) {
+        log::warn!(
+            "niri-dash was told to quit and is still running after {} s ({e})",
+            QUIT_PATIENCE.as_secs()
+        );
+    }
 }
 
 /// `niri-dash app <widget>`: hand the request to a running instance, or become it.

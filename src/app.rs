@@ -112,6 +112,12 @@ trait Surface {
 pub enum Error {
     #[error("niri-dash is already running ({})", .0.display())]
     AlreadyRunning(PathBuf),
+    #[error("locking {}: {source}", path.display())]
+    Lock {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
     #[error("binding {}: {source}", path.display())]
     Bind {
         path: PathBuf,

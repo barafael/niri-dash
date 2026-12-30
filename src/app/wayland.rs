@@ -13,8 +13,10 @@ use slint::platform::{Platform, WindowAdapter};
 use smithay_client_toolkit::reexports::calloop::{EventLoop, channel};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::{Connection, globals::registry_queue_init};
+use std::fs::{File, TryLockError};
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -104,6 +106,9 @@ fn control_server(listener: UnixListener, tx: sys::Sink<Input>) {
     std::thread::Builder::new()
         .name("control".into())
         .spawn(move || {
+            // The connections that asked to quit, open until the process ends: the kernel closes
+            // them then, which is how `niri-dash quit` knows this one is gone.
+            let mut told_to_quit = Vec::new();
             for stream in listener.incoming().flatten() {
                 let mut line = String::new();
                 let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
@@ -128,13 +133,40 @@ fn control_server(listener: UnixListener, tx: sys::Sink<Input>) {
                     continue;
                 };
                 let _ = tx.send(Input::Control(c, std::time::Instant::now()));
+                if c == Control::Quit {
+                    told_to_quit.push(stream);
+                }
             }
         })
         .expect("spawning control thread");
 }
 
+/// The lock beside the control socket at `path`, held for as long as the instance runs: only one
+/// gets it, so two started at once can't both take the socket (the second would delete the first's
+/// and leave it where no one finds it). `Error::AlreadyRunning` if another one has it.
+fn claim(path: &Path) -> Result<File, Error> {
+    let lock = path.with_extension("lock");
+    let fail = |source| Error::Lock {
+        path: lock.clone(),
+        source,
+    };
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock)
+        .map_err(fail)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(Error::AlreadyRunning(path.to_path_buf())),
+        Err(TryLockError::Error(e)) => Err(fail(e)),
+    }
+}
+
 pub fn run(initial: Option<Control>) -> Result<(), Error> {
     let path = socket_path();
+    let _claimed = claim(&path)?;
+    // One from before the lock doesn't hold it.
     if UnixStream::connect(&path).is_ok() {
         return Err(Error::AlreadyRunning(path));
     }
@@ -158,6 +190,7 @@ pub fn run(initial: Option<Control>) -> Result<(), Error> {
 /// second `niri-dash app` shows this one instead of starting another).
 pub fn run_app(kind: Kind) -> Result<(), Error> {
     let path = named_socket_path(kind.name());
+    let _claimed = claim(&path)?;
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).map_err(|source| Error::Bind {
         path: path.clone(),

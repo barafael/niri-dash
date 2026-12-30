@@ -13,6 +13,20 @@ All notable changes to niri-dash, niri-dash-system and niri-dash-board. The form
   niri-dash is read as well as it can be and never written over: edits on the dashboard are
   refused with a message saying why.
 
+### Changed
+
+- **`niri-dash quit` waits until the daemon has stopped,** so a `niri-dash daemon` or `toggle`
+  right after it starts a new one. It used to return at once, while the old one still took about
+  a fifth of a second to go: the new daemon found it listening and refused ("already running"),
+  and `toggle` handed it the toggle and left nothing running. `niri-dash app <widget> --quit`
+  waits the same way.
+
+### Fixed
+
+- Two daemons started at the same moment could both take the control socket, one of them then
+  running where no command reached it, or fail with "Address already in use". A lock beside the
+  socket lets one start and tells the other one is running; the same for standalone apps.
+
 ## 1.0.0-rc.2 - 2026-12-30
 
 ### Added
