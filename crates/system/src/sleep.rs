@@ -565,10 +565,13 @@ impl Controller {
     /// When the running countdown ends on the wall clock (`23:45`); a paused one has no deadline
     /// to promise.
     pub fn ends_at<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Option<String> {
-        (self.timer.status() == Status::Armed).then(|| {
-            let end = now.clone() + Span::seconds(self.timer.remaining().as_secs() as i64);
-            format!("{:02}:{:02}", end.hour(), end.minute())
-        })
+        if self.timer.status() != Status::Armed {
+            return None;
+        }
+        // A countdown typed in millions of weeks ends past what a date can be: no time to say.
+        let left = i64::try_from(self.timer.remaining().as_secs()).ok()?;
+        let end = now.clone().checked_add_signed(Span::try_seconds(left)?)?;
+        Some(format!("{:02}:{:02}", end.hour(), end.minute()))
     }
 
     /// The headline: what is happening, how long it takes and when exactly it ends.
@@ -810,6 +813,21 @@ mod tests {
         assert_eq!(c.timer.status(), Status::Armed);
         assert_eq!(c.timer.mode(), Some(Mode::Suspend));
         assert_eq!(c.timer.remaining(), secs(600));
+    }
+
+    /// A countdown longer than dates go (or than chrono's spans) still shows; it only has no end
+    /// time to say.
+    #[test]
+    fn a_countdown_past_the_last_date_has_no_end_time() {
+        let now = at(10, 0, 0);
+        for input in ["100000000 w", "99999999999999 h"] {
+            let mut c = controller();
+            c.input = input.into();
+            c.apply(Act::Arm, &now);
+            assert_eq!(c.timer.status(), Status::Armed, "{input}");
+            assert_eq!(c.ends_at(&now), None, "{input}");
+            assert!(c.headline(&now).starts_with("suspend in "), "{input}");
+        }
     }
 
     #[test]
