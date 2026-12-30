@@ -6,10 +6,10 @@
 
 use crate::WidgetKind;
 use crate::layout::{Layout, WeatherConfig};
-pub use niri_dash_board::KindInfo;
-use niri_dash_board::{Footprint, Tile};
 #[cfg(not(target_arch = "wasm32"))]
 use enumflags2::BitFlags;
+pub use niri_dash_board::KindInfo;
+use niri_dash_board::{Footprint, Tile};
 #[cfg(not(target_arch = "wasm32"))]
 use niri_dash_system::Feed;
 use niri_dash_system::{Capabilities, Compositor};
