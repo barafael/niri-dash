@@ -77,18 +77,21 @@ fn audit(kind: Kind, shape: &str, size: (u32, u32)) -> (Vec<String>, Vec<String>
             problems.push(format!("{keys:?} is listed without what it does"));
         }
     }
-    for key in TRIED.chars() {
-        if DASHBOARD.contains(key) || listed(&tips(&h), key) {
-            continue;
+    // On a stopped clock: the clock's tick, or a timer's, isn't the key doing something.
+    h.clock_stopped(|h| {
+        for key in TRIED.chars() {
+            if DASHBOARD.contains(key) || listed(&tips(h), key) {
+                continue;
+            }
+            let before = state(h);
+            h.key(key.to_string());
+            h.settle(2);
+            if state(h) != before {
+                problems.push(format!("{key:?} isn't in the tips but does something"));
+                break;
+            }
         }
-        let before = state(&h);
-        h.key(key.to_string());
-        h.settle(2);
-        if state(&h) != before {
-            problems.push(format!("{key:?} isn't in the tips but does something"));
-            break;
-        }
-    }
+    });
     (said, problems)
 }
 

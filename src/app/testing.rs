@@ -503,9 +503,17 @@ impl Harness {
             75
         };
         // From here on, time passes by the key, not by the clock.
+        self.clock_stopped(|h| h.stress_keys(monkey, ops, &mut pace, every))
+    }
+
+    /// Run `f` on a clock that only moves when told to: no timer fires and no animation moves
+    /// unless `f` moves it ([`Harness::stress`] does, by the key). For checks that compare what
+    /// the dashboard says before and after, which the clock's tick would otherwise change.
+    /// Afterwards the real clock takes over from where `f` left this one: time never goes back.
+    pub fn clock_stopped<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         let start = clock_now();
         CLOCK.with(|c| c.set(Some(start)));
-        let result = self.stress_keys(monkey, ops, &mut pace, every);
+        let result = f(self);
         let end = CLOCK.with(|c| c.take()).unwrap_or(start);
         AHEAD.with(|a| a.set(end.saturating_sub(STARTED.with(|s| s.elapsed()))));
         result
