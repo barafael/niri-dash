@@ -1,0 +1,3 @@
+tagline = "A fullscreen widget dashboard for niri and KDE Plasma"
+blurb = "Try the dashboard in the browser on simulated data: clock, calendar, Wi-Fi, system stats and more, rearranged in an edit mode with colour schemes and styles. Built in Rust with Slint on Wayland layer-shell."
+tags = ["desktop", "tool"]
